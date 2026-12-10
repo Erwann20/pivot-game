@@ -1,0 +1,172 @@
+// Bankruptcy. Normal difficulty: the company is liquidated, the founder keeps his money and can start again.
+// Hard difficulty (or status « over »): the game ends with a summary.
+import { useState } from 'react';
+import type { GameState } from '../../engine/core/types';
+import { SKILLS } from '../../engine/core/types';
+import { formatDate, formatMoney, formatMonth, formatNumber } from '../../engine/core/util';
+import { DATA } from '../../engine/data';
+import { START_DAY } from '../../engine/game';
+import { fortune } from '../../engine/systems/finance';
+import { store, useStore } from '../../game/store';
+import { act, Btn, Card, Field, Icon, Kicker, SKILL_LABEL, toast } from '../kit';
+
+export function EndScreens() {
+  const ui = useStore();
+  const g = ui.game!;
+  if (g.status === 'playing') return null;
+  const restartable = g.status === 'bankrupt' && g.difficulty === 'normal';
+  return (
+    <div className="g-end" role="dialog" aria-modal="true" aria-label={restartable ? 'Faillite' : 'Fin de partie'}>
+      <div className="g-end-col">{restartable ? <Bankrupt g={g} /> : <GameOver g={g} />}</div>
+    </div>
+  );
+}
+
+/** cash at each month close, then today */
+function CashChart({ g }: { g: GameState }) {
+  const pts = [...g.history.slice(-12).map((h) => ({ m: h.month, v: h.cash })), { m: g.company.current.month, v: g.company.cash }];
+  if (pts.length < 2) return null;
+  const W = 300;
+  const H = 90;
+  const max = Math.max(1, ...pts.map((p) => p.v));
+  const min = Math.min(0, ...pts.map((p) => p.v));
+  const x = (i: number) => 8 + (i / (pts.length - 1)) * (W - 16);
+  const y = (v: number) => 8 + (1 - (v - min) / (max - min || 1)) * (H - 16);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1];
+  return (
+    <figure className="g-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Trésorerie de ${formatMoney(pts[0].v)} à ${formatMoney(last.v)}`}>
+        <path d={`${line} L${x(pts.length - 1)} ${H - 4} L${x(0)} ${H - 4} Z`} fill="#fbe9d7" />
+        <line x1="4" x2={W - 4} y1={y(0)} y2={y(0)} stroke="#e6ddf0" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <path d={line} fill="none" stroke="#9c4609" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption className="k-between k-muted">
+        <span>{formatMonth(pts[0].m, true)}</span>
+        <span>{formatMonth(last.m, true)}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Line({ ok, title, text, value }: { ok: boolean; title: string; text: string; value?: string }) {
+  return (
+    <div className="g-end-line">
+      <span className={`g-end-mark ${ok ? 'ok' : 'warn'}`} aria-hidden="true"><Icon name={ok ? 'check' : 'close'} size={18} stroke={2.6} /></span>
+      <div>
+        <b>{title}</b>
+        <span>{text}</span>
+      </div>
+      {value && <em className={ok ? 'ok' : 'warn'}>{value}</em>}
+    </div>
+  );
+}
+
+function Bankrupt({ g }: { g: GameState }) {
+  const founder = g.people.find((p) => p.founder);
+  const staff = g.people.filter((p) => !p.founder);
+  const products = g.products.filter((p) => p.stage !== 'closed');
+  const recent = g.history.slice(-3);
+  const burn = recent.length ? recent.reduce((a, h) => a + h.revenue - h.costs, 0) / recent.length : 0;
+  const [name, setName] = useState('');
+  const savings = Math.max(0, Math.floor(g.founder.cash));
+  const [amount, setAmount] = useState(Math.min(savings, 25000));
+  const restart = () => {
+    const companyName = name.trim();
+    if (!companyName) {
+      toast('Donne un nom à ta nouvelle société.', 'bad');
+      return;
+    }
+    const r = act({ type: 'finance/restart', companyName, investment: amount }, `${companyName} est créée. Bonne chance !`);
+    if (r.ok) store.open('bureau');
+  };
+  return (
+    <>
+      <header className="g-end-head">
+        <span>{formatDate(g.clock.day)} · difficulté Normal</span>
+        <h1>{g.company.name} est en faillite</h1>
+        <p>La caisse est vide : tu ne peux plus payer ce que tu dois.</p>
+      </header>
+      <Card>
+        <div className="k-between">
+          <Kicker>Trésorerie de {g.company.name}</Kicker>
+          <b>{formatMoney(g.company.cash)}</b>
+        </div>
+        <CashChart g={g} />
+        {burn < 0 && <p className="g-end-text">Tu perdais {formatMoney(-burn)} par mois et l’argent n’est pas arrivé à temps.</p>}
+      </Card>
+      <Card>
+        <Kicker>La société est liquidée</Kicker>
+        <Line ok={false} title={`${g.company.name} ferme`} text="Tes parts ne valent plus rien" />
+        {products.map((p) => <Line key={p.id} ok={false} title={`${p.name} s’arrête`} text="Le site et son code sont vendus pour payer les dettes" />)}
+        {staff.length > 0 && <Line ok={false} title={staff.length === 1 ? `${staff[0].name.split(' ')[0]} s’en va` : `${staff.map((p) => p.name.split(' ')[0]).join(', ')} s’en vont`} text="Ils pourront retravailler avec toi, s’ils le veulent encore" />}
+      </Card>
+      <Card>
+        <Kicker>Ce que tu gardes</Kicker>
+        <Line ok title="Ton patrimoine personnel" text="Ton argent n’était pas dans la société" value={formatMoney(g.founder.cash)} />
+        {founder && <Line ok title="Tes compétences" text={SKILLS.map((k) => `${SKILL_LABEL[k].toLowerCase()} ${Math.round(founder.skills[k])}`).join(', ')} />}
+        <Line ok={false} title="Ta réputation" text="Banques et investisseurs se méfient un moment" value={`${Math.round(g.founder.reputation)} sur 100`} />
+      </Card>
+      <Card>
+        <Kicker>Relancer une société</Kicker>
+        <Field label="Nom de ta nouvelle société" value={name} onChange={setName} maxLength={24} placeholder="Ex. Netalis" />
+        <div className="k-between">
+          <span className="k-muted">Apport</span>
+          <b>{formatMoney(amount)}</b>
+        </div>
+        <input
+          className="s-range"
+          type="range"
+          min={0}
+          max={savings}
+          step={500}
+          value={amount}
+          disabled={savings <= 0}
+          onChange={(e) => setAmount(Number(e.target.value))}
+          aria-label="Argent versé à la nouvelle société"
+          aria-valuetext={formatMoney(amount)}
+          style={{ '--pct': `${savings ? (amount / savings) * 100 : 0}%` } as React.CSSProperties}
+        />
+        <p className="k-muted">Tu gardes {formatMoney(savings - amount)} pour toi.</p>
+      </Card>
+      <div className="g-end-actions">
+        <Btn kind="primary" onClick={restart}>Relancer une société</Btn>
+        <Btn kind="plain" onClick={() => store.quit()}>Revenir à l’écran titre</Btn>
+      </div>
+    </>
+  );
+}
+
+function GameOver({ g }: { g: GameState }) {
+  const months = Math.max(0, g.company.current.month);
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const duration = [years ? `${years} an${years > 1 ? 's' : ''}` : '', rest ? `${rest} mois` : ''].filter(Boolean).join(' et ') || 'moins d’un mois';
+  const peak = (f: (h: GameState['history'][number]) => number) => g.history.reduce((a, h) => Math.max(a, f(h)), 0);
+  const bankrupt = g.status === 'bankrupt';
+  return (
+    <>
+      <header className="g-end-head">
+        <span>{formatDate(g.clock.day)} · difficulté {g.difficulty === 'hard' ? 'Difficile' : 'Normal'}</span>
+        <h1>Fin de partie</h1>
+        <p>{bankrupt ? `${g.company.name} a fait faillite : l’aventure s’arrête ici.` : 'L’aventure s’arrête ici.'}</p>
+      </header>
+      <Card>
+        <Kicker>Ton bilan</Kicker>
+        <div className="g-end-stats">
+          <div><span>Fortune finale</span><b>{formatMoney(fortune(g, DATA))}</b></div>
+          <div><span>Durée</span><b>{duration}</b></div>
+          <div><span>Record d’utilisateurs</span><b>{formatNumber(peak((h) => h.users))}</b></div>
+          <div><span>Plus grande équipe</span><b>{formatNumber(Math.max(1, peak((h) => h.headcount)))}</b></div>
+          <div><span>Meilleur mois</span><b>{formatMoney(peak((h) => h.revenue))}</b></div>
+          <div><span>Depuis le</span><b>{formatDate(START_DAY)}</b></div>
+        </div>
+        {g.history.length > 1 && <CashChart g={g} />}
+      </Card>
+      <div className="g-end-actions">
+        <Btn kind="primary" onClick={() => store.quit('new')}>Nouvelle partie</Btn>
+        <Btn kind="plain" onClick={() => store.quit()}>Revenir à l’écran titre</Btn>
+      </div>
+    </>
+  );
+}
