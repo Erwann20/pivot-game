@@ -56,4 +56,4 @@ export function productAttraction(s: GameState, data: GameData, productId: Id): 
 }
 
 export { competitorMonthlyResult, competitorRevenuePerUser } from './competitors';
-export { adsClimate, arpuTrend, featureLevels, priceLevelOf } from './model';
+export { adsClimate, arpuTrend, countryScale, featureLevels, priceLevelOf } from './model';

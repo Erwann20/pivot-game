@@ -19,6 +19,7 @@ const FR_LAST = [
 export const COUNTRIES: CountryDef[] = [
   {
     id: 'fr',
+    continent: 'Europe',
     name: 'France',
     code: 'FR',
     savings: 40000,
@@ -40,6 +41,7 @@ export const COUNTRIES: CountryDef[] = [
   },
   {
     id: 'be',
+    continent: 'Europe',
     name: 'Belgique',
     code: 'BE',
     savings: 40000,
@@ -64,6 +66,7 @@ export const COUNTRIES: CountryDef[] = [
   },
   {
     id: 'ch',
+    continent: 'Europe',
     name: 'Suisse',
     code: 'CH',
     savings: 65000,
@@ -90,6 +93,7 @@ export const COUNTRIES: CountryDef[] = [
   },
   {
     id: 'ca',
+    continent: 'Amériques',
     name: 'Canada',
     code: 'CA',
     savings: 40000,
@@ -115,6 +119,7 @@ export const COUNTRIES: CountryDef[] = [
   },
   {
     id: 'us',
+    continent: 'Amériques',
     name: 'États-Unis',
     code: 'US',
     savings: 45000,

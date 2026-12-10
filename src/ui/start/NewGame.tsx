@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { CountryDef, Difficulty, Look, RegionDef, Skill, SkillMap } from '../../engine/core/types';
 import { SKILLS } from '../../engine/core/types';
-import { curveAt, formatMoney } from '../../engine/core/util';
+import { curveAt, formatMoney, inCountry } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
 import { store } from '../../game/store';
 import { Avatar, Card, Chip, Field, Icon, SKILL_COLOR, SKILL_ICON, SKILL_LABEL, Stepper, Switch } from '../kit';
@@ -97,7 +97,7 @@ export default function NewGame({ onBack }: { onBack: () => void }) {
   const chooseCountry = (c: CountryDef) => {
     setCountryId(c.id);
     setRegionId(c.regions[0].id);
-    setInvestment((v) => Math.min(v, c.savings));
+    setInvestment(Math.round((c.savings * 0.625) / 500) * 500);
   };
 
   const go = () => {
@@ -292,14 +292,26 @@ function regionFacts(country: CountryDef, region: RegionDef) {
 function PlaceStep({ country, region, onCountry, onRegion }: { country: CountryDef; region: RegionDef; onCountry: (c: CountryDef) => void; onRegion: (r: RegionDef) => void }) {
   const f = regionFacts(country, region);
   const best = [...country.regions].sort((a, b) => b.investors - a.investors)[0];
+  const [continent, setContinent] = useState(country.continent ?? 'Europe');
+  const shown = DATA.countries.filter((c) => (c.continent ?? 'Europe') === continent);
   return (
     <>
       <Card>
-        <span className="k-kicker">Pays</span>
+        <div className="k-between">
+          <span className="k-kicker">Pays</span>
+          <span className="k-muted">{DATA.countries.length} pays</span>
+        </div>
+        <div className="s-continents" role="tablist" aria-label="Continent">
+          {CONTINENTS.filter((k) => DATA.countries.some((c) => (c.continent ?? 'Europe') === k)).map((k) => (
+            <button key={k} role="tab" aria-selected={k === continent} className={k === continent ? 'on' : ''} onClick={() => setContinent(k)}>
+              {k}
+            </button>
+          ))}
+        </div>
         <div className="s-countries" role="radiogroup" aria-label="Pays">
-          {DATA.countries.map((c) => (
+          {shown.map((c) => (
             <button key={c.id} role="radio" aria-checked={c.id === country.id} className={c.id === country.id ? 'on' : ''} onClick={() => onCountry(c)}>
-              <i style={{ background: COUNTRY_COLORS[c.code] ?? '#6247d9' }}>{c.code}</i>
+              <i style={{ background: COUNTRY_COLORS[c.code] ?? FALLBACK_COLORS[DATA.countries.indexOf(c) % FALLBACK_COLORS.length] }}>{c.code}</i>
               <span>{c.name}</span>
             </button>
           ))}
@@ -326,7 +338,7 @@ function PlaceStep({ country, region, onCountry, onRegion }: { country: CountryD
         </div>
         <Fact title="Salaires" text={`Un développeur débutant : ${formatMoney(f.salary)} par mois`} word={f.costWord} n={f.costLvl} tone={f.costLvl >= 4 ? 'warn' : f.costLvl <= 2 ? 'ok' : 'accent'} />
         <Fact title="Loyers" text={`Un garage pour ${formatMoney(f.rent)} par mois`} word={f.rentWord} n={f.rentLvl} tone={f.rentLvl >= 4 ? 'warn' : f.rentLvl <= 2 ? 'ok' : 'accent'} />
-        <Fact title="Taille du marché" text={`${f.users.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} millions d’internautes en ${country.name}`} word={f.marketWord} n={f.marketLvl} tone="accent" />
+        <Fact title="Taille du marché" text={`${f.users.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} millions d’internautes ${inCountry(country)}`} word={f.marketWord} n={f.marketLvl} tone="accent" />
         <Fact title="Investisseurs" text={f.invLvl >= 4 ? 'Les business angels sont à ta porte' : f.invLvl >= 3 ? 'Quelques business angels dans la région' : 'Peu de business angels près de chez toi'} word={f.invWord} n={f.invLvl} tone={f.invLvl <= 2 ? 'warn' : f.invLvl >= 4 ? 'ok' : 'accent'} />
         {best && best.id !== region.id && (
           <p className="s-note">En {best.name}, les investisseurs sont plus nombreux, mais salaires et loyers y sont souvent plus hauts.</p>
@@ -336,6 +348,9 @@ function PlaceStep({ country, region, onCountry, onRegion }: { country: CountryD
   );
 }
 
+const CONTINENTS: NonNullable<CountryDef['continent']>[] = ['Europe', 'Amériques', 'Afrique', 'Asie', 'Moyen-Orient', 'Océanie'];
+/** dark enough for white text (contrast 4.5:1) */
+const FALLBACK_COLORS = ['#3f5fd0', '#8a6a12', '#b03a2e', '#a5326a', '#2a6e8f', '#0f6e5c', '#6247d9', '#9c4609', '#4a5a1f', '#7a3fa0'];
 const COUNTRY_COLORS: Record<string, string> = { FR: '#3f5fd0', BE: '#8a6a12', CH: '#c0392b', CA: '#b2386a', US: '#2a6e8f', DE: '#3d3a4a', UK: '#2f5aa8', GB: '#2f5aa8', ES: '#c0702a', IT: '#2fa67f' };
 
 function Fact({ title, text, word, n, tone }: { title: string; text: string; word: string; n: number; tone: 'ok' | 'warn' | 'accent' }) {

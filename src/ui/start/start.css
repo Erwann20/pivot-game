@@ -68,6 +68,10 @@
 .s-segbar i.on { background: var(--accent); }
 
 /* place */
+.s-continents { display: flex; gap: 6px; overflow-x: auto; margin: 0 -4px; padding: 2px 4px 4px; scrollbar-width: none; }
+.s-continents::-webkit-scrollbar { display: none; }
+.s-continents button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 14px; }
+.s-continents button.on { border-color: var(--accent); background: var(--accent); color: #fff; }
 .s-countries { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .s-countries button { min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; border-radius: 18px; border: 2px solid var(--line); background: #fff; font-weight: 800; }
 .s-countries button.on { border: 3px solid var(--accent); background: var(--soft); color: var(--accent); }

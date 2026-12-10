@@ -125,6 +125,8 @@ export interface MarketContext {
   day: number;
   year: number;
   potential: number;
+  /** what money is worth in the player's country compared with France (see countryScale) */
+  money?: number;
   /** users of every live product and competitor of the type */
   totalUsers: number;
   /** 0..1, share of the potential still free */
@@ -157,6 +159,7 @@ export function buildContext(s: GameState, data: GameData, type: ProductTypeDef,
     avg[seg.id] = w > 0 ? sum / w : 1;
   }
   return {
+    money: countryScale(s, data).money,
     typeId: type.id,
     type,
     day: s.clock.day,
@@ -180,10 +183,21 @@ export function relativeAttraction(a: Actor, m: MarketContext): number {
   return clamp(shares > 0 ? r / shares : 1, 0.25, 2.5);
 }
 
-/** users per day bought by a monthly marketing budget (diminishing returns past MARKETING_KNEE) */
-export function marketingUsersPerDay(budget: number, year: number): number {
+/** users per day bought by a monthly marketing budget (diminishing returns past MARKETING_KNEE).
+ *  money: what money is worth in the country compared with France (users cost less where they bring less). */
+export function marketingUsersPerDay(budget: number, year: number, money = 1): number {
   if (budget <= 0) return 0;
-  return budget / curveAt(CPA_TREND, year) / 30 / Math.sqrt(1 + budget / MARKETING_KNEE);
+  const b = budget / money;
+  return b / curveAt(CPA_TREND, year) / 30 / Math.sqrt(1 + b / MARKETING_KNEE);
+}
+
+/** how the player's country compares with France: market size (internet users) and money (revenue per user, costs) */
+export function countryScale(s: GameState, data: GameData, day = s.clock.day): { size: number; money: number } {
+  const c = data.countries.find((x) => x.id === s.country);
+  const fr = data.countries.find((x) => x.id === 'fr');
+  if (!c || !fr || c.id === 'fr') return { size: 1, money: 1 };
+  const y = yearOf(day);
+  return { size: curveAt(c.internetUsers, y) / Math.max(0.01, curveAt(fr.internetUsers, y)), money: c.arpuIndex ?? 1 };
 }
 
 /** daily churn rate of an actor */
@@ -209,7 +223,7 @@ export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0
   const rel = relativeAttraction(a, m);
   const organic = m.potential * ORGANIC_RATE;
   const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5);
-  const mkt = marketingUsersPerDay(a.marketing, m.year);
+  const mkt = marketingUsersPerDay(a.marketing, m.year, m.money ?? 1);
   const noise = rng ? clamp(1 + 0.15 * rng.gauss(), 0.5, 1.5) : 1;
   const up = 1 - 0.7 * a.downtime;
   // newcomers who compare offers follow the attraction; friends' advice and sales visits a bit less

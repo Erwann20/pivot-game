@@ -3,7 +3,7 @@ import type { Ctx } from '../../core/ctx';
 import type { Competitor, CompetitorSeed, GameData, GameState, ProductTypeDef } from '../../core/types';
 import { clamp, formatMoney, formatNumber, yearOf } from '../../core/util';
 import { worldFactor } from '../world';
-import { adsClimate, arpuTrend, buildContext, competitorActor, dailyFlow, marketActors, relativeAttraction, revenueModel, type MarketContext } from './model';
+import { adsClimate, arpuTrend, buildContext, competitorActor, countryScale, dailyFlow, marketActors, relativeAttraction, revenueModel, type MarketContext } from './model';
 import { productActor } from '../products/rules';
 
 /** competitors' fixed costs (team, office), € per month, plus a part per user */
@@ -29,21 +29,24 @@ export function appearYear(type: ProductTypeDef, seed: CompetitorSeed): number {
 }
 
 function makeCompetitor(s: GameState, ctx: Ctx, type: ProductTypeDef, seed: CompetitorSeed): Competitor {
+  // seeds are written for France: scale them to the size of the country's market and to its money
+  const { size, money } = countryScale(s, ctx.data);
+  const users = Math.round(seed.users * size);
   return {
     id: ctx.id('c'),
     name: seed.name,
     typeId: type.id,
     color: seed.color,
-    users: seed.users,
+    users,
     quality: seed.quality,
     priceLevel: seed.priceLevel,
-    marketing: seed.marketing,
-    cash: seed.cash,
+    marketing: Math.round(seed.marketing * size * money),
+    cash: Math.round(seed.cash * size * money),
     techId: seed.techId,
     foundedDay: s.clock.day,
     alive: true,
     lastMove: null,
-    prevUsers: seed.users,
+    prevUsers: users,
   };
 }
 
@@ -103,10 +106,10 @@ export function competitorRevenuePerUser(data: GameData, c: Competitor, day: num
 }
 
 /** monthly result of a competitor at its current size, € (negative = burn) */
-export function competitorMonthlyResult(data: GameData, c: Competitor, day: number): number {
-  const revenue = c.users * competitorRevenuePerUser(data, c, day);
+export function competitorMonthlyResult(data: GameData, c: Competitor, day: number, money = 1): number {
+  const revenue = c.users * competitorRevenuePerUser(data, c, day) * money;
   const servers = Math.ceil(c.users / COMPETITOR_SERVER_USERS) * COMPETITOR_SERVER_COST;
-  const staff = STAFF_BASE + c.users * STAFF_PER_USER;
+  const staff = (STAFF_BASE + c.users * STAFF_PER_USER) * money;
   return revenue - c.marketing - servers - staff;
 }
 
@@ -119,7 +122,7 @@ export function competitorsMonth(s: GameState, ctx: Ctx): void {
     if (!list.length) continue;
     const m = marketContextOf(s, data, type);
     for (const c of list) {
-      const net = competitorMonthlyResult(data, c, day);
+      const net = competitorMonthlyResult(data, c, day, m.money ?? 1);
       c.cash += net;
       const growth = c.prevUsers ? (c.users - c.prevUsers) / c.prevUsers : 0;
       c.prevUsers = c.users;

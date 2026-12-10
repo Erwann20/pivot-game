@@ -1,0 +1,192 @@
+// Countries beyond the first five: Europe, Africa, the Americas, Asia, Oceania, Middle East.
+// Indexes compare with France in 2000 (salaries, rents, what a user is worth); internet users in millions by year;
+// money in euros everywhere. Each country has its own lenders and investors (fictional).
+import type { CountryDef, InvestorDef, RegionDef } from '../core/types';
+
+type Continent = NonNullable<CountryDef['continent']>;
+
+function country(
+  id: string,
+  name: string,
+  continent: Continent,
+  savings: number,
+  salaryIndex: number,
+  rentIndex: number,
+  arpuIndex: number,
+  users: [number, number, number, number, number, number, number],
+  regions: [string, string, number, number][],
+  first: string,
+  last: string,
+): CountryDef {
+  const years = [2000, 2002, 2004, 2006, 2010, 2015, 2025];
+  return {
+    id,
+    name,
+    code: id.toUpperCase(),
+    continent,
+    savings,
+    salaryIndex,
+    rentIndex,
+    arpuIndex,
+    internetUsers: years.map((y, i) => [y, users[i]] as [number, number]),
+    regions: regions.map(([rid, rname, costIndex, investors]): RegionDef => ({ id: `${id}-${rid}`, name: rname, costIndex, investors })),
+    names: { first: first.split(', '), last: last.split(', ') },
+  };
+}
+
+export const MORE_COUNTRIES: CountryDef[] = [
+  // ——— Europe ———
+  country('de', 'Allemagne', 'Europe', 45000, 1.1, 0.95, 1.05, [24, 35, 45, 52, 67, 72, 78],
+    [['be', 'Berlin', 1, 0.75], ['by', 'Bavière', 1.15, 0.8], ['hh', 'Hambourg', 1.1, 0.6], ['nw', 'Rhénanie-du-Nord-Westphalie', 1, 0.5], ['bw', 'Bade-Wurtemberg', 1.1, 0.55]],
+    'Jonas, Lukas, Leon, Felix, Paul, Anna, Lena, Laura, Julia, Sarah, Katharina, Tobias, Jan, Stefan, Sabine, Thomas, Mehmet, Ayşe, Dmitri, Nina',
+    'Müller, Schmidt, Schneider, Fischer, Weber, Meyer, Wagner, Becker, Hoffmann, Schulz, Koch, Richter, Klein, Wolf, Neumann, Schwarz, Yılmaz, Kaya, Nowak, Braun'),
+  country('gb', 'Royaume-Uni', 'Europe', 45000, 1.2, 1.3, 1.15, [15.8, 25, 33, 40, 52, 60, 65],
+    [['ldn', 'Londres', 1.35, 0.95], ['se', 'Sud-Est de l’Angleterre', 1.1, 0.6], ['man', 'Manchester', 0.95, 0.45], ['sco', 'Écosse', 0.95, 0.4], ['cam', 'Cambridge', 1.1, 0.7]],
+    'Oliver, Jack, Harry, James, George, Emily, Olivia, Sophie, Charlotte, Amelia, Daniel, Thomas, Hannah, Chloe, Rajesh, Priya, Mohammed, Aisha, Liam, Grace',
+    'Smith, Jones, Taylor, Brown, Williams, Wilson, Johnson, Davies, Robinson, Wright, Thompson, Evans, Walker, White, Patel, Khan, Hughes, Green, Murphy, Campbell'),
+  country('es', 'Espagne', 'Europe', 25000, 0.65, 0.7, 0.75, [5.4, 8, 12, 18, 30, 37, 45],
+    [['mad', 'Madrid', 1.15, 0.75], ['bcn', 'Catalogne', 1.1, 0.7], ['val', 'Valence', 0.9, 0.35], ['and', 'Andalousie', 0.85, 0.3], ['pv', 'Pays basque', 1.05, 0.45]],
+    'Alejandro, Pablo, Javier, Carlos, Sergio, Lucía, María, Carmen, Laura, Paula, Marta, Álvaro, David, Elena, Jordi, Montse, Iker, Ainhoa, Raúl, Cristina',
+    'García, Fernández, González, Rodríguez, López, Martínez, Sánchez, Pérez, Gómez, Martín, Jiménez, Ruiz, Hernández, Díaz, Moreno, Álvarez, Puig, Etxeberria, Romero, Navarro'),
+  country('it', 'Italie', 'Europe', 30000, 0.8, 0.85, 0.85, [13, 16, 19, 23, 32, 35, 50],
+    [['mi', 'Lombardie', 1.15, 0.7], ['rm', 'Latium', 1.05, 0.5], ['to', 'Piémont', 1, 0.4], ['bo', 'Émilie-Romagne', 1, 0.4], ['na', 'Campanie', 0.85, 0.25]],
+    'Luca, Marco, Matteo, Alessandro, Andrea, Giulia, Francesca, Chiara, Sara, Valentina, Lorenzo, Davide, Federica, Elena, Simone, Martina, Giorgio, Paola, Stefano, Silvia',
+    'Rossi, Russo, Ferrari, Esposito, Bianchi, Romano, Colombo, Ricci, Marino, Greco, Bruno, Gallo, Conti, De Luca, Costa, Giordano, Mancini, Rizzo, Lombardi, Moretti'),
+  country('nl', 'Pays-Bas', 'Europe', 42000, 1.05, 1, 1.05, [7, 10, 12, 13.5, 15, 16, 17],
+    [['ams', 'Amsterdam', 1.2, 0.85], ['rot', 'Rotterdam', 1, 0.5], ['ein', 'Eindhoven', 0.95, 0.55], ['utr', 'Utrecht', 1.05, 0.5]],
+    'Daan, Sem, Lucas, Bram, Thijs, Emma, Julia, Sanne, Lotte, Fleur, Jeroen, Pieter, Anouk, Femke, Ruben, Mohamed, Fatima, Kevin, Iris, Joost',
+    'de Jong, Jansen, de Vries, van den Berg, van Dijk, Bakker, Janssen, Visser, Smit, Meijer, de Boer, Mulder, de Groot, Bos, Vos, Peters, Hendriks, van Leeuwen, Dekker, El Amrani'),
+  country('se', 'Suède', 'Europe', 40000, 1.05, 0.9, 1.05, [4, 6, 7, 8, 8.5, 9, 10],
+    [['sto', 'Stockholm', 1.15, 0.85], ['got', 'Göteborg', 1, 0.5], ['mal', 'Malmö', 0.95, 0.45]],
+    'Erik, Lars, Anders, Johan, Oscar, Emma, Maja, Elsa, Ebba, Linnea, Karin, Sofia, Nils, Gustav, Ingrid, Alexander, Amir, Sara, Viktor, Astrid',
+    'Andersson, Johansson, Karlsson, Nilsson, Eriksson, Larsson, Olsson, Persson, Svensson, Gustafsson, Pettersson, Jonsson, Lindberg, Lindqvist, Bergström, Holm, Lund, Ali, Berg, Sandberg'),
+  country('ie', 'Irlande', 'Europe', 40000, 1.05, 1.2, 1.05, [0.7, 1.1, 1.6, 2.3, 3.1, 3.6, 4.8],
+    [['dub', 'Dublin', 1.2, 0.8], ['cor', 'Cork', 0.95, 0.4], ['gal', 'Galway', 0.9, 0.3]],
+    'Seán, Conor, Patrick, Ciarán, Liam, Aoife, Niamh, Siobhán, Ciara, Róisín, Declan, Eoin, Sinéad, Orla, Darragh, Fiona, Cormac, Gráinne, Kevin, Mary',
+    'Murphy, Kelly, O’Sullivan, Walsh, Smith, O’Brien, Byrne, Ryan, O’Connor, O’Neill, Doyle, McCarthy, Gallagher, Doherty, Kennedy, Lynch, Murray, Quinn, Moore, Brennan'),
+  country('pt', 'Portugal', 'Europe', 20000, 0.45, 0.55, 0.7, [1.7, 2.4, 3.2, 4, 5.5, 6.6, 8.5],
+    [['lis', 'Lisbonne', 1.15, 0.6], ['por', 'Porto', 1, 0.45], ['bra', 'Braga', 0.9, 0.3]],
+    'João, Tiago, Pedro, Diogo, Rui, Ana, Inês, Beatriz, Mariana, Catarina, Miguel, Ricardo, Sofia, Joana, Nuno, Rita, André, Marta, Bruno, Carla',
+    'Silva, Santos, Ferreira, Pereira, Oliveira, Costa, Rodrigues, Martins, Jesus, Sousa, Fernandes, Gonçalves, Gomes, Lopes, Marques, Alves, Almeida, Ribeiro, Pinto, Carvalho'),
+  country('lu', 'Luxembourg', 'Europe', 60000, 1.35, 1.3, 1.3, [0.1, 0.17, 0.3, 0.33, 0.4, 0.55, 0.65],
+    [['lux', 'Luxembourg-Ville', 1.1, 0.7], ['esch', 'Esch-sur-Alzette', 0.95, 0.4]],
+    'Luc, Marc, Paul, Tom, Ben, Laura, Lara, Sarah, Claire, Anne, Jeff, Gilles, Joëlle, Martine, Rui, Ana, Yves, Nathalie, Patrick, Carole',
+    'Schmit, Muller, Weber, Wagner, Hoffmann, Thill, Schroeder, Klein, Reuter, Kremer, Faber, Majerus, Becker, Schiltz, Da Silva, Ferreira, Hansen, Kieffer, Theis, Meyer'),
+  country('pl', 'Pologne', 'Europe', 15000, 0.25, 0.35, 0.5, [2.8, 8, 12, 17, 24, 26, 33],
+    [['waw', 'Varsovie', 1.25, 0.6], ['krk', 'Cracovie', 1, 0.45], ['wro', 'Wrocław', 0.95, 0.4], ['gda', 'Gdańsk', 0.95, 0.35]],
+    'Piotr, Krzysztof, Tomasz, Paweł, Michał, Anna, Katarzyna, Agnieszka, Magdalena, Joanna, Marcin, Łukasz, Monika, Ewa, Jakub, Kamil, Natalia, Karolina, Adam, Zofia',
+    'Nowak, Kowalski, Wiśniewski, Wójcik, Kowalczyk, Kamiński, Lewandowski, Zieliński, Szymański, Woźniak, Dąbrowski, Kozłowski, Jankowski, Mazur, Kwiatkowski, Krawczyk, Piotrowski, Grabowski, Nowakowski, Pawłowski'),
+
+  // ——— Afrique ———
+  country('ma', 'Maroc', 'Afrique', 10000, 0.15, 0.25, 0.3, [0.1, 0.5, 1.2, 6, 16, 20, 34],
+    [['cas', 'Casablanca', 1.15, 0.5], ['rab', 'Rabat', 1.05, 0.4], ['mar', 'Marrakech', 0.9, 0.25], ['tan', 'Tanger', 0.9, 0.25]],
+    'Youssef, Mohamed, Amine, Mehdi, Hamza, Fatima-Zahra, Salma, Khadija, Imane, Sara, Omar, Karim, Nadia, Houda, Reda, Soukaina, Anas, Meryem, Ayoub, Hind',
+    'Alaoui, Benjelloun, El Idrissi, Bennani, Tazi, Berrada, Chraibi, El Fassi, Lahlou, Amrani, Bouzid, Ouazzani, Kettani, Sefrioui, Naciri, Filali, Belhaj, Zeroual, El Mansouri, Hajji'),
+  country('tn', 'Tunisie', 'Afrique', 8000, 0.15, 0.2, 0.3, [0.1, 0.5, 0.85, 1.3, 3.8, 5.4, 9],
+    [['tun', 'Tunis', 1.15, 0.5], ['sfx', 'Sfax', 0.95, 0.3], ['sou', 'Sousse', 0.95, 0.3]],
+    'Mohamed, Ahmed, Ali, Amine, Skander, Mariem, Ines, Rania, Sana, Amira, Walid, Sami, Leila, Yasmine, Hichem, Nour, Aymen, Olfa, Mehdi, Asma',
+    'Ben Ali, Trabelsi, Gharbi, Hammami, Jaziri, Bouazizi, Mejri, Ben Salah, Chaabane, Ayari, Khelifi, Ben Amor, Saidi, Dridi, Jlassi, Mansour, Riahi, Ferchichi, Ben Youssef, Zouari'),
+  country('dz', 'Algérie', 'Afrique', 8000, 0.13, 0.2, 0.25, [0.05, 0.5, 1.2, 2.5, 4.5, 15, 33],
+    [['alg', 'Alger', 1.15, 0.45], ['ora', 'Oran', 0.95, 0.3], ['con', 'Constantine', 0.9, 0.25]],
+    'Mohamed, Yacine, Karim, Sofiane, Amine, Amina, Lamia, Nesrine, Sarah, Imene, Riad, Nassim, Lydia, Meriem, Bilal, Kahina, Samir, Dalila, Mourad, Feriel',
+    'Benali, Belkacem, Bouzid, Haddad, Mebarki, Saadi, Cherif, Rahmani, Boudiaf, Hamidi, Mansouri, Ziani, Kaci, Brahimi, Larbi, Messaoudi, Amrani, Toumi, Djebbar, Slimani'),
+  country('sn', 'Sénégal', 'Afrique', 8000, 0.1, 0.2, 0.2, [0.04, 0.1, 0.5, 0.65, 1.1, 3.3, 10],
+    [['dkr', 'Dakar', 1.2, 0.45], ['ths', 'Thiès', 0.9, 0.2], ['stl', 'Saint-Louis', 0.85, 0.15]],
+    'Mamadou, Abdoulaye, Moussa, Cheikh, Ousmane, Fatou, Aminata, Awa, Mariama, Aïssatou, Ibrahima, Modou, Ndeye, Khady, Pape, Coumba, Souleymane, Rokhaya, Alioune, Bineta',
+    'Diop, Ndiaye, Fall, Sow, Diallo, Faye, Gueye, Seck, Ba, Sarr, Mbaye, Ndao, Thiam, Cissé, Kane, Sy, Diagne, Camara, Niang, Wade'),
+  country('ci', 'Côte d’Ivoire', 'Afrique', 8000, 0.12, 0.25, 0.22, [0.04, 0.08, 0.3, 0.5, 0.8, 4.5, 12],
+    [['abj', 'Abidjan', 1.2, 0.45], ['bke', 'Bouaké', 0.85, 0.15], ['yam', 'Yamoussoukro', 0.9, 0.2]],
+    'Kouassi, Koffi, Yao, Konan, Serge, Adjoua, Aya, Affoué, Mariam, Fatou, Ibrahim, Didier, Ange, Grâce, Arnaud, Christelle, Wilfried, Estelle, Hervé, Prisca',
+    'Kouassi, Koné, Traoré, Ouattara, Coulibaly, Yao, Kouamé, Konan, Bamba, Diabaté, Touré, Kouadio, N’Guessan, Doumbia, Fofana, Cissé, Sangaré, Gnagne, Aka, Brou'),
+
+  // ——— Amériques ———
+  country('br', 'Brésil', 'Amériques', 15000, 0.3, 0.4, 0.45, [5, 14, 22, 32, 79, 120, 180],
+    [['sp', 'São Paulo', 1.2, 0.7], ['rj', 'Rio de Janeiro', 1.1, 0.5], ['mg', 'Minas Gerais', 0.9, 0.3], ['rs', 'Rio Grande do Sul', 0.9, 0.3], ['pe', 'Pernambouc', 0.8, 0.25]],
+    'Lucas, Gabriel, Mateus, Rafael, Thiago, Ana, Juliana, Beatriz, Larissa, Camila, Bruno, Felipe, Fernanda, Mariana, Rodrigo, Letícia, Gustavo, Aline, Diego, Bianca',
+    'Silva, Santos, Oliveira, Souza, Rodrigues, Ferreira, Alves, Pereira, Lima, Gomes, Costa, Ribeiro, Martins, Carvalho, Almeida, Lopes, Soares, Fernandes, Vieira, Barbosa'),
+  country('mx', 'Mexique', 'Amériques', 15000, 0.3, 0.4, 0.45, [5, 11, 14, 20, 35, 65, 105],
+    [['cdmx', 'Mexico', 1.2, 0.65], ['gdl', 'Guadalajara', 0.95, 0.45], ['mty', 'Monterrey', 1.05, 0.5], ['pue', 'Puebla', 0.85, 0.25]],
+    'José, Luis, Carlos, Juan, Miguel, María, Guadalupe, Fernanda, Daniela, Sofía, Alejandro, Diego, Valeria, Andrea, Jorge, Ximena, Emiliano, Paola, Ricardo, Lucía',
+    'Hernández, García, Martínez, López, González, Pérez, Rodríguez, Sánchez, Ramírez, Cruz, Flores, Gómez, Morales, Vázquez, Reyes, Jiménez, Torres, Díaz, Gutiérrez, Ruiz'),
+  country('ar', 'Argentine', 'Amériques', 15000, 0.35, 0.4, 0.4, [2.5, 4, 6.5, 8, 18, 28, 40],
+    [['ba', 'Buenos Aires', 1.15, 0.6], ['cba', 'Córdoba', 0.9, 0.35], ['ros', 'Rosario', 0.9, 0.3], ['mdz', 'Mendoza', 0.85, 0.25]],
+    'Santiago, Mateo, Martín, Nicolás, Facundo, Sofía, Valentina, Camila, Lucía, Florencia, Tomás, Joaquín, Agustina, Micaela, Federico, Julieta, Gonzalo, Carolina, Pablo, Romina',
+    'González, Rodríguez, Gómez, Fernández, López, Díaz, Martínez, Pérez, García, Sánchez, Romero, Sosa, Álvarez, Torres, Ruiz, Ramírez, Flores, Benítez, Acosta, Medina'),
+
+  // ——— Asie ———
+  country('jp', 'Japon', 'Asie', 50000, 1.25, 1.5, 1.2, [38, 57, 75, 85, 100, 115, 120],
+    [['tyo', 'Tokyo', 1.25, 0.85], ['osa', 'Osaka', 1.05, 0.55], ['ngy', 'Nagoya', 1, 0.45], ['fuk', 'Fukuoka', 0.9, 0.4]],
+    'Haruto, Sota, Yuto, Takumi, Kenta, Yui, Hina, Sakura, Aoi, Yuna, Daiki, Ryo, Miyu, Akari, Shota, Naoki, Mei, Kaori, Hiroshi, Emi',
+    'Sato, Suzuki, Takahashi, Tanaka, Watanabe, Ito, Yamamoto, Nakamura, Kobayashi, Kato, Yoshida, Yamada, Sasaki, Yamaguchi, Matsumoto, Inoue, Kimura, Hayashi, Shimizu, Mori'),
+  country('kr', 'Corée du Sud', 'Asie', 25000, 0.6, 0.8, 0.8, [19, 26, 31, 37, 40, 45, 50],
+    [['sel', 'Séoul', 1.2, 0.85], ['pus', 'Busan', 0.95, 0.45], ['icn', 'Incheon', 1, 0.45], ['dae', 'Daejeon', 0.9, 0.4]],
+    'Min-jun, Seo-jun, Ji-ho, Hyun-woo, Jun-seo, Seo-yeon, Ji-woo, Min-seo, Ha-eun, Su-bin, Dong-hyun, Jae-won, Eun-ji, Yu-na, Sung-min, Hye-jin, Tae-yang, So-yeon, Woo-jin, Da-eun',
+    'Kim, Lee, Park, Choi, Jung, Kang, Cho, Yoon, Jang, Lim, Han, Oh, Seo, Shin, Kwon, Hwang, Ahn, Song, Yoo, Hong'),
+  country('in', 'Inde', 'Asie', 10000, 0.08, 0.15, 0.25, [5.5, 16, 21, 35, 90, 300, 850],
+    [['blr', 'Bangalore', 1.15, 0.7], ['bom', 'Bombay', 1.25, 0.65], ['del', 'Delhi', 1.15, 0.6], ['hyd', 'Hyderabad', 1, 0.5], ['pnq', 'Pune', 1, 0.45]],
+    'Aarav, Rahul, Arjun, Vikram, Rohan, Priya, Ananya, Diya, Kavya, Neha, Aditya, Siddharth, Pooja, Shreya, Karan, Meera, Amit, Lakshmi, Ravi, Sneha',
+    'Sharma, Patel, Singh, Kumar, Gupta, Reddy, Iyer, Nair, Rao, Mehta, Shah, Joshi, Desai, Menon, Chopra, Banerjee, Mukherjee, Pillai, Verma, Agarwal'),
+  country('sg', 'Singapour', 'Asie', 35000, 0.8, 1.2, 0.9, [1.3, 2.1, 2.5, 2.6, 3.6, 4.4, 5.6],
+    [['cbd', 'Centre-ville', 1.15, 0.85], ['one', 'One-North', 1.05, 0.8], ['jur', 'Jurong', 0.95, 0.5]],
+    'Wei Ming, Jun Jie, Kai Wen, Ravi, Darren, Hui Min, Xin Yi, Siti, Priya, Shu Fen, Marcus, Ethan, Nurul, Mei Ling, Arjun, Hafiz, Clara, Jasmine, Ryan, Vanessa',
+    'Tan, Lim, Lee, Ng, Ong, Wong, Goh, Chua, Chan, Koh, Teo, Ang, Yeo, Tay, Ho, Low, Abdullah, Kumar, Rahman, Pillai'),
+  country('cn', 'Chine', 'Asie', 10000, 0.1, 0.2, 0.25, [22, 59, 94, 137, 457, 688, 1080],
+    [['bj', 'Pékin', 1.2, 0.75], ['sh', 'Shanghai', 1.25, 0.75], ['sz', 'Shenzhen', 1.15, 0.7], ['hz', 'Hangzhou', 1.05, 0.6], ['cd', 'Chengdu', 0.9, 0.4]],
+    'Wei, Fang, Lei, Jun, Hao, Jing, Li Na, Xiu Ying, Mei, Yan, Tao, Bo, Ling, Xin, Peng, Hui, Qiang, Yu, Chen, Lan',
+    'Wang, Li, Zhang, Liu, Chen, Yang, Huang, Zhao, Wu, Zhou, Xu, Sun, Ma, Zhu, Hu, Guo, He, Lin, Gao, Luo'),
+  country('il', 'Israël', 'Moyen-Orient', 30000, 0.85, 0.9, 0.85, [1.3, 1.9, 2.6, 3.5, 5, 6.6, 8.8],
+    [['tlv', 'Tel-Aviv', 1.2, 0.9], ['jer', 'Jérusalem', 1, 0.5], ['hfa', 'Haïfa', 0.95, 0.55]],
+    'Noam, Itai, Yonatan, Omer, Daniel, Noa, Maya, Tamar, Shira, Yael, Eitan, Ariel, Michal, Rotem, Amir, Lior, Nadav, Dana, Samir, Rania',
+    'Cohen, Levi, Mizrahi, Peretz, Biton, Dahan, Avraham, Friedman, Azoulay, Katz, Malka, Amar, Ohana, Shapiro, Goldberg, Ben-David, Rosen, Haddad, Khoury, Sabag'),
+  country('ae', 'Émirats arabes unis', 'Moyen-Orient', 40000, 0.9, 1.1, 0.9, [0.75, 1.2, 1.4, 2.1, 5.8, 8.4, 10],
+    [['dxb', 'Dubaï', 1.15, 0.8], ['auh', 'Abou Dabi', 1.1, 0.7], ['shj', 'Charjah', 0.9, 0.35]],
+    'Ahmed, Mohammed, Khalid, Omar, Rashid, Fatima, Mariam, Aisha, Noura, Layla, Saeed, Hamdan, Sara, Hessa, Rahul, Anil, Joseph, Maria, Faisal, Reem',
+    'Al Maktoum, Al Nahyan, Al Mansouri, Al Hashimi, Al Suwaidi, Al Falasi, Al Mazrouei, Al Ketbi, Al Shamsi, Al Dhaheri, Nair, Menon, Fernandes, D’Souza, Khan, Haddad, Saleh, Hassan, Youssef, Karam'),
+
+  // ——— Océanie ———
+  country('au', 'Australie', 'Océanie', 38000, 0.9, 0.9, 0.95, [6.6, 10, 12.5, 13.5, 16, 20, 25],
+    [['syd', 'Sydney', 1.2, 0.8], ['mel', 'Melbourne', 1.1, 0.7], ['bne', 'Brisbane', 1, 0.45], ['per', 'Perth', 1, 0.4]],
+    'Jack, Oliver, William, Noah, Thomas, Charlotte, Olivia, Mia, Chloe, Isla, Lachlan, Cooper, Ruby, Matilda, Ethan, Grace, Liam, Zoe, Nguyen, Priya',
+    'Smith, Jones, Williams, Brown, Wilson, Taylor, Johnson, White, Martin, Anderson, Thompson, Nguyen, Thomas, Walker, Harris, Lee, Ryan, Robinson, Kelly, King'),
+];
+
+/** a bank, a club of angels and a fund for each of these countries (all fictional) */
+const LOCAL: Record<string, [string, string, string]> = {
+  de: ['Spreebank', 'Isar Business Angels', 'Elbe Ventures'],
+  gb: ['Thameside Bank', 'Kensington Angels', 'Albion Capital'],
+  es: ['Banco del Tajo', 'Ángeles de Gràcia', 'Meseta Capital'],
+  it: ['Banca del Naviglio', 'Angeli del Po', 'Appennino Ventures'],
+  nl: ['Grachtbank', 'Polder Angels', 'Delta Ventures'],
+  se: ['Skärgårdsbanken', 'Norrland Angels', 'Vasa Capital'],
+  ie: ['Liffey Bank', 'Shamrock Angels', 'Atlantic Edge Ventures'],
+  pt: ['Banco do Douro', 'Anjos do Tejo', 'Alfama Capital'],
+  lu: ['Banque de la Pétrusse', 'Ardennes Angels', 'Moselle Capital'],
+  pl: ['Bank Wisła', 'Anioły Mazowsza', 'Bałtyk Ventures'],
+  ma: ['Banque de l’Atlas', 'Anges de l’Oriental', 'Atlas Capital'],
+  tn: ['Banque de Carthage', 'Anges du Cap Bon', 'Medjerda Capital'],
+  dz: ['Banque de la Casbah', 'Anges du Djurdjura', 'Tassili Capital'],
+  sn: ['Banque de la Teranga', 'Anges de Gorée', 'Baobab Capital'],
+  ci: ['Banque de la Lagune', 'Anges d’Éburnie', 'Comoé Capital'],
+  br: ['Banco Ipê', 'Anjos da Paulista', 'Cerrado Ventures'],
+  mx: ['Banco del Zócalo', 'Ángeles de Reforma', 'Sierra Madre Capital'],
+  ar: ['Banco del Plata', 'Ángeles de Palermo', 'Pampa Ventures'],
+  jp: ['Banque Sakuragawa', 'Shibuya Angels', 'Fuji Ventures'],
+  kr: ['Banque Hangang', 'Gangnam Angels', 'Baekdu Capital'],
+  in: ['Banque du Deccan', 'Koramangala Angels', 'Ganga Ventures'],
+  sg: ['Merlion Bank', 'Marina Angels', 'Straits Capital'],
+  cn: ['Banque du Yangzi', 'Anges de Zhongguancun', 'Fonds Lotus Rouge'],
+  il: ['Banque du Carmel', 'Boulevard Angels', 'Negev Ventures'],
+  ae: ['Banque du Golfe', 'Creek Angels', 'Oasis Capital'],
+  au: ['Banque du Corail', 'Bondi Angels', 'Outback Ventures'],
+};
+
+export const MORE_INVESTORS: InvestorDef[] = MORE_COUNTRIES.flatMap((c) => {
+  const [bank, angels, fund] = LOCAL[c.id];
+  const k = Math.max(0.3, c.salaryIndex);
+  const r = (v: number) => Math.round((v * k) / 1000) * 1000;
+  return [
+    { id: `${c.id}-bank`, name: bank, kind: 'bank', ticket: [r(5000), r(100000)], blurb: 'La banque des petites entreprises du pays : prudente, elle demande ta caution personnelle.', country: c.id },
+    { id: `${c.id}-angels`, name: angels, kind: 'angel', ticket: [r(25000), r(400000)], blurb: 'Un club d’entrepreneurs du pays qui investissent leur propre argent dans les jeunes sociétés.', country: c.id },
+    { id: `${c.id}-fund`, name: fund, kind: 'fund', ticket: [r(1000000), r(10000000)], blurb: 'Un fonds de capital-risque du pays, pour plus tard.', country: c.id },
+  ] satisfies InvestorDef[];
+});

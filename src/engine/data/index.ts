@@ -1,6 +1,7 @@
 // Static content of the game, assembled from the files of this folder. Ids listed in docs/v1.md section 4 are stable.
 import type { GameData } from '../core/types';
 import { COUNTRIES, DEFAULT_NAMES } from './countries';
+import { MORE_COUNTRIES, MORE_INVESTORS } from './countries-more';
 import { INVESTORS, JOB_CHANNELS, OFFICES, REVENUE_MODELS, ROLES, TRAITS } from './economy';
 import { EARLY_TYPES } from './products-early';
 import { LATER_TYPES } from './products-later';
@@ -10,12 +11,12 @@ export const DATA: GameData = {
   techs: TECHS,
   productTypes: [...EARLY_TYPES, ...LATER_TYPES],
   revenueModels: REVENUE_MODELS,
-  countries: COUNTRIES,
+  countries: [...COUNTRIES, ...MORE_COUNTRIES],
   offices: OFFICES,
   roles: ROLES,
   traits: TRAITS,
   jobChannels: JOB_CHANNELS,
-  investors: INVESTORS,
+  investors: [...INVESTORS, ...MORE_INVESTORS],
   names: DEFAULT_NAMES,
 };
 

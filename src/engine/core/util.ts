@@ -112,6 +112,14 @@ export function isWorkHour(s: GameState): boolean {
 /** id of the founder in GameState.people and in the cap table */
 export const FOUNDER_ID = 'founder';
 
+/** « en France », « au Maroc », « aux États-Unis », « à Singapour » */
+export function inCountry(c: { id: string; name: string }): string {
+  if (['sg'].includes(c.id)) return `à ${c.name}`;
+  if (['us', 'nl', 'ae'].includes(c.id)) return `aux ${c.name}`;
+  if (['ca', 'ma', 'sn', 'br', 'mx', 'jp', 'pt', 'lu', 'gb'].includes(c.id)) return `au ${c.name}`;
+  return `en ${c.name}`;
+}
+
 // ——— numbers ———
 
 export function clamp(v: number, lo: number, hi: number): number {

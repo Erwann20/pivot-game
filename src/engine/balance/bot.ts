@@ -6,6 +6,7 @@ import { FOUNDER_ID } from '../core/util';
 import { DATA } from '../data';
 import { dispatch, newGame, simulateDays, type NewGameSetup } from '../game';
 import { fortune, monthlyCosts, monthlyRevenue, runwayMonths } from '../systems/finance';
+import { countryScale } from '../systems/market';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -59,7 +60,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
       if (next) run(s, { type: 'product/addFeature', productId: p.id, featureId: next.id, mode: 'careful' }, data);
     }
     if (p.load > 0.85) run(s, { type: 'product/addServer', productId: p.id }, data);
-    const budget = strategy === 'aggressive' ? 3000 : 800;
+    const budget = Math.round((strategy === 'aggressive' ? 3000 : 800) * countryScale(s, data).money);
     if (p.marketing !== budget && s.company.cash > budget * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget }, data);
   }
   // work: everyone on features, bugs when there are many (the founder fixes them while there is no developer)

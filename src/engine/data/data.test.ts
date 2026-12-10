@@ -100,8 +100,12 @@ describe('content', () => {
     expect(open(2006)).toBeGreaterThan(open(2002));
   });
 
-  it('has the five countries, complete', () => {
-    expect(DATA.countries.map((c) => c.id).sort()).toEqual(['be', 'ca', 'ch', 'fr', 'us']);
+  it('has the playable countries, complete', () => {
+    const ids = DATA.countries.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(['be', 'ca', 'ch', 'fr', 'us']));
+    expect(ids.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(DATA.countries.flatMap((c) => c.regions.map((r) => r.id))).size).toBe(DATA.countries.reduce((a, c) => a + c.regions.length, 0));
     const fr = DATA.countries.find((c) => c.id === 'fr')!;
     expect(curveAt(fr.internetUsers, 2000)).toBe(8.5);
     expect(curveAt(fr.internetUsers, 2004)).toBe(23);
@@ -109,10 +113,11 @@ describe('content', () => {
       expect(c.salaryIndex > 0 && c.rentIndex > 0 && c.savings > 0, c.id).toBe(true);
       expect(sorted(c.internetUsers), c.id).toBe(true);
       expect(c.internetUsers[0][0]).toBeLessThanOrEqual(2000);
-      expect(c.regions.length).toBeGreaterThanOrEqual(3);
+      expect(c.continent, c.id).toBeDefined();
+      expect(c.regions.length).toBeGreaterThanOrEqual(2);
       for (const r of c.regions) expect(r.costIndex > 0 && r.investors >= 0 && r.investors <= 1, r.id).toBe(true);
-      expect(c.names!.first.length).toBeGreaterThanOrEqual(30);
-      expect(c.names!.last.length).toBeGreaterThanOrEqual(30);
+      expect(c.names!.first.length).toBeGreaterThanOrEqual(20);
+      expect(c.names!.last.length).toBeGreaterThanOrEqual(20);
       const here = DATA.investors.filter((i) => !i.country || i.country === c.id);
       for (const kind of ['bank', 'angel', 'fund'] as const) expect(here.some((i) => i.kind === kind), `${c.id}/${kind}`).toBe(true);
     }

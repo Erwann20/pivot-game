@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { techDef, techStage } from '../../engine/core/techs';
 import type { Competitor, GameState, Id } from '../../engine/core/types';
-import { dayToDate, formatMoney, formatNumber } from '../../engine/core/util';
+import { dayToDate, formatMoney, formatNumber, inCountry } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
 import { store, useStore } from '../../game/store';
 import { Chip, Tile } from '../kit';
@@ -53,7 +53,7 @@ function MarketOverview({ g }: { g: GameState }) {
       <Header title="Marché" sub={present ? 'Là où tu es présent' : 'Un marché que tu pourrais viser'} />
       {types.length > 1 && <Pills label="Type de produit" options={types.map((id) => ({ id, label: productType(id)?.name ?? id }))} value={type.id} onChange={setTypeId} />}
       <div className="pn-stats">
-        <Stat label={`Potentiel en ${country(g).name}`} value={formatCount(potential)} sub="personnes intéressées" />
+        <Stat label={`Potentiel ${inCountry(country(g))}`} value={formatCount(potential)} sub="personnes intéressées" />
         <Stat label="Déjà conquis" value={potential ? pct(Math.round((100 * taken) / potential)) : '—'} sub={`${formatNumber(taken)} utilisateurs`} />
       </div>
       <Section title="Parts de marché" right={present ? `Toi ${pct(Math.round(mine * 1000) / 10, 1)}` : undefined}>

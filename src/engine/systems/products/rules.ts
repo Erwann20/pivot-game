@@ -63,10 +63,15 @@ export function computeLoad(data: GameData, p: Product): number {
 // ——— revenue ———
 
 /** revenue per user and per month, € (revenue model, price, year, and the advertising market for ads) */
+/** what a user is worth in the player's country compared with France */
+export function countryArpu(s: GameState, data: GameData): number {
+  return data.countries.find((c) => c.id === s.country)?.arpuIndex ?? 1;
+}
+
 export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s.clock.day): number {
   const model = revenueModel(data, p.revenueModel);
   if (!model) return 0;
-  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day);
+  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data);
 }
 
 /** expected revenue of a month at the current users and price, € */

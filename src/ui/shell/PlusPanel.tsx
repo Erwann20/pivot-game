@@ -31,7 +31,7 @@ function placeLine(g: GameState): string {
   const country = DATA.countries.find((c) => c.id === g.country);
   const region = country?.regions.find((r) => r.id === g.region);
   const office = DATA.offices.find((o) => o.id === g.company.office);
-  return [g.company.name, office && region ? `${office.name.toLowerCase()} en ${region.name}` : region?.name, `difficulté ${g.difficulty === 'hard' ? 'Difficile' : 'Normal'}`].filter(Boolean).join(' · ');
+  return [g.company.name, office && region ? `${office.name.toLowerCase()} · ${region.name}` : region?.name, `difficulté ${g.difficulty === 'hard' ? 'Difficile' : 'Normal'}`].filter(Boolean).join(' · ');
 }
 
 function PlusMenu() {

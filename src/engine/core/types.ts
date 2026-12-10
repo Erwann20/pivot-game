@@ -494,6 +494,10 @@ export interface CountryDef {
   regions: RegionDef[];
   /** optional (content agent): names typical of the country, used instead of GameData.names when present */
   names?: { first: string[]; last: string[] };
+  /** optional: continent, used to group countries (start screen, rankings) */
+  continent?: 'Europe' | 'Afrique' | 'Amériques' | 'Asie' | 'Océanie' | 'Moyen-Orient';
+  /** optional: what a user is worth compared with France (1), applied to the revenue per user */
+  arpuIndex?: number;
 }
 
 export interface OfficeDef {
