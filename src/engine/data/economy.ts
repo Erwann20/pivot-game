@@ -28,6 +28,8 @@ export const ROLES: RoleDef[] = [
   { id: 'marketing', name: 'Marketing', mainSkill: 'sales', salary: { junior: 1800, confirmed: 2300, senior: 3100 } },
   { id: 'support', name: 'Support', mainSkill: 'sales', salary: { junior: 1500, confirmed: 1800, senior: 2200 } },
   { id: 'manager', name: 'Manager', mainSkill: 'management', salary: { junior: 2600, confirmed: 3400, senior: 4500 } },
+  // product board: leads the board of 1 (junior), 2 (confirmed) or 3 (senior) products; judgement from management and design
+  { id: 'product', name: 'Chef de produit', mainSkill: 'management', salary: { junior: 2400, confirmed: 3200, senior: 4200 } },
 ];
 
 export const TRAITS: TraitDef[] = [

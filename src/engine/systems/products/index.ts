@@ -29,7 +29,37 @@ export function monthlyMarketing(s: GameState, _data: GameData): number {
 }
 
 export {
+  boardCards,
+  boardTaskFor,
+  cardBlocked,
+  cardMode,
+  cardRefusal,
+  cardStarted,
+  cardTitle,
+  cardValue,
+  cardWork,
+  competentSkills,
+  featureLevel,
+  HEADING_NAME,
+  improveWork,
+  LEVEL_VALUE,
+  MANAGER_PRODUCTS,
+  managerOf,
+  managerOnDuty,
+  MAX_CARDS,
+  MAX_LEVEL,
+  MAX_PERF,
+  PERF_WORK,
+  remainingOf,
+  workOf,
+} from './board';
+export { judgement, workScore } from './pilot';
+export { boardIdle } from './board';
+
+export {
   capacity,
+  perfFactor,
+  PERF_CAPACITY,
   featureOptions,
   featureProgress,
   missingCore,

@@ -20,6 +20,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   marketing: 'Marketing',
   support: 'Support',
   manager: 'Manager',
+  product: 'Chef de produit',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = { junior: 'Junior', confirmed: 'Confirmé', senior: 'Senior' };

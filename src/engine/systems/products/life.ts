@@ -5,6 +5,8 @@ import { techDef, techStage } from '../../core/techs';
 import { formatNumber, monthIndex } from '../../core/util';
 import { buildContext, dailyFlow, marketActors, productType, SALES_USERS, type MarketContext } from '../market/model';
 import { computeLoad, daysInMonth, LOAD_REARM, LOAD_WARN, productActor, qualityTarget, revenuePerUser } from './rules';
+import { boardDay } from './board';
+import { pilotPass } from './pilot';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -94,6 +96,9 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     p.support = (p.support ?? 0) * SUPPORT_KEEP;
     if (p.support < 0.01) p.support = 0;
   }
+
+  // boards: ideas from the users, the product managers' autopilot
+  for (const p of s.products) boardDay(s, ctx, p, (x) => pilotPass(s, ctx, x));
 }
 
 export function productsMonth(s: GameState, ctx: Ctx): void {

@@ -1,4 +1,4 @@
-// Adding features to a product, built carefully or fast.
+// Adding features to a product's board (« À faire »), built carefully or fast.
 import { useState } from 'react';
 import type { GameState, Product } from '../../../engine/core/types';
 import { yearOf } from '../../../engine/core/util';
@@ -22,12 +22,12 @@ export function AddFeatures({ g, product: p }: { g: GameState; product: Product 
   const segName = (id: string) => type?.segments.find((s) => s.id === id)?.name ?? id;
   return (
     <Screen>
-      <Header title="Ajouter des fonctionnalités" sub={p.name} onBack={() => store.open('produits', p.id)} />
+      <Header title="Ajouter des fonctionnalités" sub={p.name} onBack={() => store.open('produits', `${p.id}:board`)} />
       <Section title="Façon de travailler">
         <Seg options={[{ id: 'careful', label: 'Soigné' }, { id: 'fast', label: 'Rapide' }]} value={mode} onChange={setMode} />
         <span className="pn-text">{mode === 'careful' ? 'Prend le temps qu’il faut : peu de bugs et pas de dette.' : 'Moins de travail, mais plus de bugs et de la dette technique qui ralentira la suite.'}</span>
       </Section>
-      {added && <Alert tone="ok">{added} est ajoutée à la liste « à faire ». Affecte quelqu’un dessus depuis la fiche du produit.</Alert>}
+      {added && <Alert tone="ok">{added} est ajoutée en bas de la colonne « À faire » du tableau. L’équipe du tableau la prendra à son tour.</Alert>}
       {error && <Alert>{error}</Alert>}
       {!options.length && <Section><Empty>Tu as déjà toutes les fonctionnalités possibles pour ce type de produit aujourd’hui.</Empty></Section>}
       {options.map((f) => {

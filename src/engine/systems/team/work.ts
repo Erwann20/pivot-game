@@ -4,7 +4,7 @@ import type { Ctx } from '../../core/ctx';
 import type { FeatureState, GameData, GameState, Person, Product, Skill, SkillMap, Task } from '../../core/types';
 import { SKILLS } from '../../core/types';
 import { clamp, isWorkHour } from '../../core/util';
-import { applyWork } from '../products';
+import { applyWork, boardIdle, boardTaskFor, workOf } from '../products';
 import { FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
 import { interviewHour, revealCandidate } from './recruiting';
 
@@ -81,8 +81,9 @@ export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task
   const k = personFactor(s, data, p);
   const product = productOf(s, task);
   switch (task.kind) {
-    case 'feature': {
-      const f = featureOf(product, task);
+    case 'feature':
+    case 'card': {
+      const f = workOf(product, task);
       if (!f) return {};
       const out: Partial<SkillMap> = {};
       for (const sk of SKILLS) {
@@ -117,6 +118,7 @@ export function taskIsOver(s: GameState, data: GameData, task: Task): boolean {
       const f = featureOf(product, task);
       return !f || f.status === 'live';
     }
+    if (task.kind === 'card') return !product.board?.cards.some((c) => c.id === task.cardId);
     return false;
   }
   if (task.kind === 'training') return !data.techs.some((t) => t.id === task.techId);
@@ -175,24 +177,41 @@ export function workHour(s: GameState, ctx: Ctx): void {
       ctx.notify(p.founder ? 'Ta tâche est terminée : choisis la suite' : `${firstName(p)} a terminé sa tâche et attend la suite`, 'team', { tab: 'equipe', id: `task:${p.id}` });
       continue;
     }
+    const productWork = (t: Task) => {
+      const points = hourlyPoints(s, data, p, t);
+      applyWork(s, ctx, p, t, points);
+      const product = productOf(s, t);
+      if (product && (points.dev ?? 0) > 0) {
+        // practice: working with a stack slowly raises its mastery
+        const learn = 0.15 * traitMul(data, p, 'learning');
+        addTechProgress(p, product.stack.lang, learn, PRACTICE_CAP);
+        addTechProgress(p, product.stack.db, learn * 0.6, PRACTICE_CAP);
+      }
+      tire(p, DRAIN_PER_HOUR);
+    };
     switch (task.kind) {
       case 'feature':
+      case 'card':
       case 'bugs':
       case 'debt':
       case 'support':
-      case 'sales': {
-        const points = hourlyPoints(s, data, p, task);
-        applyWork(s, ctx, p, task, points);
-        const product = productOf(s, task);
-        if (product && (points.dev ?? 0) > 0) {
-          // practice: working with a stack slowly raises its mastery
-          const learn = 0.15 * traitMul(data, p, 'learning');
-          addTechProgress(p, product.stack.lang, learn, PRACTICE_CAP);
-          addTechProgress(p, product.stack.db, learn * 0.6, PRACTICE_CAP);
+      case 'sales':
+        productWork(task);
+        break;
+      case 'board': {
+        // the board: the first card in priority order that needs this person's skills
+        const sub = boardTaskFor(s, data, p, task.productId);
+        if (sub) productWork(sub);
+        else {
+          p.energy = clamp(p.energy + IDLE_PER_HOUR, 0, 100);
+          boardIdle(s, ctx, task.productId);
         }
-        tire(p, DRAIN_PER_HOUR);
         break;
       }
+      case 'pm':
+        // the product manager's day: the decisions themselves are taken by the products system (pilot.ts)
+        tire(p, DRAIN_PER_HOUR * 0.8);
+        break;
       case 'recruiting': {
         const jobs = s.jobs.filter((j) => j.endsDay >= s.clock.day);
         const pts = recruitingRate(s, data, p);

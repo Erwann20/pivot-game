@@ -1,10 +1,11 @@
-// Choice of a person's task: product work (features, bugs, debt, support), company work, training, rest.
+// Choice of a person's task: product work (board by priority, a card, bugs, debt, support), product management, company work, training, rest.
 import type { ReactNode } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import type { GameState, Person, SkillMap, Task } from '../../../engine/core/types';
 import { availableTechs } from '../../../engine/core/techs';
 import { formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
+import { boardCards, boardTaskFor, cardStarted, cardTitle, cardWork, remainingOf } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
 import { Chip } from '../../kit';
 import { daysLeft, featureName, featureProgress, fitLabel, fitScore, sameTask, shortName, workersOn } from '../common/derive';
@@ -42,9 +43,21 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
       {!products.length && <Alert tone="info">Pas encore de produit : crée-en un dans l’onglet Produits pour pouvoir travailler dessus.</Alert>}
       {products.map((prod) => {
         const open = prod.features.filter((f) => f.status !== 'live');
+        const next = boardTaskFor(g, DATA, p, prod.id);
+        const nextCard = next?.kind === 'feature' ? boardCards(prod).find((c) => c.featureId === next.featureId && c.kind === 'feature') : next?.kind === 'card' ? boardCards(prod).find((c) => c.id === next.cardId) : undefined;
+        const others = boardCards(prod).filter((c) => c.kind !== 'feature');
         return (
           <Section key={prod.id} title={prod.name}>
             <div className="pn-gap" role="radiogroup" aria-label={prod.name}>
+              {row(
+                `${prod.id}-board`,
+                { kind: 'board', productId: prod.id },
+                `Tableau de ${prod.name} (par priorité)`,
+                [
+                  'Prend la première carte « À faire » qui demande ses compétences',
+                  nextCard ? `Commencerait par « ${cardTitle(DATA, prod, nextCard)} »` : next?.kind === 'bugs' ? 'Rien à faire : corrigerait les bugs' : 'Rien à faire sur le tableau pour l’instant',
+                ],
+              )}
               {open.map((f) => {
                 const others = workersOn(g, prod.id, f.id).filter((x) => x.id !== p.id);
                 const left = daysLeft(f, [p], prod.stack.lang);
@@ -60,7 +73,11 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
                   prod.stack.lang,
                 );
               })}
-              {!open.length && <span className="k-muted">Aucune fonctionnalité à faire. Ajoutes-en depuis la fiche du produit.</span>}
+              {others.map((c) => {
+                const w = cardWork(prod, c);
+                return row(c.id, { kind: 'card', productId: prod.id, cardId: c.id }, cardTitle(DATA, prod, c), [cardStarted(prod, c) ? 'En cours' : 'À faire'], remainingOf(w), prod.stack.lang);
+              })}
+              {!open.length && !others.length && <span className="k-muted">Aucune carte à faire. Ajoutes-en depuis le tableau du produit.</span>}
               {row(`${prod.id}-bugs`, { kind: 'bugs', productId: prod.id }, 'Corriger les bugs', [`${formatNumber(prod.bugs)} bug${prod.bugs > 1 ? 's' : ''} ouvert${prod.bugs > 1 ? 's' : ''}`], { dev: 1 }, prod.stack.lang)}
               {row(`${prod.id}-debt`, { kind: 'debt', productId: prod.id }, 'Rembourser la dette', [`Dette ${Math.round(prod.debt)} sur 100`], { dev: 1 }, prod.stack.lang)}
               {prod.stage === 'live' && row(`${prod.id}-support`, { kind: 'support', productId: prod.id }, 'Support aux utilisateurs', ['Garde les utilisateurs plus longtemps'], { sales: 1 })}
@@ -72,6 +89,7 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
         <div className="pn-gap" role="radiogroup" aria-label="Société">
           {row('sales', { kind: 'sales' }, 'Démarchage', ['Chercher des clients et des partenaires : fait venir des utilisateurs'], { sales: 1 })}
           {row('recruiting', { kind: 'recruiting' }, 'Recrutement', ['Trier les candidatures : plus de candidats et de meilleurs profils'], { management: 1 })}
+          {p.role === 'product' && row('pm', { kind: 'pm' }, 'Pilotage des produits', [pmLine(g, p)], { management: 1 })}
         </div>
       </Section>
       <Section title="Se former">
@@ -96,4 +114,10 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
       </Section>
     </Screen>
   );
+}
+
+/** « Pilote Annuaire et Agenda », or a hint when the product manager leads no board yet */
+function pmLine(g: GameState, p: Person): string {
+  const led = g.products.filter((x) => x.stage !== 'closed' && x.board?.managerId === p.id);
+  return led.length ? `Pilote ${led.map((x) => x.name).join(' et ')}` : 'Confie-lui un tableau depuis le tableau d’un produit';
 }

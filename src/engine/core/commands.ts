@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Id, Role, Seniority, Task, TechCategory } from './types';
+import type { CardKind, Heading, Id, Role, Seniority, Task, TechCategory } from './types';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -24,7 +24,20 @@ export type ProductCommand =
   | { type: 'product/setMarketing'; productId: Id; budget: number }
   | { type: 'product/addServer'; productId: Id }
   | { type: 'product/removeServer'; productId: Id }
-  | { type: 'product/close'; productId: Id };
+  | { type: 'product/close'; productId: Id }
+  // product board (products system, board.ts)
+  /** puts a card at the end of « À faire »: a new feature, an improvement of a live feature, bug fixing, refactoring, performance */
+  | { type: 'product/planCard'; productId: Id; kind: CardKind; featureId?: Id; mode?: 'careful' | 'fast' }
+  /** moves an idea to the end of « À faire » */
+  | { type: 'product/promoteIdea'; productId: Id; ideaId: Id; mode?: 'careful' | 'fast' }
+  | { type: 'product/dismissIdea'; productId: Id; ideaId: Id }
+  /** up / down one place, to the top, or back to the ideas */
+  | { type: 'product/moveCard'; productId: Id; cardId: Id; to: 'up' | 'down' | 'top' | 'ideas' }
+  | { type: 'product/removeCard'; productId: Id; cardId: Id }
+  | { type: 'product/setCardMode'; productId: Id; cardId: Id; mode: 'careful' | 'fast' }
+  /** puts a product manager (or nobody) at the head of the board */
+  | { type: 'product/setManager'; productId: Id; personId: Id | null }
+  | { type: 'product/setAutopilot'; productId: Id; on: boolean; heading?: Heading };
 
 export type FinanceCommand =
   /** founder moves personal money into the company (amount > 0) */

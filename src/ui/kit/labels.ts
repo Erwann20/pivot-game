@@ -82,6 +82,16 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
     }
     case 'rest':
       return { title: 'Repos', detail: 'Reprend des forces', pct: null, icon: 'heart' };
+    case 'board':
+      return { title: 'Tableau produit', detail: `${pname} · les cartes par priorité`, pct: null, icon: 'code' };
+    case 'card': {
+      const c = product?.board?.cards.find((x) => x.id === task.cardId);
+      const name = c?.featureId ? DATA.productTypes.find((t) => t.id === product?.typeId)?.features.find((x) => x.id === c.featureId)?.name : undefined;
+      const title = c?.kind === 'improve' ? `Amélioration${name ? ` : ${name}` : ''}` : c?.kind === 'bugs' ? 'Correction de bugs' : c?.kind === 'debt' ? 'Refonte' : 'Performances';
+      return { title, detail: pname, pct: null, icon: 'code' };
+    }
+    case 'pm':
+      return { title: 'Pilotage des produits', detail: 'Trie les idées, ordonne les tableaux', pct: null, icon: 'task' };
   }
 }
 

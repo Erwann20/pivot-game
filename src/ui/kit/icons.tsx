@@ -15,6 +15,8 @@ const PATHS = {
   close: 'M6.5 6.5l11 11 M17.5 6.5l-11 11',
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
+  up: 'M5 15l7-7 7 7',
+  down: 'M5 9l7 7 7-7',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   minus: 'M6 12h12',
   add: 'M12 6v12 M6 12h12',

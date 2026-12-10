@@ -25,7 +25,7 @@ function screens(g: GameState): [string, () => string][] {
   const offer = g.company.offers[0]?.id;
   const competitor = g.competitors[0]?.id;
   return [
-    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, g.products[1]?.id ?? 'y'], ProductsView),
+    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y'], ProductsView),
     ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'hire', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
     ...subs([null, 'funding', 'loan', 'angels', 'captable', `offer:${offer ?? 'x'}`], FinancesView),
     ...subs([null, `competitor:${competitor ?? 'x'}`], MarketView),
@@ -64,6 +64,33 @@ describe('panels render', () => {
     expect(g.news.length).toBeGreaterThan(0);
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);
     expect(renderToStaticMarkup(<NewsView g={{ ...g, news: [] }} />)).toContain('Rien de neuf');
+  });
+
+  it('shows the product board with its ideas and its product manager', () => {
+    const g = demoGame();
+    const p = g.products[0];
+    const pm = g.people[g.people.length - 1];
+    pm.role = 'product';
+    pm.task = { kind: 'pm' };
+    const live = p.features.find((f) => f.status === 'live')!;
+    p.board = {
+      cards: [],
+      ideas: [{ id: 'i1', kind: 'improve', featureId: live.id, level: 2, source: 'users', segment: undefined, demand: 120, day: g.clock.day }],
+      done: [],
+      managerId: pm.id,
+      auto: true,
+      heading: 'quality',
+      decisions: [{ day: g.clock.day, text: 'met « Comptes membres » en tête' }],
+    };
+    const html = renderToStaticMarkup(<ProductsView g={g} sub={`${p.id}:board`} />);
+    // one column at a time until the panel is measured: « À faire » first, the idea counted in its pill
+    expect(html).toContain('Idées (1)');
+    expect(html).toContain('À faire (');
+    expect(html).toContain('Automatique');
+    expect(html).toContain('met « Comptes membres » en tête');
+    expect(html).not.toMatch(/NaN|undefined|Infinity/);
+    expect(renderToStaticMarkup(<ProductsView g={g} sub={p.id} />)).toContain('Ouvrir le tableau');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={`task:${pm.id}`} />)).toContain('Pilotage des produits');
   });
 });
 

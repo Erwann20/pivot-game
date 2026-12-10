@@ -1,0 +1,30 @@
+/* Product board (Board.tsx). Phones: one column at a time (pills). Wide panel (620 px and more): pilot and team side by side,
+   the ideas as an inbox, then « À faire », « En cours » and « En ligne » side by side. */
+
+.pb-root { display: flex; flex-direction: column; gap: 12px; }
+.pb-top { display: flex; flex-direction: column; gap: 12px; }
+.pb-root.side .pb-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.pb-colbody { display: flex; flex-direction: column; gap: 10px; }
+
+.pb-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.pb-col { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--radius); background: var(--soft); min-width: 0; }
+.pb-colhead { min-height: 28px; padding: 0 2px; }
+.pb-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; align-items: start; }
+.pb-ideas > .pn-empty { grid-column: 1 / -1; }
+
+.pb-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); min-width: 0; }
+.pb-card.idea { border: 2px dashed var(--line); box-shadow: none; }
+.pb-card.live { gap: 8px; }
+.pb-card .pn-name { overflow-wrap: anywhere; }
+
+.pb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pb-actions > .k-btn:not(.icon) { flex: 1 0 auto; padding-left: 12px; padding-right: 12px; }
+.pb-actions > .k-btn.icon { flex: none; }
+
+.pb-add { display: flex; flex-direction: column; gap: 8px; }
+.pb-addrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1.5px solid var(--line); }
+.pb-addrow > .k-btn { flex: none; }
+
+/* in a narrow column, the add rows stack their button under the text */
+.pb-cols .pb-addrow { flex-direction: column; align-items: stretch; }
+.pb-cols .pb-card .pn-btns { flex-wrap: wrap; }
