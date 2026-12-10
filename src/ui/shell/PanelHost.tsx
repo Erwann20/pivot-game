@@ -31,11 +31,20 @@ export function PanelHost({ phone }: { phone: boolean }) {
   const back = isPlus && sub ? () => store.open('plus') : null;
   return (
     <section className="g-panel" aria-label={title}>
-      <header className="g-panel-head">
-        {back && <IconBtn icon="back" label="Retour au menu" onClick={back} />}
-        <h1>{title}</h1>
-        {!phone && <IconBtn icon="close" label="Fermer le panneau" onClick={() => store.open('bureau')} />}
-      </header>
+      {entry ? (
+        // management panels show their own title (and back button on sub-screens): only the close button here
+        !phone && (
+          <header className="g-panel-head" style={{ justifyContent: 'flex-end', paddingBottom: 0 }}>
+            <IconBtn icon="close" label="Fermer le panneau" onClick={() => store.open('bureau')} />
+          </header>
+        )
+      ) : (
+        <header className="g-panel-head">
+          {back && <IconBtn icon="back" label="Retour au menu" onClick={back} />}
+          <h1>{title}</h1>
+          {!phone && <IconBtn icon="close" label="Fermer le panneau" onClick={() => store.open('bureau')} />}
+        </header>
+      )}
       <div className="g-panel-body" ref={body}>
         <PanelBoundary key={tab}>
           {isPlus ? <PlusPanel sub={sub} /> : entry ? <entry.Component /> : <Empty title="Bientôt" text="Cet écran arrive dans une prochaine version." />}
