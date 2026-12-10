@@ -101,7 +101,14 @@ export default function GameScreen() {
     <div className={`g-root ${phone ? 'phone' : 'wide'} ${panelOpen ? 'has-panel' : ''} ${hasCard ? 'has-card' : ''}`} style={vars}>
       <div className="g-scene">
         <SceneBoundary>
-          <OfficeScene selected={ui.selected} onSelect={onSelect} inset={inset} />
+          <OfficeScene
+            selected={ui.selected}
+            onSelect={onSelect}
+            inset={inset}
+            onRecruit={() => store.open('equipe', 'hire')}
+            onCandidate={(id) => store.open('equipe', `candidate:${id}`)}
+            active={!(phone && panelOpen)}
+          />
         </SceneBoundary>
       </div>
       {phone && panelOpen && <div className="g-cover" aria-hidden="true" />}

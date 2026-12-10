@@ -12,8 +12,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       // index.html = the game; style.html = the art direction prototype (reference for the 3D);
-      // panels.html = demo of the management panels with a hand-filled game (src/ui/panels/demo)
-      input: { main: 'index.html', style: 'style.html', panels: 'panels.html' },
+      // panels.html = demo of the management panels with a hand-filled game; scene.html = test page of the 3D office
+      input: { main: 'index.html', style: 'style.html', panels: 'panels.html', scene: 'scene.html' },
     },
   },
 });
