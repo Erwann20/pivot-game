@@ -75,14 +75,17 @@ describe('a founder alone (development 6) through the real team and products sys
   }
 
   it('builds the core features of every type of 2000 in 2 to 3 months on PHP 4 and MySQL', () => {
-    for (const type of DATA.productTypes.filter((t) => t.fromYear <= 2000)) {
+    // the whole first catalogue (a rich choice for the first product), each on both hostings of 2000
+    const types = DATA.productTypes.filter((t) => t.fromYear <= 2000);
+    expect(types.length).toBeGreaterThanOrEqual(20);
+    for (const type of types) {
       for (const hosting of ['own-servers', 'shared-hosting']) {
         const days = buildCore(type.id, { lang: 'php4', db: 'mysql', hosting }, 5);
         expect(days, `${type.id} on ${hosting}`).toBeGreaterThanOrEqual(60);
         expect(days, `${type.id} on ${hosting}`).toBeLessThanOrEqual(92);
       }
     }
-  });
+  }, 60000);
 
   it('takes longer on a slower stack', () => {
     const php = buildCore('classifieds', { lang: 'php4', db: 'mysql', hosting: 'own-servers' }, 6);

@@ -8,6 +8,7 @@ import type { ProductTypeDef } from '../core/types';
 
 export const classifieds: ProductTypeDef = {
   id: 'classifieds',
+  category: 'marketplaces',
   name: 'Site de petites annonces',
   blurb: 'Des particuliers et des pros publient et consultent des annonces : voitures, immobilier, objets d’occasion.',
   fromYear: 1998,
@@ -39,6 +40,7 @@ export const classifieds: ProductTypeDef = {
 
 export const ecommerce: ProductTypeDef = {
   id: 'ecommerce',
+  category: 'commerce',
   name: 'Boutique en ligne',
   blurb: 'Vendre des produits sur le web : catalogue, panier, paiement et livraison. Les marges sont minces et la confiance reste à gagner.',
   fromYear: 1998,
@@ -70,6 +72,8 @@ export const ecommerce: ProductTypeDef = {
 
 export const portal: ProductTypeDef = {
   id: 'portal',
+  category: 'media',
+  toYear: 2013,
   name: 'Portail',
   blurb: 'La page d’accueil des internautes : actualités, météo, messagerie, annuaire. Beaucoup d’audience, mais il faut tout faire.',
   fromYear: 1996,
@@ -99,6 +103,7 @@ export const portal: ProductTypeDef = {
 
 export const forum: ProductTypeDef = {
   id: 'forum',
+  category: 'community',
   name: 'Forum et communauté',
   blurb: 'Des passionnés se retrouvent pour discuter d’un sujet. Peu de revenus par membre, mais une fidélité à toute épreuve.',
   fromYear: 1997,
@@ -118,7 +123,7 @@ export const forum: ProductTypeDef = {
     { id: 'ranks', name: 'Rangs et badges', work: { dev: 50, design: 30 }, value: { lurkers: 1, posters: 7 }, requires: ['profiles'], fromYear: 2002, blurb: 'Les membres actifs gagnent des galons.' },
     { id: 'meetups', name: 'Rencontres entre membres', work: { dev: 40, sales: 40, management: 20 }, value: { lurkers: 2, posters: 8 }, requires: ['profiles'], blurb: 'Organiser des soirées « IRL » entre membres.' },
   ],
-  revenueModels: ['ads', 'subscription'],
+  revenueModels: ['ads', 'options'],
   competitors: [
     { name: 'Agora', color: '#3A8F5C', users: 30000, quality: 60, priceLevel: 0.4, marketing: 1500, cash: 120000, techId: 'php4' },
     { name: 'Le Comptoir', color: '#B5651D', users: 12000, quality: 55, priceLevel: 0.3, marketing: 500, cash: 30000, techId: 'perl' },
@@ -128,6 +133,7 @@ export const forum: ProductTypeDef = {
 
 export const search: ProductTypeDef = {
   id: 'search',
+  category: 'search',
   name: 'Annuaire et moteur de recherche',
   blurb: 'Aider les internautes à trouver des sites. Celui qui donne les meilleurs résultats rafle presque tout.',
   fromYear: 1995,
@@ -157,6 +163,7 @@ export const search: ProductTypeDef = {
 
 export const comparator: ProductTypeDef = {
   id: 'comparator',
+  category: 'search',
   name: 'Comparateur de prix',
   blurb: 'Comparer les prix des boutiques en ligne : les internautes économisent, les marchands paient chaque visite envoyée.',
   fromYear: 1999,

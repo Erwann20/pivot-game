@@ -102,6 +102,12 @@ export function formatCount(v: number): string {
   return formatNumber(v);
 }
 
+/** « 213 000 personnes », « 1,3 million de personnes » */
+export function formatPeople(v: number): string {
+  const n = formatCount(v);
+  return v >= 1e6 ? `${n} de personnes` : `${n} personne${v >= 2 ? 's' : ''}`;
+}
+
 /** price level 0..1 (0.5 = market price) */
 export function priceLevelLabel(level: number): string {
   if (level < 0.3) return 'Très bas';

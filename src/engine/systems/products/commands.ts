@@ -163,7 +163,8 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
   const type = productType(data, cmd.typeId);
   const year = yearOf(s.clock.day);
   if (!type) return fail('Ce type de produit n’existe pas.');
-  if (type.fromYear > year) return fail(`Personne n’attend encore ce genre de produit : il faudra patienter jusqu’en ${Math.ceil(type.fromYear)}.`);
+  if (type.fromYear > year) return fail('Personne n’attend encore ce genre de produit : il faudra patienter.');
+  if (type.toYear !== undefined && year >= type.toYear) return fail('Ce marché s’éteint : plus personne ne lance ce genre de produit aujourd’hui.');
 
   for (const cat of CATEGORIES) {
     const tech = findTech(data, cmd.stack?.[cat]);

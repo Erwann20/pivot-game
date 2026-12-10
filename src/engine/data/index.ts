@@ -3,13 +3,16 @@ import type { GameData } from '../core/types';
 import { COUNTRIES, DEFAULT_NAMES } from './countries';
 import { MORE_COUNTRIES, MORE_INVESTORS } from './countries-more';
 import { INVESTORS, JOB_CHANNELS, OFFICES, REVENUE_MODELS, ROLES, TRAITS } from './economy';
+import { PRODUCT_CATEGORIES } from './categories';
 import { EARLY_TYPES } from './products-early';
+import { EARLY_MORE_TYPES } from './products-early-more';
 import { LATER_TYPES } from './products-later';
+import { LATER_MORE_TYPES } from './products-later-more';
 import { TECHS } from './techs';
 
 export const DATA: GameData = {
   techs: TECHS,
-  productTypes: [...EARLY_TYPES, ...LATER_TYPES],
+  productTypes: [...EARLY_TYPES, ...EARLY_MORE_TYPES, ...LATER_TYPES, ...LATER_MORE_TYPES],
   revenueModels: REVENUE_MODELS,
   countries: [...COUNTRIES, ...MORE_COUNTRIES],
   offices: OFFICES,
@@ -18,6 +21,7 @@ export const DATA: GameData = {
   jobChannels: JOB_CHANNELS,
   investors: [...INVESTORS, ...MORE_INVESTORS],
   names: DEFAULT_NAMES,
+  productCategories: PRODUCT_CATEGORIES,
 };
 
 export { HISTORY, WORLD_FACTORS, type HistoryNewsDef, type WorldFactorId } from './history';

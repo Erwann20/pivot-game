@@ -88,10 +88,46 @@ export function revenueModel(id: Id) {
   return DATA.revenueModels.find((m) => m.id === id);
 }
 
+/** where a product type stands on that day: open, not there yet (the player is not told when), or gone */
+export type TypeState = 'open' | 'later' | 'closed';
+
+export function typeState(s: GameState, t: ProductTypeDef): TypeState {
+  const y = yearOf(s.clock.day);
+  if (t.fromYear > y) return 'later';
+  if (t.toYear !== undefined && y >= t.toYear) return 'closed';
+  return 'open';
+}
+
 /** product types the player can start on that day */
 export function availableTypes(s: GameState): ProductTypeDef[] {
-  const y = yearOf(s.clock.day);
-  return DATA.productTypes.filter((t) => t.fromYear <= y);
+  return DATA.productTypes.filter((t) => typeState(s, t) === 'open');
+}
+
+export interface TypeGroup {
+  id: Id;
+  name: string;
+  /** types of the category, the open ones first, then by opening year */
+  types: ProductTypeDef[];
+  /** how many can be started today */
+  open: number;
+}
+
+const OTHER_CATEGORY = { id: 'other', name: 'Autres' };
+
+/** the catalogue by category, in display order; markets that are gone are left out */
+export function typeGroups(s: GameState): TypeGroup[] {
+  const cats = [...(DATA.productCategories ?? [])];
+  const known = new Set(cats.map((c) => c.id));
+  if (DATA.productTypes.some((t) => !t.category || !known.has(t.category))) cats.push(OTHER_CATEGORY);
+  const rank = (t: ProductTypeDef) => (typeState(s, t) === 'open' ? 0 : 1);
+  return cats
+    .map((c) => {
+      const types = DATA.productTypes
+        .filter((t) => (t.category && known.has(t.category) ? t.category : OTHER_CATEGORY.id) === c.id && typeState(s, t) !== 'closed')
+        .sort((a, b) => rank(a) - rank(b) || a.fromYear - b.fromYear);
+      return { id: c.id, name: c.name, types, open: types.filter((t) => rank(t) === 0).length };
+    })
+    .filter((g) => g.types.length > 0);
 }
 
 export function sumWork(w: Partial<SkillMap>): number {

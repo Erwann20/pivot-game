@@ -1,5 +1,5 @@
 // Building blocks shared by the panels, on top of the kit (src/ui/kit). Styles: panels.css (pn-* classes).
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Command, CommandResult } from '../../../engine/core/commands';
 import { store } from '../../../game/store';
 import { Btn, Card, Kicker } from '../../kit';
@@ -171,6 +171,33 @@ export function Pills<T extends string>({ options, value, onChange, label }: { o
       {options.map((o) => (
         <button key={o.id} role="radio" aria-checked={o.id === value} className={`pn-pill ${o.id === value ? 'on' : ''}`} onClick={() => onChange(o.id)}>
           {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** horizontal row of categories with the number of choices open in each (creation screen, market panel) */
+export function CategoryPills({ groups, value, onChange, label }: { groups: { id: string; name: string; open: number }[]; value: string; onChange: (id: string) => void; label: string }) {
+  const row = useRef<HTMLDivElement>(null);
+  // keep the chosen category in sight (it may be far to the right when coming back to the screen)
+  useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('.pn-pill.on');
+    if (on && row.current) row.current.scrollLeft = Math.max(0, on.offsetLeft - row.current.clientWidth / 2 + on.offsetWidth / 2);
+  }, [value]);
+  return (
+    <div className="pn-hscroll" role="radiogroup" aria-label={label} ref={row}>
+      {groups.map((g) => (
+        <button
+          key={g.id}
+          role="radio"
+          aria-checked={g.id === value}
+          aria-label={g.open ? `${g.name}, ${g.open} possible${g.open > 1 ? 's' : ''}` : `${g.name}, plus tard`}
+          className={`pn-pill ${g.id === value ? 'on' : ''} ${g.open ? '' : 'dim'}`}
+          onClick={() => onChange(g.id)}
+        >
+          {g.name}
+          {g.open > 0 && <span className="pn-pill-count" aria-hidden="true">{g.open}</span>}
         </button>
       ))}
     </div>

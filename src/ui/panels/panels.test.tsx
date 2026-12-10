@@ -2,7 +2,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../engine/core/types';
-import { featureProgress, fitScore, lifeStage, taskLabel } from './common/derive';
+import { dateToDay } from '../../engine/core/util';
+import { DATA } from '../../engine/data';
+import { featureProgress, fitScore, lifeStage, taskLabel, typeGroups, typeState } from './common/derive';
 import { thinLabels } from './common/charts';
 import { demoGame, emptyGame } from './demo/demoState';
 import { ledgerResult } from './finances/FinanceOverview';
@@ -62,6 +64,55 @@ describe('panels render', () => {
     expect(g.news.length).toBeGreaterThan(0);
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);
     expect(renderToStaticMarkup(<NewsView g={{ ...g, news: [] }} />)).toContain('Rien de neuf');
+  });
+});
+
+describe('the catalogue by category', () => {
+  const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
+
+  it('shows the creation screen one category at a time, with later types greyed and undated', () => {
+    const g = emptyGame();
+    const groups = typeGroups(g);
+    expect(groups.length).toBeGreaterThanOrEqual(10);
+    // every type is either open or for later in 2000, none is gone yet
+    expect(groups.reduce((a, x) => a + x.types.length, 0)).toBe(DATA.productTypes.filter((t) => t.toYear === undefined || t.toYear > 2000).length);
+    const html = renderToStaticMarkup(<ProductsView g={g} sub="new" />);
+    // the categories are a row of pills, the first category with something to start is shown
+    for (const x of groups) expect(html, x.name).toContain(x.name);
+    const first = groups.find((x) => x.open > 0)!;
+    expect(count(html, /role="radio" aria-checked="(true|false)" aria-label="[^"]*" class="pn-pill/g)).toBe(groups.length);
+    expect(count(html, /class="pn-option /g)).toBe(first.open);
+    expect(html).toContain('Marché : ');
+    // the types that do not exist yet are greyed with « Plus tard », without any date
+    const later = first.types.filter((t) => typeState(g, t) === 'later');
+    expect(later.length).toBeGreaterThan(0);
+    expect(count(html, /class="pn-later"/g)).toBe(later.length);
+    for (const t of later) expect(html).toContain(t.name);
+    const laterHtml = html.slice(html.indexOf('class="pn-later"'));
+    expect(laterHtml).toContain('Plus tard');
+    expect(laterHtml).not.toMatch(/20[0-9]{2}/);
+    // the AI wave is announced as a category, with nothing to start in 2000
+    expect(groups.find((x) => x.id === 'ai')?.open).toBe(0);
+  });
+
+  it('only gives market tabs for the player’s own markets', () => {
+    const g = demoGame();
+    const html = renderToStaticMarkup(<MarketView g={g} sub={null} />);
+    // one product type (classifieds) plus « Autres marchés », not the whole catalogue
+    expect(count(html, /class="pn-pill/g)).toBe(2);
+    expect(html).toContain('Autres marchés');
+    // without any product, the market opens on the browser by category
+    const empty = renderToStaticMarkup(<MarketView g={emptyGame()} sub={null} />);
+    expect(empty).toContain('Explore les marchés');
+    expect(count(empty, /class="pn-item"/g)).toBeLessThanOrEqual(10);
+  });
+
+  it('refuses a market that is gone or not there yet', () => {
+    const g = emptyGame();
+    const late = DATA.productTypes.find((t) => t.fromYear > 2010)!;
+    expect(typeState(g, late)).toBe('later');
+    const gone = DATA.productTypes.find((t) => t.toYear !== undefined)!;
+    expect(typeState({ ...g, clock: { day: dateToDay(gone.toYear! + 1, 1, 1), hour: 9 } }, gone)).toBe('closed');
   });
 });
 

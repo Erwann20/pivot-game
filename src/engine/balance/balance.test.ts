@@ -3,7 +3,8 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatDate } from '../core/util';
-import { playBot, type Strategy } from './bot';
+import { DATA } from '../data';
+import { bestRevenueModel, playBot, type Strategy } from './bot';
 
 const STRATEGIES: Strategy[] = ['passive', 'prudent', 'aggressive'];
 /** the report is written to a file (vitest hides console output of passing tests); path from BALANCE_OUT */
@@ -26,4 +27,21 @@ describe('balance', () => {
       }
     }, 120000);
   }
+
+  it('every product type open in 2000, prudent player over 3 years', () => {
+    // the catalogue's balance: same player, same marketing, each type with its best paying revenue model
+    out('\ntypes de 2000 · prudent · 3 ans · moyenne des graines 1 à 3 · modèle le plus rémunérateur');
+    out('type                   modèle         lancement  util. 2001  util. 2002  revenus/mois  trésorerie');
+    const rows: { id: string; revenue: number }[] = [];
+    for (const t of DATA.productTypes.filter((x) => x.fromYear <= 2000)) {
+      const model = bestRevenueModel(DATA, t.id);
+      const reports = [1, 2, 3].map((seed) => playBot('prudent', seed, 3, DATA, { typeId: t.id, revenueModel: model }));
+      const avg = (f: (r: (typeof reports)[number]) => number) => Math.round(reports.reduce((a, r) => a + f(r), 0) / reports.length);
+      const launch = avg((r) => r.launchDay ?? 0);
+      const revenue = avg((r) => r.rows.at(-1)?.revenue ?? 0);
+      rows.push({ id: t.id, revenue });
+      out([t.id.padEnd(22), model.padEnd(14), formatDate(launch).padStart(10), String(avg((r) => r.rows[1]?.users ?? 0)).padStart(11), String(avg((r) => r.rows[2]?.users ?? 0)).padStart(11), String(revenue).padStart(13), String(avg((r) => r.rows.at(-1)?.cash ?? 0)).padStart(11)].join(' '));
+      for (const r of reports) expect(r.launchDay, t.id).not.toBeNull();
+    }
+  }, 600000);
 });

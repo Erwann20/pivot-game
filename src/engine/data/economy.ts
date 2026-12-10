@@ -8,6 +8,8 @@ export const REVENUE_MODELS: RevenueModelDef[] = [
   { id: 'subscription', name: 'Abonnement', blurb: 'Les utilisateurs paient chaque mois. Moins de monde, mais des revenus réguliers.', priceLabel: 'Prix de l’abonnement', priceUnit: '€ par mois', defaultPrice: 5, minPrice: 1, maxPrice: 200, arpu: 0.3 },
   { id: 'sale', name: 'Vente en ligne', blurb: 'Tu achètes et revends des produits : tu gardes la marge, tu portes le stock et la livraison.', priceLabel: 'Marge sur le prix d’achat', priceUnit: '%', defaultPrice: 25, minPrice: 5, maxPrice: 80, arpu: 0.3 },
   { id: 'license', name: 'Achat unique', blurb: 'Les utilisateurs paient une fois pour obtenir le produit, puis l’utilisent sans limite.', priceLabel: 'Prix d’achat', priceUnit: '€', defaultPrice: 3, minPrice: 0.5, maxPrice: 50, arpu: 0.1 },
+  { id: 'premium-sms', name: 'SMS surtaxés', blurb: 'Chaque achat se paie par un SMS ou un appel surtaxé, sans carte bancaire. L’opérateur garde près de la moitié.', priceLabel: 'Prix d’un SMS', priceUnit: '€', defaultPrice: 1.5, minPrice: 0.5, maxPrice: 4.5, arpu: 0.2 },
+  { id: 'in-app', name: 'Achats dans l’application', blurb: 'L’application est gratuite ; une petite partie des utilisateurs achète des options, des vies ou des bonus. La boutique d’applications prend sa part.', priceLabel: 'Prix moyen d’un achat', priceUnit: '€', defaultPrice: 2, minPrice: 0.5, maxPrice: 20, arpu: 0.2 },
 ];
 
 export const OFFICES: OfficeDef[] = [

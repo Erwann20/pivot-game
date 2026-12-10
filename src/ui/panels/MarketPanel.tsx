@@ -1,4 +1,5 @@
-// Panel « marche »: overview by product type (potential, shares, competitors, segments) · competitor:<id>.
+// Panel « marche »: overview of a market (potential, shares, competitors, segments) · competitor:<id>.
+// Tabs show only the markets where the player has a product; « Autres marchés » opens a browser by category.
 import { useState } from 'react';
 import { techDef, techStage } from '../../engine/core/techs';
 import type { Competitor, GameState, Id } from '../../engine/core/types';
@@ -7,9 +8,9 @@ import { DATA } from '../../engine/data';
 import { store, useStore } from '../../game/store';
 import { Chip, Tile } from '../kit';
 import { Donut, Legend } from './common/charts';
-import { availableTypes, country, initial, marketPotential, productType, sharesOf } from './common/derive';
-import { formatCount, pct, priceLevelLabel, TECH_STAGE_LABEL, TECH_STAGE_TONE } from './common/labels';
-import { Alert, Empty, Header, Item, Pills, Screen, Section, Stat } from './common/ui';
+import { competitionLevel, country, initial, marketPotential, productType, sharesOf, typeGroups, typeState } from './common/derive';
+import { formatCount, formatPeople, pct, priceLevelLabel, TECH_STAGE_LABEL, TECH_STAGE_TONE } from './common/labels';
+import { Alert, CategoryPills, Empty, Header, Item, Pills, Screen, Section, Stat } from './common/ui';
 
 const PLAYER_COLORS = ['#6247d9', '#8f7ae8', '#4a33b0'];
 
@@ -21,21 +22,38 @@ export function MarketView({ g, sub }: { g: GameState; sub: string | null }) {
   return <MarketOverview g={g} />;
 }
 
-/** product types to show: those where the player is present first, then the others open at this date */
-function marketTypes(g: GameState): Id[] {
-  const mine = [...new Set(g.products.filter((p) => p.stage !== 'closed').map((p) => p.typeId))];
-  return [...mine, ...availableTypes(g).map((t) => t.id).filter((id) => !mine.includes(id))];
+/** product types where the player has a product (being built or live), oldest first */
+function myTypes(g: GameState): Id[] {
+  return [...new Set(g.products.filter((p) => p.stage !== 'closed').map((p) => p.typeId))];
 }
 
+const OTHER = '__other';
+
 function MarketOverview({ g }: { g: GameState }) {
-  const types = marketTypes(g);
-  const [typeId, setTypeId] = useState<Id | null>(types[0] ?? null);
+  const markets = myTypes(g);
+  const [typeId, setTypeId] = useState<Id | null>(markets[0] ?? null);
+  // the market browser (by category) is open when asked, and when there is nothing to show yet
+  const [browsing, setBrowsing] = useState(false);
   const type = typeId ? productType(typeId) : undefined;
-  if (!type) {
+  const pick = (id: Id) => {
+    setTypeId(id);
+    setBrowsing(false);
+  };
+  const shown = type && !markets.includes(type.id) ? [...markets, type.id] : markets;
+  const tabs = shown.length ? (
+    <Pills
+      label="Marché affiché"
+      options={[...shown.map((id) => ({ id, label: productType(id)?.name ?? id })), { id: OTHER, label: 'Autres marchés' }]}
+      value={browsing || !type ? OTHER : type.id}
+      onChange={(id) => (id === OTHER ? setBrowsing(!browsing) : pick(id))}
+    />
+  ) : null;
+  if (!type || browsing) {
     return (
       <Screen>
-        <Header title="Marché" />
-        <Section><Empty>Aucun marché ouvert pour l’instant.</Empty></Section>
+        <Header title="Marché" sub={markets.length ? 'Explore un autre marché' : 'Explore les marchés avant de te lancer'} />
+        {tabs}
+        <MarketBrowser g={g} current={type?.id ?? null} onPick={pick} />
       </Screen>
     );
   }
@@ -51,7 +69,11 @@ function MarketOverview({ g }: { g: GameState }) {
   return (
     <Screen>
       <Header title="Marché" sub={present ? 'Là où tu es présent' : 'Un marché que tu pourrais viser'} />
-      {types.length > 1 && <Pills label="Type de produit" options={types.map((id) => ({ id, label: productType(id)?.name ?? id }))} value={type.id} onChange={setTypeId} />}
+      {tabs}
+      <Section>
+        <span className="pn-name">{type.name}</span>
+        <span className="pn-text">{type.blurb}</span>
+      </Section>
       <div className="pn-stats">
         <Stat label={`Potentiel ${inCountry(country(g))}`} value={formatCount(potential)} sub="personnes intéressées" />
         <Stat label="Déjà conquis" value={potential ? pct(Math.round((100 * taken) / potential)) : '—'} sub={`${formatNumber(taken)} utilisateurs`} />
@@ -110,6 +132,40 @@ function MarketOverview({ g }: { g: GameState }) {
         })}
       </Section>
     </Screen>
+  );
+}
+
+/** choose a market to look at: categories, then the types open today in the chosen one */
+function MarketBrowser({ g, current, onPick }: { g: GameState; current: Id | null; onPick: (id: Id) => void }) {
+  const groups = typeGroups(g).filter((x) => x.open > 0);
+  const start = groups.find((x) => x.types.some((t) => t.id === current)) ?? groups[0];
+  const [catId, setCatId] = useState<Id | null>(start?.id ?? null);
+  const group = groups.find((x) => x.id === catId) ?? groups[0];
+  if (!group) return <Section><Empty>Aucun marché ouvert pour l’instant.</Empty></Section>;
+  return (
+    <>
+      <CategoryPills label="Catégorie de marchés" groups={groups} value={group.id} onChange={setCatId} />
+      <Section title={group.name} right={`${group.open} marché${group.open > 1 ? 's' : ''}`}>
+        <div className="pn-list">
+          {group.types
+            .filter((t) => typeState(g, t) === 'open')
+            .map((t) => {
+              const potential = marketPotential(g, t.id);
+              const taken = sharesOf(g, t.id).reduce((a, x) => a + x.users, 0);
+              const level = competitionLevel(taken, potential);
+              const mine = g.products.some((p) => p.typeId === t.id && p.stage !== 'closed');
+              return (
+                <Item key={t.id} onClick={() => onPick(t.id)} label={`Marché : ${t.name}`}>
+                  <div className="pn-grow pn-col" style={{ gap: 2 }}>
+                    <span className="pn-name">{t.name}{mine && <span className="k-muted"> · tu y es</span>}</span>
+                    <span className="k-muted">{formatPeople(potential)} · {level.text.toLowerCase()}</span>
+                  </div>
+                </Item>
+              );
+            })}
+        </div>
+      </Section>
+    </>
   );
 }
 

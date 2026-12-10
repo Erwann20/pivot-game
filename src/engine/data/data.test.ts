@@ -53,7 +53,8 @@ describe('content', () => {
     for (const t of DATA.productTypes) {
       expect(sorted(t.reach), t.id).toBe(true);
       for (const [, v] of t.reach) expect(v >= 0 && v <= 1, t.id).toBe(true);
-      expect(t.features.length >= 6 && t.features.length <= 10, t.id).toBe(true);
+      expect(t.features.length >= 7 && t.features.length <= 10, t.id).toBe(true);
+      expect(t.segments.length >= 2 && t.segments.length <= 4, t.id).toBe(true);
       const share = t.segments.reduce((a, g) => a + g.share, 0);
       expect(share).toBeCloseTo(1, 5);
       const ids = new Set(t.features.map((f) => f.id));
@@ -84,7 +85,7 @@ describe('content', () => {
       if (t.fromYear <= 2000) expect(dev >= 200 && dev <= 420, `${t.id}: ${dev}`).toBe(true);
       expect(t.revenueModels.length).toBeGreaterThan(0);
       for (const m of t.revenueModels) expect(models.has(m), `${t.id}/${m}`).toBe(true);
-      expect(t.competitors.length).toBeGreaterThanOrEqual(2);
+      expect(t.competitors.length >= 2 && t.competitors.length <= 4, t.id).toBe(true);
       for (const c of t.competitors) {
         const tech = techs.get(c.techId);
         expect(tech, `${t.id}/${c.name}`).toBeDefined();
@@ -94,10 +95,53 @@ describe('content', () => {
       }
     }
     expect(unique(DATA.productTypes.flatMap((t) => t.competitors.map((c) => c.name)))).toBe(true);
-    // the eras of the spec
-    const open = (y: number) => DATA.productTypes.filter((t) => t.fromYear <= y).length;
-    expect(open(2000)).toBeGreaterThanOrEqual(5);
+    // the eras of the spec: a rich choice for the first product, new markets with every wave
+    const open = (y: number) => DATA.productTypes.filter((t) => t.fromYear <= y && (t.toYear === undefined || y < t.toYear)).length;
+    expect(open(2000)).toBeGreaterThanOrEqual(20);
+    expect(open(2002.99)).toBeGreaterThanOrEqual(20);
     expect(open(2006)).toBeGreaterThan(open(2002));
+    for (const y of [2010, 2015, 2020, 2025]) expect(DATA.productTypes.some((t) => t.fromYear > y - 5 && t.fromYear <= y), String(y)).toBe(true);
+    expect(DATA.productTypes.length >= 45 && DATA.productTypes.length <= 65).toBe(true);
+  });
+
+  it('sorts every product type into a known category', () => {
+    const cats = DATA.productCategories ?? [];
+    expect(cats.length >= 10 && cats.length <= 15).toBe(true);
+    expect(unique(cats.map((c) => c.id))).toBe(true);
+    for (const c of cats) expect(c.name.length, c.id).toBeGreaterThan(0);
+    const known = new Set(cats.map((c) => c.id));
+    for (const t of DATA.productTypes) expect(known.has(t.category ?? ''), `${t.id}: ${t.category}`).toBe(true);
+    // no empty category, and every category but the latest waves has something to start early on
+    for (const c of cats) {
+      const types = DATA.productTypes.filter((t) => t.category === c.id);
+      expect(types.length, c.id).toBeGreaterThanOrEqual(2);
+    }
+    expect(cats.filter((c) => DATA.productTypes.some((t) => t.category === c.id && t.fromYear <= 2000)).length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('closes fading markets only after they had time to live, and keeps reach believable', () => {
+    for (const t of DATA.productTypes) {
+      if (t.toYear !== undefined) {
+        expect(t.toYear - Math.max(2000, t.fromYear), t.id).toBeGreaterThanOrEqual(5);
+        // the market is already small when no one starts a product of this type any more
+        expect(curveAt(t.reach, t.toYear), t.id).toBeLessThanOrEqual(0.1);
+      }
+      // nothing reaches every internet user; a type open in 2000 starts below half of them
+      for (const [, v] of t.reach) expect(v, t.id).toBeLessThanOrEqual(0.8);
+      if (t.fromYear <= 2000) expect(curveAt(t.reach, 2000), t.id).toBeLessThanOrEqual(0.6);
+    }
+  });
+
+  it('keeps the first types comparable: reach × revenue per user within a band, big markets come with big incumbents', () => {
+    const arpu = (id: string) => DATA.revenueModels.find((m) => m.id === id)!.arpu;
+    for (const t of DATA.productTypes.filter((x) => x.fromYear <= 2000)) {
+      const value = curveAt(t.reach, 2000) * Math.max(...t.revenueModels.map(arpu));
+      expect(value, t.id).toBeGreaterThanOrEqual(0.005);
+      expect(value, t.id).toBeLessThanOrEqual(0.08);
+      // the widest markets of 2000 are already held by big players
+      const incumbents = t.competitors.filter((c) => c.fromYear === undefined).reduce((a, c) => a + c.users, 0);
+      if (value > 0.04) expect(incumbents, t.id).toBeGreaterThanOrEqual(200000);
+    }
   });
 
   it('has the playable countries, complete', () => {

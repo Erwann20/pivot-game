@@ -2,14 +2,14 @@
 import { useState } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import { SKILLS, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
-import { formatMoney, formatNumber, yearOf } from '../../../engine/core/util';
+import { formatMoney, formatNumber, inCountry, yearOf } from '../../../engine/core/util';
 import { availableTechs } from '../../../engine/core/techs';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
 import { Btn, Chip } from '../../kit';
-import { availableTypes, competitionLevel, country,competitorsOf, founderPerson, hourlyRate, HOURS_PER_DAY, marketPotential, productType, revenueModel, shortName, sumWork } from '../common/derive';
-import { formatCount, SKILL_SHORT, TECH_CATEGORY_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE, workDuration } from '../common/labels';
-import { Alert, Header, Option, Screen, Section, Steps, useCommand } from '../common/ui';
+import { competitionLevel, competitorsOf, country, founderPerson, hourlyRate, HOURS_PER_DAY, marketPotential, productType, revenueModel, shortName, sumWork, typeGroups, typeState } from '../common/derive';
+import { formatPeople, SKILL_SHORT, TECH_CATEGORY_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE, workDuration } from '../common/labels';
+import { Alert, CategoryPills, Header, Option, Screen, Section, Steps, useCommand } from '../common/ui';
 
 const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 const STEP_TITLES = ['Quel type de produit ?', 'Avec quelle technique ?', 'Ce que tu lances'];
@@ -73,35 +73,50 @@ export function CreateProduct({ g }: { g: GameState }) {
 }
 
 function TypeStep({ g, typeId, onPick }: { g: GameState; typeId: Id | null; onPick: (id: Id) => void }) {
-  const types = availableTypes(g);
-  if (!types.length) return <Alert tone="info">Aucun type de produit n’est encore possible à cette date.</Alert>;
+  const groups = typeGroups(g);
+  const picked = typeId ? groups.find((x) => x.types.some((t) => t.id === typeId)) : undefined;
+  const [catId, setCatId] = useState<Id | null>(picked?.id ?? groups.find((x) => x.open > 0)?.id ?? groups[0]?.id ?? null);
+  const group = groups.find((x) => x.id === catId) ?? groups[0];
+  if (!group || !groups.some((x) => x.open > 0)) return <Alert tone="info">Aucun type de produit n’est encore possible à cette date.</Alert>;
+  const open = group.types.filter((t) => typeState(g, t) === 'open');
+  const later = group.types.filter((t) => typeState(g, t) === 'later');
   return (
-    <div className="pn-gap" role="radiogroup" aria-label="Type de produit">
-      {types.map((t) => {
-        const potential = marketPotential(g, t.id);
-        const comps = competitorsOf(g, t.id);
-        const compUsers = comps.reduce((a, c) => a + c.users, 0);
-        const level = competitionLevel(compUsers, potential);
-        const mine = g.products.filter((p) => p.typeId === t.id && p.stage !== 'closed').length;
-        return (
-          <Option key={t.id} round on={typeId === t.id} onClick={() => onPick(t.id)} label={t.name}>
+    <>
+      <CategoryPills label="Catégorie de produits" groups={groups} value={group.id} onChange={setCatId} />
+      <div className="pn-gap" role="radiogroup" aria-label={`Type de produit : ${group.name}`}>
+        {!open.length && <Alert tone="info">Rien à lancer dans cette catégorie pour l’instant.</Alert>}
+        {open.map((t) => {
+          const potential = marketPotential(g, t.id);
+          const comps = competitorsOf(g, t.id);
+          const compUsers = comps.reduce((a, c) => a + c.users, 0);
+          const level = competitionLevel(compUsers, potential);
+          const mine = g.products.filter((p) => p.typeId === t.id && p.stage !== 'closed').length;
+          return (
+            <Option key={t.id} round on={typeId === t.id} onClick={() => onPick(t.id)} label={t.name}>
+              <span className="pn-name">{t.name}</span>
+              <span className="pn-text">{t.blurb}</span>
+              <span className="k-muted">Marché : {formatPeople(potential)} {inCountry(country(g))}</span>
+              <span className="k-muted">
+                {comps.length ? `${comps.length} concurrent${comps.length > 1 ? 's' : ''} · ${formatNumber(compUsers)} utilisateurs` : 'Aucun concurrent pour l’instant'}
+                {mine ? ` · tu en as déjà ${mine}` : ''}
+              </span>
+              <div className="pn-wrap">
+                <Chip tone={level.tone}>{level.text}</Chip>
+                {t.revenueModels.map((m) => (
+                  <Chip key={m}>{revenueModel(m)?.name ?? m}</Chip>
+                ))}
+              </div>
+            </Option>
+          );
+        })}
+        {later.map((t) => (
+          <div key={t.id} className="pn-later" aria-disabled="true">
             <span className="pn-name">{t.name}</span>
-            <span className="pn-text">{t.blurb}</span>
-            <span className="k-muted">Marché : {formatCount(potential)} personnes en {country(g).name}</span>
-            <span className="k-muted">
-              {comps.length ? `${comps.length} concurrent${comps.length > 1 ? 's' : ''} · ${formatNumber(compUsers)} utilisateurs` : 'Aucun concurrent pour l’instant'}
-              {mine ? ` · tu en as déjà ${mine}` : ''}
-            </span>
-            <div className="pn-wrap">
-              <Chip tone={level.tone}>{level.text}</Chip>
-              {t.revenueModels.map((m) => (
-                <Chip key={m}>{revenueModel(m)?.name ?? m}</Chip>
-              ))}
-            </div>
-          </Option>
-        );
-      })}
-    </div>
+            <Chip>Plus tard</Chip>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

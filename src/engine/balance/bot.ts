@@ -1,7 +1,7 @@
 // A scripted player used to check the balance of the economy: it plays whole games through commands only,
 // like the UI would, with a few simple strategies.
 import type { Command } from '../core/commands';
-import type { GameData, GameState, Task } from '../core/types';
+import type { GameData, GameState, Skill, Task } from '../core/types';
 import { FOUNDER_ID } from '../core/util';
 import { DATA } from '../data';
 import { dispatch, newGame, simulateDays, type NewGameSetup } from '../game';
@@ -29,7 +29,7 @@ function run(s: GameState, cmd: Command, data: GameData) {
 }
 
 /** the next unfinished feature of the first product, or null */
-function nextFeatureTask(s: GameState, skill: 'dev' | 'design'): Task | null {
+function nextFeatureTask(s: GameState, skill: Skill): Task | null {
   for (const p of s.products) {
     if (p.stage === 'closed') continue;
     for (const f of p.features) {
@@ -41,12 +41,27 @@ function nextFeatureTask(s: GameState, skill: 'dev' | 'design'): Task | null {
   return null;
 }
 
+/** what the bot builds: a product type and its revenue model (default: classifieds with ads) */
+export interface BotProduct {
+  typeId: string;
+  revenueModel: string;
+}
+
+export const BOT_PRODUCT: BotProduct = { typeId: 'classifieds', revenueModel: 'ads' };
+
+/** the type's revenue model that pays the most per user (what a player looking for money would pick) */
+export function bestRevenueModel(data: GameData, typeId: string): string {
+  const type = data.productTypes.find((t) => t.id === typeId)!;
+  const arpu = (id: string) => data.revenueModels.find((m) => m.id === id)?.arpu ?? 0;
+  return [...type.revenueModels].sort((a, b) => arpu(b) - arpu(a))[0];
+}
+
 /** one decision pass, called once per in-game day */
-export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA): void {
+export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, product: BotProduct = BOT_PRODUCT): void {
   if (strategy === 'passive') return;
-  const type = data.productTypes.find((t) => t.id === 'classifieds')!;
+  const type = data.productTypes.find((t) => t.id === product.typeId)!;
   if (!s.products.length) {
-    run(s, { type: 'product/create', name: 'Troczone', typeId: type.id, stack: { lang: 'php4', db: 'mysql', hosting: 'shared-hosting' }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: 'ads' }, data);
+    run(s, { type: 'product/create', name: 'Troczone', typeId: type.id, stack: { lang: 'php4', db: 'mysql', hosting: 'shared-hosting' }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: product.revenueModel }, data);
   }
   const p = s.products[0];
   if (!p) return;
@@ -68,7 +83,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
   for (const person of s.people) {
     const skill = person.skills.design > person.skills.dev ? 'design' : 'dev';
     const fixer = person.role === 'developer' || (person.founder && !hasDeveloper);
-    let task: Task | null = p.bugs > 25 && fixer ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev');
+    let task: Task | null = p.bugs > 25 && fixer ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev') ?? nextFeatureTask(s, 'sales') ?? nextFeatureTask(s, 'management');
     if (!task && p.stage === 'live') task = person.founder ? { kind: 'sales' } : { kind: 'bugs', productId: p.id };
     if (person.energy < 15) task = { kind: 'rest' };
     if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
@@ -115,12 +130,12 @@ export interface BotReport {
 }
 
 /** plays `years` years with a strategy and returns one line per year */
-export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA): BotReport {
+export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA, product: BotProduct = BOT_PRODUCT): BotReport {
   const s = newGame({ ...BOT_SETUP, seed }, data);
   const rows: BotReport['rows'] = [];
   for (let y = 0; y < years && s.status === 'playing'; y++) {
     for (let d = 0; d < 365 && s.status === 'playing'; d++) {
-      botDay(s, strategy, data);
+      botDay(s, strategy, data, product);
       simulateDays(s, 1, data);
     }
     const users = s.products.reduce((a, p) => a + p.users, 0);

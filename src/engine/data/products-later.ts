@@ -3,6 +3,7 @@ import type { ProductTypeDef } from '../core/types';
 
 export const blog: ProductTypeDef = {
   id: 'blog',
+  category: 'community',
   name: 'Plateforme de blogs',
   blurb: 'Chacun ouvre son journal en ligne en deux minutes. Les adolescents s’en emparent, les marques suivront.',
   fromYear: 2002.9,
@@ -23,7 +24,7 @@ export const blog: ProductTypeDef = {
     { id: 'friends', name: 'Blogs amis', work: { dev: 70, design: 20 }, value: { teens: 8, writers: 4, brands: 2 }, blurb: 'Afficher la liste de ses blogs préférés et se faire découvrir.' },
     { id: 'custom-domain', name: 'Nom de domaine personnalisé', work: { dev: 60, sales: 10 }, value: { teens: 1, writers: 5, brands: 9 }, blurb: 'Son blog à sa propre adresse, pour faire sérieux.' },
   ],
-  revenueModels: ['ads', 'subscription'],
+  revenueModels: ['ads', 'options'],
   competitors: [
     { name: 'Carnetblog', color: '#F06A8B', users: 20000, quality: 52, priceLevel: 0.3, marketing: 2000, cash: 150000, techId: 'php4', fromYear: 2002.9 },
     { name: 'Plumio', color: '#4A9BD9', users: 5000, quality: 62, priceLevel: 0.5, marketing: 1500, cash: 300000, techId: 'php4', fromYear: 2003.5 },
@@ -33,6 +34,7 @@ export const blog: ProductTypeDef = {
 
 export const social: ProductTypeDef = {
   id: 'social',
+  category: 'community',
   name: 'Réseau social',
   blurb: 'Retrouver ses amis en ligne, partager sa vie. L’audience vaut de l’or, à condition d’être celui que tout le monde rejoint.',
   fromYear: 2004.1,
@@ -63,6 +65,7 @@ export const social: ProductTypeDef = {
 
 export const video: ProductTypeDef = {
   id: 'video',
+  category: 'media',
   name: 'Partage de vidéos',
   blurb: 'Mettre des vidéos en ligne et les regarder dans le navigateur. Tout le monde regarde, mais les serveurs et la bande passante coûtent une fortune.',
   fromYear: 2005.2,
@@ -82,7 +85,7 @@ export const video: ProductTypeDef = {
     { id: 'revenue-share', name: 'Partage des revenus avec les créateurs', work: { dev: 100, sales: 40 }, value: { viewers: 2, creators: 10 }, requires: ['channels'], fromYear: 2007.3, blurb: 'Les créateurs touchent une part de la publicité : ils publient davantage.' },
     { id: 'live', name: 'Vidéo en direct', work: { dev: 220, design: 30 }, value: { viewers: 7, creators: 8 }, requires: ['player'], fromYear: 2011, blurb: 'Diffuser en direct à ses abonnés.' },
   ],
-  revenueModels: ['ads', 'subscription'],
+  revenueModels: ['ads', 'options'],
   competitors: [
     { name: 'Vidéorama', color: '#E03C3C', users: 20000, quality: 55, priceLevel: 0.4, marketing: 3000, cash: 800000, techId: 'php5', fromYear: 2005.5 },
     { name: 'Clipzone', color: '#3C7BE0', users: 8000, quality: 58, priceLevel: 0.45, marketing: 2000, cash: 500000, techId: 'python', fromYear: 2006 },
@@ -91,7 +94,8 @@ export const video: ProductTypeDef = {
 
 export const saas: ProductTypeDef = {
   id: 'saas',
-  name: 'Logiciel en ligne pour les entreprises (SaaS)',
+  category: 'business',
+  name: 'Logiciel de gestion en ligne (SaaS)',
   blurb: 'Un outil de travail utilisé dans le navigateur et payé au mois. Peu d’utilisateurs, mais des clients qui paient et restent.',
   fromYear: 2006.5,
   reach: [[2006.5, 0.01], [2010, 0.04], [2015, 0.08], [2020, 0.12], [2026, 0.14]],
@@ -120,6 +124,7 @@ export const saas: ProductTypeDef = {
 
 export const mobileApp: ProductTypeDef = {
   id: 'mobile-app',
+  category: 'mobile',
   name: 'Application mobile',
   blurb: 'Une application téléchargée sur les nouveaux téléphones tactiles. Le marché naît à peine, tout est à inventer.',
   fromYear: 2008.6,
@@ -137,7 +142,7 @@ export const mobileApp: ProductTypeDef = {
     { id: 'sharing', name: 'Partage vers les réseaux sociaux', work: { dev: 50, design: 20 }, value: { casual: 7, power: 4 }, requires: ['core-screens'], blurb: 'Chaque partage fait connaître l’application.' },
     { id: 'tablet', name: 'Version tablette', work: { dev: 120, design: 60 }, value: { casual: 5, power: 7 }, requires: ['core-screens'], fromYear: 2010.3, blurb: 'Profiter du grand écran des tablettes.' },
   ],
-  revenueModels: ['license', 'options', 'ads', 'subscription'],
+  revenueModels: ['in-app', 'license', 'ads'],
   competitors: [
     { name: 'Appli Facile', color: '#FF7A45', users: 5000, quality: 58, priceLevel: 0.4, marketing: 2000, cash: 300000, techId: 'java', fromYear: 2008.7 },
     { name: 'Poche', color: '#5A67D8', users: 2000, quality: 63, priceLevel: 0.5, marketing: 3000, cash: 900000, techId: 'rails', fromYear: 2009.5 },
@@ -146,6 +151,7 @@ export const mobileApp: ProductTypeDef = {
 
 export const marketplace: ProductTypeDef = {
   id: 'marketplace',
+  category: 'marketplaces',
   name: 'Place de marché de services',
   blurb: 'Mettre en relation des clients et des prestataires (logement, artisans, cours) et prendre une commission sur chaque réservation.',
   fromYear: 2008.8,
@@ -172,6 +178,7 @@ export const marketplace: ProductTypeDef = {
 
 export const ai: ProductTypeDef = {
   id: 'ai',
+  category: 'ai',
   name: 'Assistant IA',
   blurb: 'Un assistant qui comprend le langage et rend service : rédiger, chercher, résumer, agir. La vague la plus rapide de l’histoire du jeu.',
   fromYear: 2022.9,

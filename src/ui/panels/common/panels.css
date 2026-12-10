@@ -100,6 +100,13 @@ button.pn-item:focus-visible, .pn-option:focus-visible, .pn-back:focus-visible {
 .pn-hscroll::-webkit-scrollbar { display: none; }
 .pn-pill { flex: none; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 13px; white-space: nowrap; }
 .pn-pill.on { background: var(--accent); color: #fff; }
+.pn-pill { display: inline-flex; align-items: center; gap: 6px; }
+.pn-pill.dim:not(.on) { color: var(--muted); }
+.pn-pill-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.pn-pill.on .pn-pill-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
+/* a product type that does not exist yet: shown greyed, not selectable */
+.pn-later { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 10px 12px; border-radius: 16px; border: 2px dashed var(--line); background: rgba(255, 255, 255, 0.35); color: var(--muted); }
+.pn-later .pn-name { color: var(--muted); font-weight: 800; }
 
 .pn-chart { position: relative; }
 .pn-chart svg { display: block; width: 100%; overflow: visible; }

@@ -468,6 +468,16 @@ export interface ProductTypeDef {
   features: FeatureDef[];
   revenueModels: Id[];
   competitors: CompetitorSeed[];
+  /** optional: ProductCategoryDef id, groups the types in the creation screen and the market panel */
+  category?: Id;
+  /** optional: year from which no new product of this type can be started (the market fades; live products go on) */
+  toYear?: number;
+}
+
+/** A family of product types (commerce, media, games...), shown to group the catalogue. */
+export interface ProductCategoryDef {
+  id: Id;
+  name: string;
 }
 
 export interface RegionDef {
@@ -563,4 +573,6 @@ export interface GameData {
   jobChannels: JobChannelDef[];
   investors: InvestorDef[];
   names: { first: string[]; last: string[] };
+  /** optional: categories of product types, in display order (ProductTypeDef.category) */
+  productCategories?: ProductCategoryDef[];
 }
