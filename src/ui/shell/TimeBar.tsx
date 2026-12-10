@@ -74,9 +74,13 @@ export const TimeBar = forwardRef<HTMLElement, { phone: boolean }>(function Time
         )}
       </div>
       <div className="g-money">
-        <span className={cash < 0 ? 'bad' : ''}>Trésorerie <b>{formatMoney(cash)}</b></span>
+        <button className={cash < 0 ? 'bad' : ''} onClick={() => store.open('finances', null)} title={`Argent de ${g.company.name} : les ventes arrivent ici et paient les dépenses`}>
+          Trésorerie <b>{formatMoney(cash)}</b>
+        </button>
         <span className={runway < 3 ? 'bad' : runway < 6 ? 'warn' : ''}>Runway <b>{formatRunway(runway)}</b></span>
-        <span>Fortune <b>{formatMoney(fortune(g, DATA))}</b></span>
+        <button onClick={() => store.open('moi', null)} title="Ton argent perso plus la valeur estimée de tes parts dans la société">
+          Fortune <b>{formatMoney(fortune(g, DATA))}</b>
+        </button>
       </div>
       <button
         className={`g-hbtn g-bell ${noticesOpen ? 'on' : ''}`}

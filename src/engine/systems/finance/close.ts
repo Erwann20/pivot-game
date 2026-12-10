@@ -74,6 +74,12 @@ export function closeMonth(s: GameState, ctx: Ctx): void {
   const c = s.company;
   c.negativeMonths = c.cash < 0 ? c.negativeMonths + 1 : 0;
   const closed = closeLedger(s, ctx);
+  // monthly summary once the company sells: makes it plain that sales go to the company's cash, not to the founder
+  const revenue = ledgerRevenue(closed);
+  if (revenue > 0 && c.negativeMonths < 2) {
+    const costs = ledgerCosts(closed);
+    ctx.notify(`Bilan de ${formatMonth(closed.month)} : ${formatMoney(revenue)} de ventes, ${formatMoney(costs)} de dépenses. Trésorerie de ${c.name} : ${formatMoney(c.cash)}`, 'money', { tab: 'finances' });
+  }
   if (c.negativeMonths >= 2) {
     goBankrupt(s, ctx);
     return;

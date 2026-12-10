@@ -19,7 +19,7 @@
 .g-hbtn.paused { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), var(--shadow); }
 .g-hbtn.last { color: var(--accent); }
 .g-money { display: flex; gap: 6px; min-width: 0; }
-.g-money span { padding: 6px 12px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.g-money span, .g-money button { color: inherit; font-family: inherit; padding: 6px 12px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .g-money b { font-weight: 900; }
 .g-money .warn b { color: var(--warn); }
 .g-money .bad b { color: var(--bad); }
@@ -30,7 +30,7 @@
 .phone .g-date { flex: 1; min-width: 0; }
 .phone .g-bell { order: 1; }
 .phone .g-money { order: 2; flex-basis: 100%; }
-.phone .g-money span { padding: 5px 10px; font-size: 12px; flex: 0 1 auto; }
+.phone .g-money span, .phone .g-money button { padding: 5px 10px; font-size: 12px; flex: 0 1 auto; }
 
 /* navigation */
 .g-rail { position: absolute; z-index: 10; left: var(--left); top: 50%; transform: translateY(-50%); max-height: calc(100% - var(--hud-h) - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); scrollbar-width: none; }

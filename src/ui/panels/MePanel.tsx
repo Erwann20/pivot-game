@@ -37,6 +37,9 @@ export function MeView({ g }: { g: GameState }) {
           ]}
         />
         <Legend items={[{ label: 'Argent perso', color: '#1F8A6A' }, { label: 'Valeur de tes parts', color: 'var(--accent)' }]} />
+        <span className="k-muted">
+          Les ventes vont dans la trésorerie de {g.company.name} ({formatMoney(g.company.cash)}), pas dans ton argent perso. Ton argent perso grandit avec ton salaire ; la valeur de tes parts grandit avec les ventes et la croissance de la société.
+        </span>
       </Section>
       <div className="pn-stats">
         <Stat label="Argent perso" value={formatMoney(personal)} sub={salary ? `+${formatMoney(salary)} de salaire par mois` : 'Sans salaire pour l’instant'} />
