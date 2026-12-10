@@ -1,0 +1,131 @@
+// What one hour of a person's work does to a product: features, bug fixing, debt, support, sales.
+import type { Ctx } from '../../core/ctx';
+import type { GameData, GameState, Person, Product, Skill, SkillMap, Task } from '../../core/types';
+import { SKILLS } from '../../core/types';
+import { clamp } from '../../core/util';
+import { featureDef, missingCore } from './rules';
+
+/** fast mode: progress multiplier */
+export const FAST_SPEED = 1.35;
+/** bugs created per point of feature progress (careful mode, skill-5 person who masters the stack, no debt) */
+export const BUG_RATE = 0.03;
+export const FAST_BUGS = 2.2;
+/** debt added per point of feature progress */
+export const DEBT_RATE = { careful: 0.004, fast: 0.03 } as const;
+/** work points to fix one bug */
+export const POINTS_PER_BUG = 3;
+/** debt removed per work point */
+export const DEBT_PER_POINT = 0.2;
+/** efficiency when a person works outside the skills they produce in (a developer doing some design) */
+const OFF_SKILL = 0.5;
+
+/** points usable for a kind of work: the best of the wanted skills, else half of the person's best skill */
+export function usable(points: Partial<SkillMap>, wanted: Skill[]): { skill: Skill; amount: number } {
+  let best: { skill: Skill; amount: number } | null = null;
+  for (const k of wanted) {
+    const v = points[k] ?? 0;
+    if (v > 0 && (!best || v > best.amount)) best = { skill: k, amount: v };
+  }
+  if (best) return best;
+  let max = 0;
+  for (const k of SKILLS) max = Math.max(max, points[k] ?? 0);
+  return { skill: wanted[0], amount: max * OFF_SKILL };
+}
+
+/** multiplier on the bugs a person leaves: traits, skill level, mastery of the product's language */
+export function bugFactor(data: GameData, person: Person, p: Product, skill: Skill): number {
+  let traits = 1;
+  for (const id of person.traits) traits *= data.traits.find((t) => t.id === id)?.effects.bugs ?? 1;
+  const level = clamp(1.5 - (person.skills[skill] ?? 5) / 10, 0.7, 1.5);
+  const mastery = clamp(1.2 - 0.05 * (person.tech[p.stack.lang] ?? 0), 0.75, 1.2);
+  return traits * level * mastery;
+}
+
+/** development speed left by the technical debt */
+export function debtSlowdown(p: Product): number {
+  return 1 / (1 + p.debt / 100);
+}
+
+export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, points: Partial<SkillMap>): void {
+  if (task.kind === 'sales') {
+    if (!s.products.some((p) => p.stage === 'live')) return;
+    s.salesPush = (s.salesPush ?? 0) + usable(points, ['sales']).amount;
+    return;
+  }
+  if (!('productId' in task)) return;
+  const p = s.products.find((x) => x.id === task.productId);
+  if (!p || p.stage === 'closed') return;
+
+  switch (task.kind) {
+    case 'feature':
+      return workFeature(s, ctx, person, p, task.featureId, points);
+    case 'bugs': {
+      if (p.bugs <= 0) return;
+      const fixed = (usable(points, ['dev']).amount / POINTS_PER_BUG) * debtSlowdown(p);
+      p.bugs = Math.max(0, p.bugs - fixed);
+      if (p.bugs < 0.5 && fixed > 0) {
+        p.bugs = 0;
+        ctx.notify(`Plus aucun bug connu sur ${p.name}.`, 'product', { tab: 'produits', id: p.id });
+      }
+      return;
+    }
+    case 'debt': {
+      if (p.debt <= 0) return;
+      p.debt = Math.max(0, p.debt - usable(points, ['dev']).amount * DEBT_PER_POINT);
+      if (p.debt < 0.5) {
+        p.debt = 0;
+        ctx.notify(`La dette technique de ${p.name} est remboursée.`, 'product', { tab: 'produits', id: p.id });
+      }
+      return;
+    }
+    case 'support': {
+      if (p.stage !== 'live') return;
+      p.support = (p.support ?? 0) + usable(points, ['sales']).amount;
+      return;
+    }
+  }
+}
+
+function workFeature(s: GameState, ctx: Ctx, person: Person, p: Product, featureId: string, points: Partial<SkillMap>): void {
+  const f = p.features.find((x) => x.id === featureId);
+  if (!f || f.status === 'live') return;
+  const needed = (Object.keys(f.total) as Skill[]).filter((k) => (f.done[k] ?? 0) < (f.total[k] ?? 0));
+  if (!needed.length) return finishFeature(s, ctx, p, featureId);
+
+  // the hour goes to the needed skill the person is best at; if they produce none of them, they help at half speed
+  let pick = usable(points, needed);
+  if (!needed.some((k) => (points[k] ?? 0) > 0)) {
+    const biggest = needed.reduce((a, k) => ((f.total[k] ?? 0) - (f.done[k] ?? 0) > (f.total[a] ?? 0) - (f.done[a] ?? 0) ? k : a), needed[0]);
+    pick = { skill: biggest, amount: pick.amount };
+  }
+  if (pick.amount <= 0) return;
+
+  const fast = f.mode === 'fast';
+  const progress = pick.amount * (fast ? FAST_SPEED : 1) * debtSlowdown(p);
+  const k = pick.skill;
+  f.done[k] = Math.min(f.total[k] ?? 0, (f.done[k] ?? 0) + progress);
+  f.status = 'building';
+  p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
+  p.debt = Math.min(100, p.debt + progress * DEBT_RATE[f.mode]);
+
+  if ((Object.keys(f.total) as Skill[]).every((x) => (f.done[x] ?? 0) >= (f.total[x] ?? 0))) finishFeature(s, ctx, p, featureId);
+}
+
+function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): void {
+  const f = p.features.find((x) => x.id === featureId);
+  if (!f || f.status === 'live') return;
+  f.status = 'live';
+  const name = featureDef(ctx.data, p, f.id)?.name ?? f.id;
+  if (p.stage === 'live') {
+    ctx.notify(`Nouvelle fonctionnalité en ligne sur ${p.name} : « ${name} ».`, 'product', { tab: 'produits', id: p.id });
+    ctx.log(`${p.name} : « ${name} » mise en ligne`, 'product');
+  } else {
+    ctx.notify(`« ${name} » est terminée sur ${p.name}.`, 'product', { tab: 'produits', id: p.id });
+    ctx.log(`${p.name} : « ${name} » terminée`, 'product');
+    const alerts = (p.alerts ??= {});
+    if (missingCore(ctx.data, p).length === 0 && alerts.ready === undefined) {
+      alerts.ready = s.clock.day;
+      ctx.notify(`${p.name} a tout ce qu’il faut pour être lancé.`, 'product', { tab: 'produits', id: p.id });
+    }
+  }
+}

@@ -1,0 +1,143 @@
+// Life of the products hour by hour, day by day and month by month: outages, quality, users, revenue, history.
+import type { Ctx } from '../../core/ctx';
+import type { GameData, GameState, Product } from '../../core/types';
+import { techDef, techStage } from '../../core/techs';
+import { formatNumber, monthIndex } from '../../core/util';
+import { buildContext, dailyFlow, marketActors, productType, SALES_USERS, type MarketContext } from '../market/model';
+import { computeLoad, daysInMonth, LOAD_REARM, LOAD_WARN, productActor, qualityTarget, revenuePerUser } from './rules';
+
+export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
+/** days between two outage notifications for the same product */
+const OUTAGE_COOLDOWN = 3;
+/** share of the sales stock spent each day */
+const SALES_SPEND = 0.15;
+/** daily decay of the support stock */
+const SUPPORT_KEEP = 0.85;
+
+/** chance of an outage during one hour at a given load */
+export function outageChance(load: number): number {
+  if (load <= 0.95) return 0;
+  return Math.min(0.95, 0.04 + (load - 0.95) * 1.2);
+}
+
+export function productsHour(s: GameState, ctx: Ctx): void {
+  for (const p of s.products) {
+    if (p.stage !== 'live') continue;
+    p.load = computeLoad(ctx.data, p);
+    if (!ctx.rng.chance(outageChance(p.load))) continue;
+    p.outageHours = (p.outageHours ?? 0) + 1;
+    const alerts = (p.alerts ??= {});
+    if (alerts.outage === undefined || s.clock.day - alerts.outage >= OUTAGE_COOLDOWN) {
+      alerts.outage = s.clock.day;
+      ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). Ajoute des serveurs.`, 'product', { tab: 'produits', id: p.id });
+      ctx.log(`Panne de ${p.name}, serveurs saturés`, 'product');
+    }
+  }
+}
+
+export function productsDay(s: GameState, ctx: Ctx): void {
+  const data = ctx.data;
+  const live = s.products.filter((p) => p.stage === 'live');
+
+  // sales work spent today, shared between the live products
+  let salesPerProduct = 0;
+  if (s.salesPush) {
+    const spent = s.salesPush * SALES_SPEND;
+    s.salesPush -= spent;
+    if (s.salesPush < 0.01) s.salesPush = 0;
+    if (live.length) salesPerProduct = (spent * SALES_USERS) / live.length;
+  }
+
+  // market of each type as it stands this morning
+  const markets = new Map<string, MarketContext>();
+  const marketOf = (p: Product): MarketContext | null => {
+    let m = markets.get(p.typeId);
+    if (!m) {
+      const type = productType(data, p.typeId);
+      if (!type) return null;
+      m = buildContext(s, data, type, marketActors(s, type, (x) => productActor(s, data, x)));
+      markets.set(p.typeId, m);
+    }
+    return m;
+  };
+
+  for (const p of s.products) {
+    if (p.stage === 'building') {
+      p.quality = qualityTarget(s, data, p);
+      continue;
+    }
+    if (p.stage !== 'live') continue;
+    p.downtime = Math.min(1, (p.outageHours ?? 0) / 12);
+    p.outageHours = 0;
+
+    // live products show new bugs with use, more with debt
+    p.bugs += 0.02 * (1 + p.debt / 40) * (1 + Math.log10(1 + p.users / 1000));
+    p.quality += (qualityTarget(s, data, p) - p.quality) * 0.25;
+
+    const m = marketOf(p);
+    const before = p.users;
+    if (m) {
+      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct);
+      p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost));
+    }
+    p.gain = p.users - before;
+    milestones(s, ctx, p, before);
+
+    const revenue = (p.users * revenuePerUser(s, data, p) * (1 - p.downtime)) / daysInMonth(s.clock.day);
+    if (revenue > 0) {
+      ctx.book('revenue', revenue);
+      p.monthRevenue += revenue;
+    }
+
+    p.load = computeLoad(data, p);
+    saturation(s, ctx, p);
+    p.support = (p.support ?? 0) * SUPPORT_KEEP;
+    if (p.support < 0.01) p.support = 0;
+  }
+}
+
+export function productsMonth(s: GameState, ctx: Ctx): void {
+  const month = monthIndex(s.clock.day) - 1;
+  for (const p of s.products) {
+    if (p.stage === 'live' || p.monthRevenue > 0) {
+      p.history.push({ month, users: p.users, revenue: Math.round(p.monthRevenue * 100) / 100, quality: Math.round(p.quality) });
+    }
+    p.monthRevenue = 0;
+    if (p.stage === 'live') p.debt = Math.min(100, p.debt + debtDrift(s, ctx.data, p));
+  }
+}
+
+/** debt that piles up by itself each month: a live codebase ages, faster on a declining technology */
+export function debtDrift(s: GameState, data: GameData, p: Product): number {
+  let drift = 0.3;
+  try {
+    const stage = techStage(s, techDef(data, p.stack.lang));
+    if (stage === 'declining') drift += 1.5;
+    if (stage === 'obsolete') drift += 3;
+  } catch {
+    // unknown technology: no extra drift
+  }
+  return drift;
+}
+
+function milestones(_s: GameState, ctx: Ctx, p: Product, before: number): void {
+  const alerts = (p.alerts ??= {});
+  const reached = alerts.users ?? 0;
+  const next = USER_MILESTONES.filter((n) => n > reached && n <= p.users && n > before).pop();
+  if (!next) return;
+  alerts.users = next;
+  ctx.notify(`${p.name} passe le cap des ${formatNumber(next)} utilisateurs.`, 'product', { tab: 'produits', id: p.id });
+  ctx.log(`${p.name} : ${formatNumber(next)} utilisateurs`, 'milestone');
+}
+
+function saturation(s: GameState, ctx: Ctx, p: Product): void {
+  const alerts = (p.alerts ??= {});
+  if (p.load < LOAD_REARM) {
+    delete alerts.saturation;
+    return;
+  }
+  if (p.load >= LOAD_WARN && alerts.saturation === undefined) {
+    alerts.saturation = s.clock.day;
+    ctx.notify(`Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: p.id });
+  }
+}

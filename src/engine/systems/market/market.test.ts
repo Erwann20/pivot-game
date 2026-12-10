@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import type { GameState } from '../../core/types';
+import { dateToDay, yearOf } from '../../core/util';
+import { DATA } from '../../data';
+import { simulateDays } from '../../game';
+import { game, run } from '../products/testkit';
+import { marketShares, potentialUsers, productAttraction } from '.';
+import { competitorMonthlyResult } from './competitors';
+import { segmentAttraction, type Actor } from './model';
+
+/** runs the game until a date */
+function until(s: GameState, year: number, month1: number, date = 1) {
+  simulateDays(s, dateToDay(year, month1, date) - s.clock.day);
+}
+
+function liveProduct(s: GameState) {
+  const id = run(s, { type: 'product/create', name: 'Petitpaquet', typeId: 'classifieds', stack: { lang: 'php4', db: 'mysql', hosting: 'own-servers' }, featureIds: ['listings', 'search'], revenueModel: 'options' });
+  const p = s.products.find((x) => x.id === id)!;
+  for (const f of p.features) f.status = 'live';
+  run(s, { type: 'product/launch', productId: id });
+  return p;
+}
+
+describe('market', () => {
+  it('potential = internet users of the country × reach of the type', () => {
+    const s = game();
+    expect(potentialUsers(s, DATA, 'classifieds')).toBeCloseTo(8.5e6 * 0.15, -4);
+    expect(potentialUsers(s, DATA, 'nope')).toBe(0);
+    s.clock.day = dateToDay(2004, 1, 1);
+    // 23 M internet users, reach 0.15 -> 0.3 between 2000 and 2005
+    expect(potentialUsers(s, DATA, 'classifieds')).toBeCloseTo(23e6 * 0.27, -4);
+  });
+
+  it('starts with the competitors present in 2000, the others appear on their date', () => {
+    const s = game();
+    expect(s.competitors.map((c) => c.name)).toEqual(['Bazardo', 'Annoncia']);
+    expect(s.news).toHaveLength(0);
+    until(s, 2000, 6);
+    const grenier = s.competitors.find((c) => c.name === 'Le Grenier');
+    expect(grenier).toBeDefined();
+    expect(yearOf(grenier!.foundedDay)).toBeGreaterThanOrEqual(2000.4);
+    expect(s.news.some((n) => n.title === 'Le Grenier se lance' && n.tag === 'competitor')).toBe(true);
+    // nobody created twice
+    until(s, 2000, 8);
+    expect(s.competitors).toHaveLength(3);
+  });
+
+  it('competitors grow with the market over the years', () => {
+    const s = game();
+    const start = s.competitors.map((c) => c.users);
+    until(s, 2001, 1);
+    const [bazardo, annoncia] = s.competitors;
+    expect(bazardo.users).toBeGreaterThan(start[0] * 1.5);
+    expect(bazardo.users).toBeLessThan(start[0] * 6);
+    expect(annoncia.users).toBeGreaterThan(start[1]);
+    until(s, 2005, 1);
+    const total = marketShares(s, DATA, 'classifieds').reduce((a, m) => a + m.users, 0);
+    expect(total).toBeLessThanOrEqual(potentialUsers(s, DATA, 'classifieds'));
+    expect(total).toBeGreaterThan(potentialUsers(s, DATA, 'classifieds') * 0.2);
+    expect(s.competitors.every((c) => c.lastMove !== undefined)).toBe(true);
+  });
+
+  it('shares the market between the player and the competitors', () => {
+    const s = game();
+    const p = liveProduct(s);
+    p.users = 10000;
+    const shares = marketShares(s, DATA, 'classifieds');
+    expect(shares.map((m) => m.name)).toEqual(['Bazardo', 'Annoncia', 'Petitpaquet']);
+    expect(shares.find((m) => m.player)?.id).toBe(p.id);
+    expect(shares.reduce((a, m) => a + m.share, 0)).toBeCloseTo(1, 9);
+    expect(shares[2].share).toBeCloseTo(10000 / (10000 + 60000 + 25000), 9);
+  });
+
+  it('attraction follows the segments: quality, features, price', () => {
+    const seg = DATA.productTypes[0].segments[0];
+    const base: Actor = { users: 0, quality: 60, features: { individuals: 0.5, pros: 0.5 }, priceLevel: 0.5, marketing: 0, downtime: 0, support: 0 };
+    expect(segmentAttraction({ ...base, quality: 80 }, seg)).toBeGreaterThan(segmentAttraction(base, seg));
+    expect(segmentAttraction({ ...base, features: { individuals: 0.9 } }, seg)).toBeGreaterThan(segmentAttraction(base, seg));
+    expect(segmentAttraction({ ...base, priceLevel: 0.9 }, seg)).toBeLessThan(segmentAttraction(base, seg));
+
+    const s = game();
+    const p = liveProduct(s);
+    p.quality = 75;
+    const good = productAttraction(s, DATA, p.id);
+    p.quality = 40;
+    expect(productAttraction(s, DATA, p.id)).toBeLessThan(good);
+    run(s, { type: 'product/setPrice', productId: p.id, price: 25 });
+    expect(productAttraction(s, DATA, p.id)).toBeLessThan(good / 2);
+  });
+
+  it('a competitor out of cash cuts its spending, maybe raises money, or dies', () => {
+    let died = 0;
+    let raised = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = game(seed);
+      // after the crash, investors are scarce
+      s.clock.day = dateToDay(2001, 1, 1);
+      liveProduct(s);
+      const annoncia = s.competitors[1];
+      annoncia.cash = 30000;
+      annoncia.marketing = 9000;
+      until(s, 2002, 6);
+      if (!annoncia.alive) {
+        died++;
+        expect(annoncia.users).toBe(0);
+        expect(annoncia.lastMove).toBe('ferme ses portes');
+        expect(s.news.some((n) => n.title === 'Annoncia ferme ses portes')).toBe(true);
+        expect(s.notices.some((n) => n.text.startsWith('Annoncia ferme') && n.target?.id === `competitor:${annoncia.id}`)).toBe(true);
+        expect(marketShares(s, DATA, 'classifieds').some((m) => m.name === 'Annoncia')).toBe(false);
+      }
+      if (s.news.some((n) => n.title.startsWith('Annoncia lève'))) raised++;
+    }
+    expect(died).toBeGreaterThan(0);
+    expect(died + raised).toBeGreaterThanOrEqual(5);
+  });
+
+  it('raises money more easily once the market recovers', () => {
+    const raisedIn = (year: number) => {
+      let raised = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const s = game(seed);
+        s.clock.day = dateToDay(year, 1, 1);
+        const c = s.competitors[0];
+        c.users = 100000;
+        c.marketing = 60000;
+        c.cash = 100000;
+        simulateDays(s, 62);
+        if (s.news.some((n) => n.title.startsWith('Bazardo lève'))) raised++;
+      }
+      return raised;
+    };
+    const late = raisedIn(2004);
+    expect(late).toBeGreaterThanOrEqual(2);
+    expect(late).toBeGreaterThan(raisedIn(2001));
+  });
+
+  it('a big competitor is profitable later on, a small one burns cash', () => {
+    const s = game();
+    const [bazardo] = s.competitors;
+    expect(competitorMonthlyResult(DATA, { ...bazardo, users: 8000, marketing: 500 }, s.clock.day)).toBeLessThan(0);
+    expect(competitorMonthlyResult(DATA, { ...bazardo, users: 1_000_000 }, dateToDay(2004, 1, 1))).toBeGreaterThan(0);
+  });
+
+  it('losing competitors end up cutting their prices', () => {
+    const s = game(11);
+    const annoncia = s.competitors[1];
+    annoncia.quality = 30;
+    const before = annoncia.priceLevel;
+    until(s, 2002, 1);
+    expect(annoncia.priceLevel).toBeLessThan(before);
+  });
+
+  it('is deterministic for a seed', () => {
+    const a = game(9);
+    const b = game(9);
+    until(a, 2002, 1);
+    until(b, 2002, 1);
+    expect(JSON.stringify(a.competitors)).toBe(JSON.stringify(b.competitors));
+    expect(JSON.stringify(a.news)).toBe(JSON.stringify(b.news));
+  });
+});
