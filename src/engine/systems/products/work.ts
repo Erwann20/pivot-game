@@ -11,6 +11,8 @@ export const FAST_SPEED = 1.35;
 /** bugs created per point of feature progress (careful mode, skill-5 person who masters the stack, no debt) */
 export const BUG_RATE = 0.03;
 export const FAST_BUGS = 2.2;
+/** improving a live feature leaves half the bugs of building it (the code is known) */
+export const IMPROVE_BUGS = 0.5;
 /** debt added per point of feature progress */
 export const DEBT_RATE = { careful: 0.004, fast: 0.03 } as const;
 /** work points to fix one bug */
@@ -111,7 +113,8 @@ function workCard(s: GameState, ctx: Ctx, person: Person, p: Product, cardId: st
   } else {
     const mode = c.mode ?? 'careful';
     progress *= (mode === 'fast' ? FAST_SPEED : 1) * debtSlowdown(p);
-    p.bugs += progress * BUG_RATE * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
+    const polish = c.kind === 'improve' ? IMPROVE_BUGS : 1;
+    p.bugs += progress * BUG_RATE * polish * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
     p.debt = Math.min(100, p.debt + progress * DEBT_RATE[mode]);
   }
   done[k] = Math.min(total[k] ?? 0, (done[k] ?? 0) + progress);

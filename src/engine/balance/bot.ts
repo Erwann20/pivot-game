@@ -7,9 +7,12 @@ import { DATA } from '../data';
 import { dispatch, newGame, simulateDays, type NewGameSetup } from '../game';
 import { fortune, monthlyCosts, monthlyRevenue, runwayMonths } from '../systems/finance';
 import { countryScale } from '../systems/market';
+import { boardCards, boardTaskFor, cardRefusal } from '../systems/products';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
+/** salary the aggressive bot offers a product manager (confirmed), € per month */
+const PM_SALARY = 3500;
 
 export type Strategy = 'passive' | 'prudent' | 'aggressive';
 
@@ -28,17 +31,14 @@ function run(s: GameState, cmd: Command, data: GameData) {
   return dispatch(s, cmd, data);
 }
 
-/** the next unfinished feature of the first product, or null */
-function nextFeatureTask(s: GameState, skill: 'dev' | 'design'): Task | null {
-  for (const p of s.products) {
-    if (p.stage === 'closed') continue;
-    for (const f of p.features) {
-      if (f.status === 'live') continue;
-      const left = (f.total[skill] ?? 0) - (f.done[skill] ?? 0);
-      if (left > 0) return { kind: 'feature', productId: p.id, featureId: f.id };
-    }
-  }
-  return null;
+/** the live feature most worth improving (highest total value), or null */
+function bestImprovement(s: GameState, data: GameData, productId: string): string | null {
+  const p = s.products.find((x) => x.id === productId);
+  const type = p && data.productTypes.find((t) => t.id === p.typeId);
+  if (!p || !type) return null;
+  const value = (id: string) => Object.values(type.features.find((d) => d.id === id)?.value ?? {}).reduce((a, v) => a + v, 0);
+  const options = p.features.filter((f) => !cardRefusal(s, data, p, 'improve', f.id)).sort((a, b) => value(b.id) - value(a.id));
+  return options[0]?.id ?? null;
 }
 
 /** one decision pass, called once per in-game day */
@@ -53,23 +53,41 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
   if (p.stage === 'building' && p.features.filter((f) => type.features.find((d) => d.id === f.id)?.core).every((f) => f.status === 'live')) {
     run(s, { type: 'product/launch', productId: p.id }, data);
   }
+  const auto = !!p.board?.auto;
   if (p.stage === 'live') {
-    // keep a backlog of features
-    if (!p.features.some((f) => f.status !== 'live')) {
-      const next = type.features.find((f) => !p.features.some((x) => x.id === f.id) && (f.requires ?? []).every((r) => p.features.some((x) => x.id === r && x.status === 'live')));
+    // keep a backlog on the board (the product manager does it on autopilot): the next feature, else an improvement
+    if (!auto && !boardCards(p).some((c) => c.kind === 'feature' || c.kind === 'improve')) {
+      const next = type.features.find((f) => !cardRefusal(s, data, p, 'feature', f.id) && (f.requires ?? []).every((r) => p.features.some((x) => x.id === r && x.status === 'live')));
       if (next) run(s, { type: 'product/addFeature', productId: p.id, featureId: next.id, mode: 'careful' }, data);
+      else {
+        const improve = bestImprovement(s, data, p.id);
+        if (improve) run(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: improve, mode: 'careful' }, data);
+      }
+    }
+    // polishing (no new feature left): bugs are fixed first, as the team did before the board
+    if (!auto && p.bugs >= 5 && !boardCards(p).some((c) => c.kind === 'feature' || c.kind === 'bugs')) {
+      const r = run(s, { type: 'product/planCard', productId: p.id, kind: 'bugs' }, data);
+      if (r.ok && r.id) run(s, { type: 'product/moveCard', productId: p.id, cardId: r.id, to: 'top' }, data);
     }
     if (p.load > 0.85) run(s, { type: 'product/addServer', productId: p.id }, data);
     const budget = Math.round((strategy === 'aggressive' ? 3000 : 800) * countryScale(s, data).money);
     if (p.marketing !== budget && s.company.cash > budget * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget }, data);
   }
-  // work: everyone on features, bugs when there are many (the founder fixes them while there is no developer)
+  // work: everyone on the product board (in priority order), developers on the bugs when there are many; the founder
+  // prospects when the board has nothing for him; a product manager leads the board on autopilot (aggressive player)
+  const lead = s.people.find((x) => x.role === 'product');
   const hasDeveloper = s.people.some((x) => x.role === 'developer');
   for (const person of s.people) {
-    const skill = person.skills.design > person.skills.dev ? 'design' : 'dev';
-    const fixer = person.role === 'developer' || (person.founder && !hasDeveloper);
-    let task: Task | null = p.bugs > 25 && fixer ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev');
-    if (!task && p.stage === 'live') task = person.founder ? { kind: 'sales' } : { kind: 'bugs', productId: p.id };
+    if (person === lead && person.hiredDay <= s.clock.day) {
+      if (p.board?.managerId !== person.id) run(s, { type: 'product/setManager', productId: p.id, personId: person.id }, data);
+      if (!p.board?.auto) run(s, { type: 'product/setAutopilot', productId: p.id, on: true, heading: 'growth' }, data);
+    }
+    // bugs when there are many (the founder fixes them while there is no developer), unless a manager leads the board
+    const fixer = !auto && p.bugs > 25 && (person.role === 'developer' || (person.founder && !hasDeveloper));
+    let task: Task | null = person.role === 'product' ? { kind: 'pm' } : fixer ? { kind: 'bugs', productId: p.id } : { kind: 'board', productId: p.id };
+    // once the new features are built, the founder leaves the improvements to the team and prospects (as before the board)
+    const founderDone = person.founder && p.stage === 'live' && !boardCards(p).some((c) => c.kind === 'feature');
+    if (task.kind === 'board' && (founderDone || !boardTaskFor(s, data, person, p.id))) task = p.stage === 'live' ? (person.founder ? { kind: 'sales' } : { kind: 'bugs', productId: p.id }) : null;
     if (person.energy < 15) task = { kind: 'rest' };
     if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
   }
@@ -84,10 +102,18 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
   };
   const wanted = () => s.people.length < maxTeam && (strategy === 'aggressive' || affordable());
   if (wanted() && !s.jobs.length && !s.candidates.length) {
-    run(s, { type: 'team/postJob', role: s.people.length % 3 === 2 ? 'designer' : 'developer', seniority: 'confirmed', techId: 'php4', salaryMax: HIRE_SALARY, channel: 'press' }, data);
+    // the aggressive player hires a product manager as fifth person and gives them the board
+    const pm = strategy === 'aggressive' && s.people.length === 4 && !s.people.some((x) => x.role === 'product');
+    const role = pm ? 'product' : s.people.length % 3 === 2 ? 'designer' : 'developer';
+    run(s, { type: 'team/postJob', role, seniority: 'confirmed', techId: pm ? null : 'php4', salaryMax: pm ? PM_SALARY : HIRE_SALARY, channel: 'press' }, data);
   }
   for (const c of [...s.candidates]) {
     if (!wanted()) break;
+    // one product manager is enough
+    if (c.role === 'product' && s.people.some((x) => x.role === 'product')) {
+      run(s, { type: 'team/reject', candidateId: c.id }, data);
+      continue;
+    }
     if (!c.interviewed && c.interviewDay === null) run(s, { type: 'team/interview', candidateId: c.id }, data);
     else if (c.interviewed) run(s, { type: 'team/hire', candidateId: c.id, salary: c.ask }, data);
   }

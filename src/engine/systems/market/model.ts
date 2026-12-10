@@ -101,9 +101,9 @@ export function featureLevels(type: ProductTypeDef, product: Product, year: numb
 }
 
 /** value multiplier of a live feature by level (index = level), see the product board */
-export const LEVEL_VALUE = [0, 1, 1.25, 1.45];
+export const LEVEL_VALUE = [0, 1, 1.07, 1.12];
 /** improvements can lift a segment's feature level above 1 (everything built), up to this */
-export const MAX_FEATURE_LEVEL = 1.3;
+export const MAX_FEATURE_LEVEL = 1.08;
 
 /** competitors' feature level: the market raises the bar every year, better teams keep up */
 export function competitorFeatureLevel(c: Competitor, year: number): number {

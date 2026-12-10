@@ -57,7 +57,7 @@ describe('a whole game played by the automatic player (prudent, 2 years)', () =>
 
 describe('a founder alone (development 6) through the real team and products systems', () => {
   /** the founder works on the next unfinished feature, rests when exhausted; days until the core is live */
-  function buildCore(typeId: string, stack: { lang: string; db: string; hosting: string }, seed: number): number {
+  function buildCore(typeId: string, stack: { lang: string; db: string; hosting: string }, seed: number, board = false): number {
     const s = newGame({ ...BOT_SETUP, seed });
     const type = DATA.productTypes.find((t) => t.id === typeId)!;
     const r = dispatch(s, { type: 'product/create', name: 'Premier', typeId, stack, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: type.revenueModels[0] });
@@ -67,7 +67,8 @@ describe('a founder alone (development 6) through the real team and products sys
     const start = s.clock.day;
     while (p.features.some((f) => f.status !== 'live') && s.clock.day < start + 365) {
       const next = p.features.find((f) => f.status !== 'live')!;
-      const task: Task = founder.energy < 15 ? { kind: 'rest' } : { kind: 'feature', productId: p.id, featureId: next.id };
+      const work: Task = board ? { kind: 'board', productId: p.id } : { kind: 'feature', productId: p.id, featureId: next.id };
+      const task: Task = founder.energy < 15 ? { kind: 'rest' } : work;
       if (JSON.stringify(task) !== JSON.stringify(founder.task)) dispatch(s, { type: 'team/assign', personId: founder.id, task });
       simulateDays(s, 1);
     }
@@ -81,6 +82,14 @@ describe('a founder alone (development 6) through the real team and products sys
         expect(days, `${type.id} on ${hosting}`).toBeGreaterThanOrEqual(60);
         expect(days, `${type.id} on ${hosting}`).toBeLessThanOrEqual(92);
       }
+    }
+  });
+
+  it('the same when the founder simply works on the product board', () => {
+    for (const type of DATA.productTypes.filter((t) => t.fromYear <= 2000)) {
+      const days = buildCore(type.id, { lang: 'php4', db: 'mysql', hosting: 'own-servers' }, 5, true);
+      expect(days, type.id).toBeGreaterThanOrEqual(60);
+      expect(days, type.id).toBeLessThanOrEqual(92);
     }
   });
 

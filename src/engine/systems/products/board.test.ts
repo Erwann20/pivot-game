@@ -4,7 +4,7 @@ import type { GameState, Person, Product, Seniority, Task } from '../../core/typ
 import { DATA } from '../../data';
 import { dispatch, simulateDays, step } from '../../game';
 import { featureLevels, productType } from '../market/model';
-import { applyWork, boardCards, boardTaskFor, capacity, cardWork, featureLevel, judgement } from '.';
+import { applyWork, boardCards, boardTaskFor, capacity, cardWork, featureLevel, judgement, workScore } from '.';
 import { ensureBoard, newBoard } from './board';
 import { pilotPass } from './pilot';
 import { game, run } from './testkit';
@@ -162,8 +162,8 @@ describe('product board: improvements, fixes, refactoring, performance', () => {
     const id = run(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: 'listings' });
     const card = p.board!.cards.find((c) => c.id === id)!;
     expect(card.level).toBe(2);
-    // 45 % of the feature's own work
-    expect(card.total).toEqual({ dev: 95, design: 23 });
+    // half of the feature's own work
+    expect(card.total).toEqual({ dev: 105, design: 25 });
     expect(dispatch(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: 'listings' }).ok).toBe(false);
     workOn(s, p, { kind: 'card', productId: p.id, cardId: id }, { dev: 20, design: 20 }, 10);
     const f = p.features.find((x) => x.id === 'listings')!;
@@ -172,7 +172,7 @@ describe('product board: improvements, fixes, refactoring, performance', () => {
     const after = featureLevels(type, p, yearOf(s.clock.day));
     expect(after.individuals).toBeGreaterThan(before.individuals);
     // +25 % of the feature's value: less than a new feature brings
-    expect(after.individuals - before.individuals).toBeLessThan(0.25 * before.individuals);
+    expect(after.individuals - before.individuals).toBeLessThan(0.2 * before.individuals);
     const id3 = run(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: 'listings' });
     expect(p.board!.cards.find((c) => c.id === id3)?.level).toBe(3);
     workOn(s, p, { kind: 'card', productId: p.id, cardId: id3 }, { dev: 30, design: 30 }, 10);
@@ -284,7 +284,7 @@ describe('product board: product manager on autopilot', () => {
     for (const [heading, kind] of [['debt', 'debt'], ['quality', 'bugs']] as const) {
       const { s, p, pm } = withManager('senior');
       p.debt = 45;
-      p.bugs = 25;
+      p.bugs = 15;
       run(s, { type: 'product/setManager', productId: p.id, personId: pm.id });
       assign(s, pm.id, { kind: 'pm' });
       run(s, { type: 'product/setAutopilot', productId: p.id, on: true, heading });
@@ -306,29 +306,38 @@ describe('product board: product manager on autopilot', () => {
     p.bugs = 6;
     const id = run(s, { type: 'product/planCard', productId: p.id, kind: 'bugs' });
     run(s, { type: 'product/moveCard', productId: p.id, cardId: id, to: 'top' });
-    pilotPass(s, makeCtx(s, DATA), p, { reorder: true });
+    pilotPass(s, makeCtx(s, DATA), p);
     expect(boardCards(p)[0].id).toBe(id);
   });
 
   it('a junior gets the priorities wrong more often than a senior', () => {
-    const right = (seniority: Seniority) => {
-      let n = 0;
+    /** how often the first card is the best one, and the average worth of the first card against the best */
+    const picks = (seniority: Seniority) => {
+      let right = 0;
+      let worth = 0;
       for (let seed = 1; seed <= 40; seed++) {
         const { s, p, pm } = withManager(seniority, seed);
         pm.skills = seniority === 'junior' ? { dev: 1, design: 2, sales: 2, management: 4 } : { dev: 2, design: 5, sales: 3, management: 8 };
         p.bugs = 0;
         p.board = { ...newBoard(), managerId: pm.id, auto: true, heading: 'growth' };
         ensureBoard(p);
-        pilotPass(s, makeCtx(s, DATA), p, { reorder: true });
-        // the most valuable feature for the users of a classifieds site, all things considered
-        if (boardCards(p)[0]?.featureId === 'photos') n++;
+        // the worth of every possible feature on a growth heading, without errors
+        const score = (id: string) => workScore(s, DATA, p, 'growth', { kind: 'feature', featureId: id });
+        const open = DATA.productTypes[0].features.filter((f) => !p.features.some((x) => x.id === f.id) && !(f.requires ?? []).some((r) => !p.features.some((x) => x.id === r)) && !f.fromYear);
+        const best = Math.max(...open.map((f) => score(f.id)));
+        pilotPass(s, makeCtx(s, DATA), p);
+        const top = boardCards(p)[0];
+        const got = top?.kind === 'feature' && top.featureId ? score(top.featureId) : 0;
+        if (got >= best) right++;
+        worth += got / best / 40;
       }
-      return n;
+      return { right, worth };
     };
-    const junior = right('junior');
-    const senior = right('senior');
-    expect(senior).toBeGreaterThan(junior);
-    expect(senior).toBeGreaterThan(25);
+    const junior = picks('junior');
+    const senior = picks('senior');
+    expect(senior.right).toBeGreaterThan(junior.right);
+    expect(senior.worth).toBeGreaterThan(junior.worth);
+    expect(senior.worth).toBeGreaterThan(0.85);
   });
 
   it('judgement grows with skills and seniority', () => {

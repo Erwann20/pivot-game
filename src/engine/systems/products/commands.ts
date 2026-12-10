@@ -45,7 +45,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (typeof p === 'string') return fail(p);
   const type = typeOf(data, p);
   if (!type) return fail('Ce type de produit n’existe plus.');
-  if (isBoardCommand(cmd)) return handleBoardCommand(s, ctx, p, cmd, (x) => void pilotPass(s, ctx, x, { reorder: true }));
+  if (isBoardCommand(cmd)) return handleBoardCommand(s, ctx, p, cmd, (x) => void pilotPass(s, ctx, x));
 
   switch (cmd.type) {
     case 'product/addFeature': {

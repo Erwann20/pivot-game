@@ -3,7 +3,7 @@
 // Their judgement comes from their skills and seniority: a junior sometimes gets the priorities wrong.
 import type { Ctx } from '../../core/ctx';
 import type { BoardCard, BoardIdea, CardKind, FeatureDef, GameData, GameState, Heading, Person, Product, Seniority, Skill } from '../../core/types';
-import { clamp, weekday, yearOf } from '../../core/util';
+import { clamp, yearOf } from '../../core/util';
 import {
   addCard,
   boardCards,
@@ -35,10 +35,10 @@ const SENIORITY_BONUS: Record<Seniority, number> = { junior: 0, confirmed: 0.1, 
 
 /** what each kind of work is worth under each heading */
 const WEIGHTS: Record<Heading, Record<CardKind, number>> = {
-  growth: { feature: 1.4, improve: 1, bugs: 0.6, debt: 0.4, perf: 1 },
+  growth: { feature: 1.4, improve: 1, bugs: 0.9, debt: 0.5, perf: 1 },
   revenue: { feature: 1, improve: 1, bugs: 0.8, debt: 0.5, perf: 1.4 },
   quality: { feature: 0.6, improve: 1.3, bugs: 1.6, debt: 1, perf: 0.9 },
-  debt: { feature: 0.5, improve: 0.6, bugs: 0.8, debt: 3, perf: 0.8 },
+  debt: { feature: 0.5, improve: 0.6, bugs: 0.5, debt: 3, perf: 0.8 },
 };
 /** how much the amount of work weighs against the benefit (revenue wants quick wins) */
 const WORK_EXPONENT: Record<Heading, number> = { growth: 0.5, revenue: 0.8, quality: 0.6, debt: 0.6 };
@@ -142,45 +142,85 @@ function options(s: GameState, data: GameData, p: Product, heading: Heading): Op
   return out;
 }
 
-/** a product manager's daily pass on a board (weekdays). Returns the decisions taken, in French. */
-export function pilotPass(s: GameState, ctx: Ctx, p: Product, opts: { reorder?: boolean } = {}): string[] {
+/** work that can't wait, whatever the heading: many bugs, heavy debt, saturated servers (multiplier on its score) */
+export function urgency(p: Product, kind: CardKind): number {
+  if (kind === 'bugs' && (p.bugs >= 20 || (p.bugs >= 8 && p.quality < 45))) return 4;
+  if (kind === 'debt' && p.debt >= 50) return 3;
+  if (kind === 'perf' && p.stage === 'live' && p.load >= 0.95) return 3;
+  return 1;
+}
+
+/** a number from a text, 0..1 (FNV-1a, then a murmur3 finalizer so close texts give unrelated numbers) */
+function hash01(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** the product manager's error on a piece of work: roughly normal, from a seed drawn once a week with ctx.rng, so
+ *  the order doesn't flicker from one day to the next */
+function errorOf(seed: number, key: string): number {
+  let g = 0;
+  for (let i = 0; i < 4; i++) g += hash01(`${seed}|${key}|${i}`);
+  return (g - 2) * 1.7320508;
+}
+
+const keyOf = (o: { kind: CardKind; featureId?: string }) => `${o.kind}:${o.featureId ?? ''}`;
+
+/** a product manager's daily pass on a board (weekdays): fills « À faire », sorts the ideas, orders the cards.
+ *  Returns the decisions taken, in French. */
+export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   const data = ctx.data;
   const pm = managerOf(s, p);
   const b = ensureBoard(p);
   if (!pm || !b.auto) return [];
   const heading = b.heading;
-  const j = judgement(pm);
-  const sigma = 1.1 * (1 - j);
-  const noisy = (score: number) => score * Math.exp(sigma * ctx.rng.gauss());
+  const marks = (b.marks ??= {});
+  // a new error seed every week (and when the heading changes: see setAutopilot)
+  const week = Math.floor(s.clock.day / 7);
+  if (marks.week !== week || marks.seed === undefined) {
+    marks.week = week;
+    marks.seed = ctx.rng.int(0, 1_000_000_000);
+  }
+  const seed = marks.seed;
+  const sigma = 1.4 * (1 - judgement(pm));
+  const scoreOf = (o: Pick<Option, 'kind' | 'featureId' | 'level' | 'idea' | 'card'>) =>
+    workScore(s, data, p, heading, o) * urgency(p, o.kind) * Math.exp(sigma * errorOf(seed, keyOf(o)));
   const decisions: string[] = [];
-  const reorder = opts.reorder ?? (weekday(s.clock.day) === 1 || b.marks?.sorted === undefined);
 
-  // 1. fill « À faire »: enough unstarted cards, and work for every skill of the people on the board
+  // 1. fill « À faire »: enough unstarted cards, work for every skill of the people on the board, urgent work first
   const workers = s.people.filter((x) => x.task?.kind === 'board' && x.task.productId === p.id);
   const wanted = new Set<Skill>();
   for (const w of workers) for (const k of competentSkills(w)) if (k === 'dev' || k === 'design') wanted.add(k);
   if (!wanted.size) wanted.add('dev');
   const unstarted = () => boardCards(p).filter((c) => !cardStarted(p, c)).length;
   const covered = (k: Skill) => boardCards(p).some((c) => !cardBlocked(data, p, c) && (remainingOf(cardWork(p, c))[k] ?? 0) > 0);
-  const pool = options(s, data, p, heading).map((o) => ({ ...o, score: noisy(o.score) }));
+  const pool = options(s, data, p, heading).map((o) => ({ ...o, score: scoreOf(o) }));
   const take = (o: Option) => {
-    const mode = heading === 'growth' && p.debt < 25 && p.stage === 'live' && o.kind !== 'bugs' && o.kind !== 'debt' ? 'fast' : 'careful';
+    // fast only for new features, on a growth heading, while bugs and debt are low
+    const mode = heading === 'growth' && o.kind === 'feature' && p.stage === 'live' && p.debt < 20 && p.bugs < 15 ? 'fast' : 'careful';
     const r = addCard(s, ctx, p, o.kind, { featureId: o.featureId, mode, by: 'pm', from: o.idea });
     pool.splice(pool.indexOf(o), 1);
     if (typeof r !== 'string') decisions.push(`ajoute « ${cardTitle(data, p, r)} »`);
   };
   for (let guard = 0; guard < 6 && pool.length && boardCards(p).length < PM_MAX_CARDS; guard++) {
     const missing = [...wanted].find((k) => !covered(k));
-    if (unstarted() >= PM_QUEUE && !missing) break;
-    const fit = missing ? pool.filter((o) => o.skills.includes(missing)) : pool;
+    const urgent = pool.find((o) => urgency(p, o.kind) > 1);
+    if (unstarted() >= PM_QUEUE && !missing && !urgent) break;
+    const fit = urgent ? [urgent] : missing ? pool.filter((o) => o.skills.includes(missing)) : pool;
     const best = (fit.length ? fit : pool).reduce((a, o) => (o.score > a.score ? o : a));
-    if (best.score <= 0.05 && !missing) break;
+    if (best.score <= 0.05 && !missing && !urgent) break;
     take(best);
   }
 
   // 2. the ideas: those not worth it go when there are too many
   if (b.ideas.length > PM_MAX_IDEAS) {
-    const scored = b.ideas.map((i) => ({ i, score: noisy(workScore(s, data, p, heading, { kind: i.kind, featureId: i.featureId, level: i.level, idea: i })) }));
+    const scored = b.ideas.map((i) => ({ i, score: scoreOf({ kind: i.kind, featureId: i.featureId, level: i.level, idea: i }) }));
     scored.sort((a, z) => a.score - z.score);
     for (const { i } of scored.slice(0, b.ideas.length - PM_MAX_IDEAS)) {
       b.ideas = b.ideas.filter((x) => x !== i);
@@ -188,22 +228,21 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product, opts: { reorder?: 
     }
   }
 
-  // 3. once a week, the order: the player's cards first, then what is started, then the rest by priority
-  if (reorder) {
-    const cards = boardCards(p);
-    const before = cards[0]?.id;
-    const player = cards.filter((c) => c.by === 'player');
-    const started = cards.filter((c) => c.by !== 'player' && cardStarted(p, c));
-    const rest = cards
-      .filter((c) => c.by !== 'player' && !cardStarted(p, c))
-      .map((c) => ({ c, score: noisy(workScore(s, data, p, heading, { kind: c.kind, featureId: c.featureId, level: c.level, card: c })) }))
-      .sort((a, z) => z.score - a.score)
-      .map((x) => x.c);
-    b.cards = [...player, ...started, ...rest];
-    const top = b.cards[0];
-    if (top && top.id !== before && top.by === 'pm') decisions.push(`met « ${cardTitle(data, p, top)} » en tête`);
-    (b.marks ??= {}).sorted = s.clock.day;
-  }
+  // 3. the order: the player's cards first, then urgent work, then what is started, then the rest by priority
+  const cards = boardCards(p);
+  const before = cards[0]?.id;
+  const player = cards.filter((c) => c.by === 'player');
+  const mine = cards.filter((c) => c.by !== 'player');
+  const urgentCards = mine.filter((c) => urgency(p, c.kind) > 1);
+  const started = mine.filter((c) => !urgentCards.includes(c) && cardStarted(p, c));
+  const rest = mine
+    .filter((c) => !urgentCards.includes(c) && !started.includes(c))
+    .map((c) => ({ c, score: scoreOf({ kind: c.kind, featureId: c.featureId, level: c.level, card: c }) }))
+    .sort((a, z) => z.score - a.score)
+    .map((x) => x.c);
+  b.cards = [...player, ...urgentCards, ...started, ...rest];
+  const top = b.cards[0];
+  if (top && top.id !== before && top.by === 'pm' && !cardStarted(p, top)) decisions.push(`met « ${cardTitle(data, p, top)} » en tête`);
 
   if (decisions.length) {
     for (const text of decisions) b.decisions.unshift({ day: s.clock.day, text });

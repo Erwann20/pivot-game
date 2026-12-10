@@ -32,7 +32,7 @@ import { LEVEL_VALUE } from '../market/model';
 export { LEVEL_VALUE };
 export const MAX_LEVEL = 3;
 /** work of an improvement, as a share of the feature's own work, by level reached */
-export const IMPROVE_WORK: Record<number, number> = { 2: 0.45, 3: 0.6 };
+export const IMPROVE_WORK: Record<number, number> = { 2: 0.5, 3: 0.8 };
 /** dev points of each performance level (index = level reached) */
 export const PERF_WORK = [0, 60, 100, 160];
 export const MAX_PERF = 3;
@@ -517,6 +517,7 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
         for (const c of b.cards) c.by = 'pm';
         ctx.log(`${p.name} : pilotage automatique confié à ${pm.name} (cap : ${HEADING_NAME[heading]})`, 'product');
       } else if (changed) ctx.log(`${p.name} : nouveau cap pour ${pm.name}, ${HEADING_NAME[heading]}`, 'product');
+      if (changed && b.marks) delete b.marks.seed;
       if (!was || changed) pilot(p);
       return ok(p.id);
     }
