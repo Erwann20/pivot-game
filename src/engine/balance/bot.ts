@@ -1,0 +1,116 @@
+// A scripted player used to check the balance of the economy: it plays whole games through commands only,
+// like the UI would, with a few simple strategies.
+import type { Command } from '../core/commands';
+import type { GameData, GameState, Task } from '../core/types';
+import { FOUNDER_ID } from '../core/util';
+import { DATA } from '../data';
+import { dispatch, newGame, simulateDays, type NewGameSetup } from '../game';
+import { fortune, runwayMonths } from '../systems/finance';
+
+export type Strategy = 'passive' | 'prudent' | 'aggressive';
+
+export const BOT_SETUP: NewGameSetup = {
+  founderName: 'Bot',
+  companyName: 'Botcorp',
+  look: { skin: '#E9B48A', hair: '#5A3A22', hairKind: 'short', outfit: 'hoodie', top: '#3F6FE0', pants: '#3B3F5C', shoes: '#F4F1EA' },
+  skills: { dev: 6, design: 3, sales: 4, management: 2 },
+  country: 'fr',
+  region: 'ara',
+  difficulty: 'normal',
+  investment: 25000,
+};
+
+function run(s: GameState, cmd: Command, data: GameData) {
+  return dispatch(s, cmd, data);
+}
+
+/** the next unfinished feature of the first product, or null */
+function nextFeatureTask(s: GameState, skill: 'dev' | 'design'): Task | null {
+  for (const p of s.products) {
+    if (p.stage === 'closed') continue;
+    for (const f of p.features) {
+      if (f.status === 'live') continue;
+      const left = (f.total[skill] ?? 0) - (f.done[skill] ?? 0);
+      if (left > 0) return { kind: 'feature', productId: p.id, featureId: f.id };
+    }
+  }
+  return null;
+}
+
+/** one decision pass, called once per in-game day */
+export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA): void {
+  if (strategy === 'passive') return;
+  const type = data.productTypes.find((t) => t.id === 'classifieds')!;
+  if (!s.products.length) {
+    run(s, { type: 'product/create', name: 'Troczone', typeId: type.id, stack: { lang: 'php4', db: 'mysql', hosting: 'shared-hosting' }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: 'ads' }, data);
+  }
+  const p = s.products[0];
+  if (!p) return;
+  if (p.stage === 'building' && p.features.filter((f) => type.features.find((d) => d.id === f.id)?.core).every((f) => f.status === 'live')) {
+    run(s, { type: 'product/launch', productId: p.id }, data);
+  }
+  if (p.stage === 'live') {
+    // keep a backlog of features
+    if (!p.features.some((f) => f.status !== 'live')) {
+      const next = type.features.find((f) => !p.features.some((x) => x.id === f.id) && (f.requires ?? []).every((r) => p.features.some((x) => x.id === r && x.status === 'live')));
+      if (next) run(s, { type: 'product/addFeature', productId: p.id, featureId: next.id, mode: 'careful' }, data);
+    }
+    if (p.load > 0.85) run(s, { type: 'product/addServer', productId: p.id }, data);
+    const budget = strategy === 'aggressive' ? 3000 : 800;
+    if (p.marketing !== budget && s.company.cash > budget * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget }, data);
+  }
+  // work: everyone on features, bugs when there are many
+  for (const person of s.people) {
+    const skill = person.skills.design > person.skills.dev ? 'design' : 'dev';
+    let task: Task | null = p.bugs > 25 && person.role === 'developer' ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev');
+    if (!task && p.stage === 'live') task = person.founder ? { kind: 'sales' } : { kind: 'bugs', productId: p.id };
+    if (person.energy < 15) task = { kind: 'rest' };
+    if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
+  }
+  // hiring
+  const runway = runwayMonths(s, data);
+  const maxTeam = strategy === 'aggressive' ? 12 : p.stage === 'live' ? Math.max(2, Math.floor(p.monthRevenue / 1500) + 2) : 1;
+  const wanted = s.people.length < maxTeam && (strategy === 'aggressive' || runway > 9);
+  if (wanted && !s.jobs.length && !s.candidates.length) {
+    run(s, { type: 'team/postJob', role: s.people.length % 3 === 2 ? 'designer' : 'developer', seniority: 'confirmed', techId: 'php4', salaryMax: 2700, channel: 'press' }, data);
+  }
+  for (const c of s.candidates) {
+    if (!wanted) break;
+    if (!c.interviewed && c.interviewDay === null) run(s, { type: 'team/interview', candidateId: c.id }, data);
+    else if (c.interviewed) run(s, { type: 'team/hire', candidateId: c.id, salary: c.ask }, data);
+  }
+  if (s.people.length >= 4 && s.company.office === 'garage' && s.company.cash > 20000) run(s, { type: 'team/moveOffice', officeId: 'small-office' }, data);
+  // money
+  if (runway < 4 && !s.company.requests.length) {
+    if (!s.company.loans.length) run(s, { type: 'finance/requestLoan', amount: 40000, months: 48 }, data);
+    else run(s, { type: 'finance/requestAngels', amount: 150000, preMoney: 450000 }, data);
+  }
+  for (const o of s.company.offers) if (o.status === 'pending') run(s, { type: 'finance/acceptOffer', offerId: o.id }, data);
+}
+
+export interface BotReport {
+  strategy: Strategy;
+  seed: number;
+  status: GameState['status'];
+  endDay: number;
+  launchDay: number | null;
+  rows: { year: number; cash: number; users: number; revenue: number; people: number; fortune: number }[];
+}
+
+/** plays `years` years with a strategy and returns one line per year */
+export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA): BotReport {
+  const s = newGame({ ...BOT_SETUP, seed }, data);
+  const rows: BotReport['rows'] = [];
+  for (let y = 0; y < years && s.status === 'playing'; y++) {
+    for (let d = 0; d < 365 && s.status === 'playing'; d++) {
+      botDay(s, strategy, data);
+      simulateDays(s, 1, data);
+    }
+    const users = s.products.reduce((a, p) => a + p.users, 0);
+    const last = s.company.months[s.company.months.length - 1];
+    rows.push({ year: 2000 + y, cash: Math.round(s.company.cash), users: Math.round(users), revenue: Math.round(last?.lines.revenue ?? 0), people: s.people.length, fortune: Math.round(fortune(s, data)) });
+  }
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows };
+}
+
+export const isFounder = (id: string) => id === FOUNDER_ID;
