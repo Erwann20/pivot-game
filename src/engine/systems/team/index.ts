@@ -1,21 +1,217 @@
 // Team: work output, energy, morale, recruiting (job posts, candidates, interviews), salaries, office.
-// STUB written by the engine skeleton: the team-and-finance agent replaces the bodies, keeping the exported signatures.
 import type { Ctx, System } from '../../core/ctx';
-import { fail, type CommandResult, type TeamCommand } from '../../core/commands';
-import type { GameData, GameState, OfficeDef } from '../../core/types';
+import { fail, ok, type CommandResult, type TeamCommand } from '../../core/commands';
+import type { GameData, GameState, Person, Task } from '../../core/types';
+import { clamp, formatDay, formatMoney, isWeekend } from '../../core/util';
+import { techPopularity } from '../../core/techs';
+import { payLeaver } from '../finance/close';
+import { localCostIndex } from '../finance/selectors';
+import { moodDay } from './mood';
+import {
+  acceptChance,
+  interviewText,
+  newJob,
+  nextWorkday,
+  personFromCandidate,
+  recruitingDay,
+  refusalText,
+  hireText,
+  ROLE_NAMES,
+} from './recruiting';
+import { freeDesks, hasArrived, officeOf } from './rules';
+import { featureOf, firstName, productOf, workHour } from './work';
 
-export const teamSystem: System = { id: 'team' };
+export { freeDesks, officeOf } from './rules';
+export {
+  founderManagementShare,
+  hasArrived,
+  marketSalary,
+  presentPeople,
+  staff,
+  unmanagedCount,
+} from './rules';
+export { energyFactor, hourlyPoints, masteryFactor, moraleFactor, personFactor, stackSpeed, EXHAUSTED, TRAINING_COST_PER_HOUR } from './work';
+export { acceptChance, firstBatchDay, generateCandidate, nextWorkday, ROLE_NAMES } from './recruiting';
+export { moraleFactors, moraleTarget, RESIGN_MORALE, type MoraleFactor } from './mood';
+export { randomLook } from './looks';
 
-export function handleTeamCommand(_s: GameState, _ctx: Ctx, _cmd: TeamCommand): CommandResult {
-  return fail('Pas encore disponible.');
+/** how well the founder knows the languages and databases of the time at the start: around his development level
+ *  for the most popular of each category, less for the others (popularity relative to the leader), give or take one */
+function founderTech(s: GameState, ctx: Ctx, f: Person): void {
+  for (const cat of ['lang', 'db'] as const) {
+    const techs = ctx.data.techs.filter((t) => t.category === cat).map((t) => ({ t, pop: techPopularity(s, t) }));
+    const top = Math.max(0.01, ...techs.map((x) => x.pop));
+    for (const { t, pop } of techs) {
+      if (pop < 0.05) continue;
+      const v = clamp(Math.round(f.skills.dev * (0.4 + (0.6 * pop) / top) + ctx.rng.int(-1, 1)), 0, 10);
+      if (v > 0) f.tech[t.id] = v;
+    }
+  }
 }
 
-export function officeOf(s: GameState, data: GameData): OfficeDef {
-  return data.offices.find((o) => o.id === s.company.office) ?? data.offices[0];
+export const teamSystem: System = {
+  id: 'team',
+  start(s, ctx) {
+    const f = s.people.find((p) => p.founder);
+    if (!f) return;
+    f.energy = 100;
+    f.morale = 85;
+    f.training ??= {};
+    founderTech(s, ctx, f);
+  },
+  hour(s, ctx) {
+    if (s.clock.hour === 8 && !isWeekend(s.clock.day)) {
+      for (const p of s.people) if (!p.founder && p.hiredDay === s.clock.day) ctx.notify(`${p.name} arrive aujourd’hui`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+      const interviews = s.candidates.filter((c) => c.interviewDay === s.clock.day);
+      if (interviews.length) ctx.notify(interviews.length === 1 ? `Entretien aujourd’hui avec ${interviews[0].name}` : `${interviews.length} entretiens aujourd’hui`, 'team', { tab: 'bureau' });
+    }
+    workHour(s, ctx);
+  },
+  day(s, ctx) {
+    recruitingDay(s, ctx);
+    moodDay(s, ctx);
+  },
+};
+
+function validTask(s: GameState, data: GameData, task: Task): string | null {
+  if ('productId' in task) {
+    const product = productOf(s, task);
+    if (!product || product.stage === 'closed') return 'Ce produit n’existe plus.';
+    if (task.kind === 'feature') {
+      const f = featureOf(product, task);
+      if (!f) return 'Cette fonctionnalité n’est pas prévue dans le produit.';
+      if (f.status === 'live') return 'Cette fonctionnalité est déjà terminée.';
+    }
+  }
+  if (task.kind === 'training' && !data.techs.some((t) => t.id === task.techId)) return 'Technologie inconnue.';
+  return null;
 }
 
-/** desk indexes nobody uses */
-export function freeDesks(s: GameState, data: GameData): number[] {
-  const used = new Set(s.people.map((p) => p.desk));
-  return Array.from({ length: officeOf(s, data).desks }, (_, i) => i).filter((i) => !used.has(i));
+export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): CommandResult {
+  const { data } = ctx;
+  const today = s.clock.day;
+  switch (cmd.type) {
+    case 'team/assign': {
+      const p = s.people.find((x) => x.id === cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      if (cmd.task) {
+        const bad = validTask(s, data, cmd.task);
+        if (bad) return fail(bad);
+        if (cmd.task.kind === 'training' && (p.tech[cmd.task.techId] ?? 0) >= 10) return fail(`${firstName(p)} maîtrise déjà parfaitement cette technologie.`);
+      }
+      p.task = cmd.task ? { ...cmd.task } : null;
+      return ok(p.id);
+    }
+
+    case 'team/postJob': {
+      const role = data.roles.find((r) => r.id === cmd.role);
+      if (!role || cmd.role === 'founder') return fail('Ce poste n’existe pas.');
+      if (!['junior', 'confirmed', 'senior'].includes(cmd.seniority)) return fail('Séniorité inconnue.');
+      const ch = data.jobChannels.find((c) => c.id === cmd.channel);
+      if (!ch) return fail('Ce canal de recrutement n’existe pas.');
+      if (cmd.techId && !data.techs.some((t) => t.id === cmd.techId)) return fail('Technologie inconnue.');
+      if (!(cmd.salaryMax > 0) || !Number.isFinite(cmd.salaryMax)) return fail('Indique un salaire maximum.');
+      if (ch.cost > 0 && s.company.cash < ch.cost) return fail(`Pas assez de trésorerie pour ${ch.name.toLowerCase()} (${formatMoney(ch.cost)}).`);
+      const job = newJob(s, ctx, cmd);
+      s.jobs.push(job);
+      if (ch.cost > 0) ctx.book('recruiting', ch.cost);
+      ctx.log(`Annonce publiée pour un poste de ${ROLE_NAMES[cmd.role]} (${ch.name.toLowerCase()})`, 'team');
+      return ok(job.id);
+    }
+
+    case 'team/cancelJob': {
+      if (!s.jobs.some((j) => j.id === cmd.jobId)) return fail('Cette annonce n’existe plus.');
+      s.jobs = s.jobs.filter((j) => j.id !== cmd.jobId);
+      return ok(cmd.jobId);
+    }
+
+    case 'team/interview': {
+      const c = s.candidates.find((x) => x.id === cmd.candidateId);
+      if (!c) return fail('Ce candidat n’est plus disponible.');
+      if (c.interviewed) return fail(`Tu as déjà fait passer l’entretien à ${firstName(c)}.`);
+      if (c.interviewDay !== null) return fail(`L’entretien avec ${firstName(c)} est déjà prévu le ${formatDay(c.interviewDay)}.`);
+      c.interviewDay = nextWorkday(today);
+      c.expiresDay = Math.max(c.expiresDay, c.interviewDay + 3);
+      ctx.log(interviewText(c), 'team');
+      return ok(c.id);
+    }
+
+    case 'team/hire': {
+      const c = s.candidates.find((x) => x.id === cmd.candidateId);
+      if (!c) return fail('Ce candidat n’est plus disponible.');
+      if (!(cmd.salary > 0) || !Number.isFinite(cmd.salary)) return fail('Indique un salaire.');
+      const desks = freeDesks(s, data);
+      if (!desks.length) return fail(`Aucun poste libre dans ${officeOf(s, data).name.toLowerCase()} : déménage dans un bureau plus grand pour recruter.`);
+      if (!ctx.rng.chance(acceptChance(s, c, cmd.salary))) {
+        s.candidates = s.candidates.filter((x) => x.id !== c.id);
+        ctx.log(`${c.name} a refusé l’offre`, 'team');
+        return fail(refusalText(c, cmd.salary));
+      }
+      const p = personFromCandidate(s, ctx, c, Math.round(cmd.salary), desks[0]);
+      s.people.push(p);
+      s.candidates = s.candidates.filter((x) => x.id !== c.id);
+      ctx.notify(hireText(p, today), 'team', { tab: 'equipe', id: `person:${p.id}` });
+      ctx.log(`Embauche de ${p.name}, ${ROLE_NAMES[p.role]}, ${formatMoney(p.salary)} par mois`, 'team');
+      return ok(p.id);
+    }
+
+    case 'team/reject': {
+      const c = s.candidates.find((x) => x.id === cmd.candidateId);
+      if (!c) return fail('Ce candidat n’est plus disponible.');
+      s.candidates = s.candidates.filter((x) => x.id !== c.id);
+      return ok(c.id);
+    }
+
+    case 'team/setSalary': {
+      const p = s.people.find((x) => x.id === cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      if (!(cmd.salary >= 0) || !Number.isFinite(cmd.salary)) return fail('Salaire invalide.');
+      if (!p.founder && cmd.salary <= 0) return fail('Un salarié doit être payé.');
+      const before = p.salary;
+      p.salary = Math.round(cmd.salary);
+      if (!p.founder && before > 0) {
+        const change = (p.salary - before) / before;
+        p.morale = clamp(p.morale + clamp(change * 60, -20, 12), 0, 100);
+        if (change !== 0) ctx.log(`${change > 0 ? 'Augmentation' : 'Baisse de salaire'} pour ${p.name} : ${formatMoney(p.salary)} par mois`, 'team');
+      } else if (p.founder) ctx.log(`Ton salaire passe à ${formatMoney(p.salary)} par mois`, 'money');
+      return ok(p.id);
+    }
+
+    case 'team/fire': {
+      const p = s.people.find((x) => x.id === cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      if (p.founder) return fail('Tu ne peux pas te licencier toi-même.');
+      const arrived = hasArrived(s, p);
+      const severance = arrived ? severancePay(p, today) : 0;
+      payLeaver(s, ctx, p);
+      if (severance > 0) ctx.book('other', severance);
+      s.people = s.people.filter((x) => x.id !== p.id);
+      if (arrived) for (const o of s.people) if (!o.founder) o.morale = clamp(o.morale - 8, 0, 100);
+      ctx.log(`Licenciement de ${p.name}${severance > 0 ? `, indemnité de ${formatMoney(severance)}` : ''}`, 'team');
+      return ok(p.id);
+    }
+
+    case 'team/moveOffice': {
+      const office = data.offices.find((o) => o.id === cmd.officeId);
+      if (!office) return fail('Ce bureau n’existe pas.');
+      if (office.id === s.company.office) return fail(`Tu es déjà dans ce bureau.`);
+      if (s.people.length > office.desks) return fail(`Trop de monde pour ${office.name.toLowerCase()} : ${s.people.length} personnes pour ${office.desks} postes.`);
+      const cost = Math.round(office.moveCost * localCostIndex(s, data, 'rent'));
+      if (cost > 0 && s.company.cash < cost) return fail(`Pas assez de trésorerie pour déménager (${formatMoney(cost)}).`);
+      const better = office.comfort > officeOf(s, data).comfort;
+      if (cost > 0) ctx.book('other', cost);
+      s.company.office = office.id;
+      const order = [...s.people].sort((a, b) => (a.founder ? -1 : b.founder ? 1 : a.desk - b.desk));
+      order.forEach((p, i) => (p.desk = i));
+      if (better) for (const p of s.people) p.morale = clamp(p.morale + 4, 0, 100);
+      ctx.log(`Déménagement : ${office.name}${cost > 0 ? ` (${formatMoney(cost)})` : ''}`, 'milestone');
+      return ok(office.id);
+    }
+  }
+}
+
+/** severance when firing: one month of salary, plus a quarter of a month per full year in the company */
+export function severancePay(p: Person, today: number): number {
+  const years = Math.floor(Math.max(0, today - p.hiredDay) / 365);
+  return Math.round(p.salary * (1 + years * 0.25));
 }

@@ -103,6 +103,12 @@ export interface JobPost {
   channel: Id;
   createdDay: number;
   endsDay: number;
+  /** recruiting work put into this post by people on the `recruiting` task, points (team system) */
+  effort?: number;
+  /** candidates the channel brings without extra effort, drawn when the post is created (team system) */
+  planned?: number;
+  /** candidates generated so far for this post (team system) */
+  received?: number;
 }
 
 // ——— products and market ———
@@ -229,6 +235,8 @@ export interface FundingRequest {
   preMoney: number | null;
   startedDay: number;
   readyDay: number;
+  /** loans: duration asked, months (finance system) */
+  months?: number;
 }
 
 export interface Company {
