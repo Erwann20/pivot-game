@@ -6,8 +6,8 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      // index.html = the game; style.html = the art direction prototype (reference for the 3D)
-      input: { main: 'index.html', style: 'style.html' },
+      // index.html = the game; style.html = the art direction prototype (reference for the 3D); scene.html = test page of the 3D office
+      input: { main: 'index.html', style: 'style.html', scene: 'scene.html' },
     },
   },
 });
