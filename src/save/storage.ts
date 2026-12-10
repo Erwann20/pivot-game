@@ -11,6 +11,9 @@ export interface SaveMeta {
   fortune: number;
   difficulty: GameState['difficulty'];
   savedAt: number;
+  /** people in the company when saved (older saves may not have it) */
+  headcount?: number;
+  status?: GameState['status'];
 }
 
 interface SaveFile {
@@ -26,16 +29,32 @@ function readAll(): Record<string, SaveFile> {
   }
 }
 
+function writeAll(all: Record<string, SaveFile>): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    // storage full or unavailable (private browsing): the game keeps running, the save is lost
+    return false;
+  }
+}
+
 export function listSaves(): SaveMeta[] {
   return Object.values(readAll())
     .map((f) => f.meta)
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
-export function writeSave(meta: Omit<SaveMeta, 'savedAt'>, state: GameState): void {
+/** most recent save, or null */
+export function lastSave(): SaveMeta | null {
+  return listSaves()[0] ?? null;
+}
+
+/** returns false when the device refused to store it */
+export function writeSave(meta: Omit<SaveMeta, 'savedAt'>, state: GameState): boolean {
   const all = readAll();
   all[meta.slot] = { meta: { ...meta, savedAt: Date.now() }, state };
-  localStorage.setItem(KEY, JSON.stringify(all));
+  return writeAll(all);
 }
 
 export function readSave(slot: string): GameState | null {
@@ -46,5 +65,9 @@ export function readSave(slot: string): GameState | null {
 export function deleteSave(slot: string): void {
   const all = readAll();
   delete all[slot];
-  localStorage.setItem(KEY, JSON.stringify(all));
+  writeAll(all);
+}
+
+export function deleteAllSaves(): void {
+  writeAll({});
 }
