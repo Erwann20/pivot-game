@@ -1,0 +1,229 @@
+// Hourly work: what each person produces during work hours, energy spent, training, recruiting effort,
+// and the founder's interviews. Product tasks and sales go to the products system through applyWork().
+import type { Ctx } from '../../core/ctx';
+import type { FeatureState, GameData, GameState, Person, Product, Skill, SkillMap, Task } from '../../core/types';
+import { SKILLS } from '../../core/types';
+import { clamp, isWorkHour } from '../../core/util';
+import { applyWork } from '../products';
+import { FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
+import { interviewHour, revealCandidate } from './recruiting';
+
+// ——— tuning ———
+
+/** energy lost per hour of work (before traits) */
+export const DRAIN_PER_HOUR = 1.4;
+/** energy regained per hour on the `rest` task */
+export const REST_PER_HOUR = 4;
+/** energy regained per work hour without any task */
+export const IDLE_PER_HOUR = 0.5;
+/** below this energy a person is exhausted */
+export const EXHAUSTED = 20;
+/** cost of one hour of training (books, courses), booked `training` */
+export const TRAINING_COST_PER_HOUR = 25;
+/** progress (points) needed to go from mastery level L to L + 1 */
+export const masteryStep = (level: number) => 8 + 4 * level;
+/** mastery a person can reach just by practising a technology on a product (training goes up to 10) */
+export const PRACTICE_CAP = 7;
+
+// ——— factors ———
+
+/** 1 when rested (50 and above), down to 0.5 when empty */
+export function energyFactor(energy: number): number {
+  return energy >= 50 ? 1 : 0.5 + energy / 100;
+}
+
+/** 1 at morale 60, up to 1.1 at 100, down to 0.55 at 0 */
+export function moraleFactor(morale: number): number {
+  return morale >= 60 ? 1 + (morale - 60) / 400 : 0.55 + (0.45 * morale) / 60;
+}
+
+/** how well a person knows a product's stack: 0.45 (unknown) .. 1 (mastery 6 or more), language weighs 65 %, database 35 % */
+export function masteryFactor(p: Person, product: Product): number {
+  const m = 0.65 * (p.tech[product.stack.lang] ?? 0) + 0.35 * (p.tech[product.stack.db] ?? 0);
+  return 0.45 + 0.55 * Math.min(1, m / 6);
+}
+
+/** development speed of a stack: product of the devSpeed of its technologies */
+export function stackSpeed(data: GameData, product: Product): number {
+  return Object.values(product.stack).reduce((m, id) => m * (data.techs.find((t) => t.id === id)?.devSpeed ?? 1), 1);
+}
+
+/** share of an hour that goes to the person's own work (the founder loses time leading the team) */
+export function availableShare(s: GameState, p: Person): number {
+  return p.founder ? 1 - founderManagementShare(s) : 1;
+}
+
+/** multiplier common to every skill: energy x morale x traits x available time */
+export function personFactor(s: GameState, data: GameData, p: Person): number {
+  return energyFactor(p.energy) * moraleFactor(p.morale) * traitMul(data, p, 'output') * availableShare(s, p);
+}
+
+export function productOf(s: GameState, task: Task): Product | undefined {
+  return 'productId' in task ? s.products.find((x) => x.id === task.productId) : undefined;
+}
+
+export function featureOf(product: Product | undefined, task: Task): FeatureState | undefined {
+  return task.kind === 'feature' ? product?.features.find((f) => f.id === task.featureId) : undefined;
+}
+
+/** points of one skill per full hour: (skill / 5), plus stack mastery and speed for development */
+function skillRate(data: GameData, p: Person, skill: Skill, product: Product | undefined): number {
+  const base = p.skills[skill] / 5;
+  if (skill === 'dev' && product) return base * masteryFactor(p, product) * stackSpeed(data, product);
+  return base;
+}
+
+/** work points a person produces in one hour on a product task or sales (empty for other tasks).
+ *  On a feature, the hour is split between the skills the feature still needs, weighted by what is left and by the person's level. */
+export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task): Partial<SkillMap> {
+  const k = personFactor(s, data, p);
+  const product = productOf(s, task);
+  switch (task.kind) {
+    case 'feature': {
+      const f = featureOf(product, task);
+      if (!f) return {};
+      const left = SKILLS.map((sk) => [sk, Math.max(0, (f.total[sk] ?? 0) - (f.done[sk] ?? 0))] as const).filter(([, v]) => v > 0);
+      const weights = left.map(([sk, v]) => [sk, v * p.skills[sk]] as const);
+      const sum = weights.reduce((a, [, w]) => a + w, 0);
+      const out: Partial<SkillMap> = {};
+      if (sum <= 0) return out;
+      for (const [sk, w] of weights) if (w > 0) out[sk] = (w / sum) * skillRate(data, p, sk, product) * k;
+      return out;
+    }
+    case 'bugs':
+    case 'debt':
+      return product ? { dev: skillRate(data, p, 'dev', product) * k } : {};
+    case 'support':
+      return product ? { sales: skillRate(data, p, 'sales', product) * k } : {};
+    case 'sales':
+      return { sales: skillRate(data, p, 'sales', undefined) * k };
+    default:
+      return {};
+  }
+}
+
+/** recruiting points per hour: average of sales and management, over 5 */
+export function recruitingRate(s: GameState, data: GameData, p: Person): number {
+  return ((p.skills.sales + p.skills.management) / 2 / 5) * personFactor(s, data, p);
+}
+
+/** true when a task can no longer be worked on (product closed or gone, feature finished or removed, unknown tech) */
+export function taskIsOver(s: GameState, data: GameData, task: Task): boolean {
+  if ('productId' in task) {
+    const product = productOf(s, task);
+    if (!product || product.stage === 'closed') return true;
+    if (task.kind === 'feature') {
+      const f = featureOf(product, task);
+      return !f || f.status === 'live';
+    }
+    return false;
+  }
+  if (task.kind === 'training') return !data.techs.some((t) => t.id === task.techId);
+  return false;
+}
+
+/** adds progress toward the next mastery level of a technology; returns the new level when it goes up */
+export function addTechProgress(p: Person, techId: string, points: number, cap = 10): number | null {
+  const level = p.tech[techId] ?? 0;
+  if (level >= cap) return null;
+  p.training ??= {};
+  const got = (p.training[techId] ?? 0) + points;
+  const need = masteryStep(level);
+  if (got >= need) {
+    p.tech[techId] = level + 1;
+    p.training[techId] = got - need;
+    return level + 1;
+  }
+  p.training[techId] = got;
+  return null;
+}
+
+/** spends energy; returns true when the person just fell under the exhaustion threshold */
+function drain(s: GameState, data: GameData, p: Person, amount: number): boolean {
+  const extra = p.founder ? 1 + Math.max(0, founderManagementShare(s) - FOUNDER_ADMIN) * 0.5 : 1;
+  const low = p.morale < 40 ? 1.15 : 1;
+  const before = p.energy;
+  p.energy = clamp(p.energy - amount * traitMul(data, p, 'energyDrain') * extra * low, 0, 100);
+  return before >= EXHAUSTED && p.energy < EXHAUSTED;
+}
+
+/** one hour of the team (called from teamSystem.hour) */
+export function workHour(s: GameState, ctx: Ctx): void {
+  const data = ctx.data;
+  if (!isWorkHour(s)) return;
+  const exhausted: Person[] = [];
+  const tire = (p: Person, amount: number) => {
+    if (drain(s, data, p, amount)) exhausted.push(p);
+  };
+  const interviewing = interviewHour(s);
+  if (interviewing) revealCandidate(s, ctx, interviewing);
+
+  for (const p of s.people) {
+    if (!hasArrived(s, p)) continue;
+    if (p.founder && interviewing) {
+      tire(p, DRAIN_PER_HOUR * 0.6);
+      continue;
+    }
+    const task = p.task;
+    if (!task) {
+      p.energy = clamp(p.energy + IDLE_PER_HOUR, 0, 100);
+      continue;
+    }
+    if (taskIsOver(s, data, task)) {
+      p.task = null;
+      ctx.notify(p.founder ? 'Ta tâche est terminée : choisis la suite' : `${firstName(p)} a terminé sa tâche et attend la suite`, 'team', { tab: 'equipe', id: `task:${p.id}` });
+      continue;
+    }
+    switch (task.kind) {
+      case 'feature':
+      case 'bugs':
+      case 'debt':
+      case 'support':
+      case 'sales': {
+        const points = hourlyPoints(s, data, p, task);
+        applyWork(s, ctx, p, task, points);
+        const product = productOf(s, task);
+        if (product && (points.dev ?? 0) > 0) {
+          // practice: working with a stack slowly raises its mastery
+          const learn = 0.15 * traitMul(data, p, 'learning');
+          addTechProgress(p, product.stack.lang, learn, PRACTICE_CAP);
+          addTechProgress(p, product.stack.db, learn * 0.6, PRACTICE_CAP);
+        }
+        tire(p, DRAIN_PER_HOUR);
+        break;
+      }
+      case 'recruiting': {
+        const jobs = s.jobs.filter((j) => j.endsDay >= s.clock.day);
+        const pts = recruitingRate(s, data, p);
+        for (const j of jobs) j.effort = (j.effort ?? 0) + pts / jobs.length;
+        tire(p, DRAIN_PER_HOUR);
+        break;
+      }
+      case 'training': {
+        const tech = data.techs.find((t) => t.id === task.techId);
+        const pts = traitMul(data, p, 'learning') * energyFactor(p.energy) * (0.8 + p.skills.dev / 25);
+        ctx.book('training', TRAINING_COST_PER_HOUR);
+        const level = addTechProgress(p, task.techId, pts);
+        if (level !== null && tech) {
+          ctx.notify(`${p.founder ? 'Tu maîtrises' : `${firstName(p)} maîtrise`} mieux ${tech.name} : niveau ${level}`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+          if (level >= 10) p.task = null;
+        }
+        tire(p, DRAIN_PER_HOUR * 0.7);
+        break;
+      }
+      case 'rest': {
+        const before = p.energy;
+        p.energy = clamp(p.energy + REST_PER_HOUR, 0, 100);
+        if (before < 100 && p.energy >= 100) ctx.notify(p.founder ? 'Tu es en pleine forme : tu peux reprendre le travail' : `${firstName(p)} est en pleine forme et peut reprendre le travail`, 'team', { tab: 'equipe', id: `task:${p.id}` });
+        break;
+      }
+    }
+  }
+  for (const p of exhausted) {
+    ctx.notify(`${p.founder ? 'Tu es épuisé' : `${firstName(p)} est épuisé`} : la production baisse, pense à une pause`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+  }
+}
+
+export function firstName(p: { name: string }): string {
+  return p.name.split(' ')[0];
+}
