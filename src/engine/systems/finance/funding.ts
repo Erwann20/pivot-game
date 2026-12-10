@@ -1,8 +1,10 @@
-// Funding: bank loans (Banque du Confluent) and business angels (Rhône Angels): requests examined over a few days
-// or weeks, offers with conditions, acceptance (cash, loans, dilution), expiry.
+// Funding: bank loans and business angels of the player's country (Banque du Confluent and Rhône Angels in France):
+// requests examined over a few days or weeks, offers with conditions, acceptance (cash, loans, dilution), expiry.
+// The economic climate (investors, credit) is the world's (systems/world worldFactor).
 import type { Ctx } from '../../core/ctx';
 import type { FundingOffer, FundingRequest, GameData, GameState, InvestorDef } from '../../core/types';
 import { clamp, FOUNDER_ID, formatMoney, formatNumber, monthIndex, yearOf } from '../../core/util';
+import { worldFactor } from '../world';
 import { GUARANTEE_SHARE } from './close';
 import { CRASH_DAY, monthlyRevenue, outstandingDebt, revenueMultiple, totalShares } from './selectors';
 
@@ -11,9 +13,23 @@ export const OFFER_DAYS = { loan: 14, angel: 21 };
 /** early repayment fee, share of what is left */
 export const EARLY_REPAY_FEE = 0.01;
 
-export function investorOf(data: GameData, kind: 'bank' | 'angel'): InvestorDef {
-  const id = kind === 'bank' ? 'confluent' : 'rhone-angels';
-  return data.investors.find((i) => i.id === id) ?? data.investors.find((i) => i.kind === kind) ?? data.investors[0];
+/** lenders and investors the player can deal with: those of the player's country, and those without a country */
+export function availableInvestors(s: GameState, data: GameData, kind?: InvestorDef['kind']): InvestorDef[] {
+  return data.investors.filter((i) => (!kind || i.kind === kind) && (!i.country || i.country === s.country));
+}
+
+/** the bank or the angels the player deals with: the reference ones in France (Banque du Confluent, Rhône Angels),
+ *  otherwise the first of the player's country, then one that works everywhere */
+export function investorOf(s: GameState, data: GameData, kind: 'bank' | 'angel'): InvestorDef {
+  const preferred = kind === 'bank' ? 'confluent' : 'rhone-angels';
+  const list = availableInvestors(s, data, kind);
+  return (
+    list.find((i) => i.id === preferred) ??
+    list.find((i) => i.country === s.country) ??
+    list[0] ??
+    data.investors.find((i) => i.kind === kind) ??
+    data.investors[0]
+  );
 }
 
 /** fixed monthly payment of a loan (annuity) */
@@ -23,15 +39,15 @@ export function loanMonthly(amount: number, rate: number, months: number): numbe
   return (amount * r) / (1 - Math.pow(1 + r, -months));
 }
 
-/** investors' appetite by era: hot before the March 2000 crash, cold after, slowly warming up */
+/** investors' appetite (1 = normal): the world's climate, hot before the March 2000 crash, cold after, slowly warming up.
+ *  The world system is the only source of the economic climate. */
 export function investorClimate(day: number): number {
-  const y = yearOf(day);
-  if (day < CRASH_DAY) return 1.6;
-  if (y < 2001) return 0.75;
-  if (y < 2002.5) return 0.6;
-  if (y < 2003.5) return 0.7;
-  if (y < 2005) return 0.9;
-  return 1;
+  return worldFactor('investors', day);
+}
+
+/** banks' appetite for loans (1 = normal), from the world's climate */
+export function creditClimate(day: number): number {
+  return worldFactor('credit', day);
 }
 
 /** users of the products on line */
@@ -75,9 +91,17 @@ export function angelView(s: GameState, data: GameData): AngelView {
 
 /** what the bank could lend today: personal guarantee capacity, revenue, reputation, minus current debt */
 export function bankCapacity(s: GameState, data: GameData): number {
-  const bank = investorOf(data, 'bank');
-  const cap = Math.max(0, s.founder.cash) * 2 + monthlyRevenue(s) * 12 * 0.6 + (s.founder.reputation - 30) * 500 - outstandingDebt(s);
+  const bank = investorOf(s, data, 'bank');
+  const cap = (Math.max(0, s.founder.cash) * 2 + monthlyRevenue(s) * 12 * 0.6 + (s.founder.reputation - 30) * 500) * creditClimate(s.clock.day) - outstandingDebt(s);
   return clamp(cap, 0, bank.ticket[1]);
+}
+
+/** annual rate a bank asks: 6 to 8 % in 2000 depending on the risk, more when credit is tight, less when it is easy */
+export function loanRate(s: GameState): number {
+  const annual = monthlyRevenue(s) * 12;
+  const risk = clamp(1 - annual / 100000 - (s.founder.reputation - 30) / 100, 0, 1);
+  const tightness = clamp(1 - creditClimate(s.clock.day), -0.3, 0.5);
+  return Math.round(clamp(0.06 + 0.02 * risk + 0.04 * tightness, 0.03, 0.12) * 400) / 400;
 }
 
 function capitalize(t: string): string {
@@ -97,15 +121,16 @@ function offerReady(s: GameState, ctx: Ctx, offer: FundingOffer, text: string): 
 
 export function answerLoan(s: GameState, ctx: Ctx, req: FundingRequest): void {
   const { data } = ctx;
-  const bank = investorOf(data, 'bank');
+  const bank = investorOf(s, data, 'bank');
   const c = s.company;
   if (c.cash < 0 || c.negativeMonths > 0) return refuse(ctx, bank.name, 'elle ne prête pas à une société dont la trésorerie est négative.');
   const capacity = bankCapacity(s, data);
-  if (capacity < bank.ticket[0]) return refuse(ctx, bank.name, 'ta caution personnelle ne couvre pas assez, il faudrait plus d’argent personnel ou des revenus réguliers.');
+  if (capacity < bank.ticket[0]) {
+    const tight = creditClimate(s.clock.day) < 0.9 ? ' Les banques prêtent peu en ce moment.' : '';
+    return refuse(ctx, bank.name, `ta caution personnelle ne couvre pas assez, il faudrait plus d’argent personnel ou des revenus réguliers.${tight}`);
+  }
   const amount = Math.min(req.amount, Math.floor(capacity / 1000) * 1000);
-  const annual = monthlyRevenue(s) * 12;
-  const risk = clamp(1 - annual / 100000 - (s.founder.reputation - 30) / 100, 0, 1);
-  const rate = Math.round((0.06 + 0.02 * risk) * 400) / 400;
+  const rate = loanRate(s);
   const months = req.months ?? 48;
   const monthly = loanMonthly(amount, rate, months);
   const conditions = [
@@ -119,7 +144,7 @@ export function answerLoan(s: GameState, ctx: Ctx, req: FundingRequest): void {
 
 export function answerAngels(s: GameState, ctx: Ctx, req: FundingRequest): void {
   const { data, rng } = ctx;
-  const angels = investorOf(data, 'angel');
+  const angels = investorOf(s, data, 'angel');
   const v = angelView(s, data);
   if (v.score + rng.gauss() * 0.04 < 0.3) {
     const reasons: string[] = [];
@@ -128,7 +153,7 @@ export function answerAngels(s: GameState, ctx: Ctx, req: FundingRequest): void 
       if (v.users < 2000) reasons.push(`trop peu d’utilisateurs pour l’instant (${formatNumber(v.users)})`);
       if (v.revenue < 1000) reasons.push('les revenus sont encore trop faibles');
     }
-    if (v.climate < 0.8) reasons.push('depuis le krach de mars 2000, les investisseurs sont frileux');
+    if (v.climate < 0.8) reasons.push(s.clock.day >= CRASH_DAY && yearOf(s.clock.day) < 2006 ? 'depuis le krach de mars 2000, les investisseurs sont frileux' : 'les investisseurs sont frileux en ce moment');
     const why = reasons.length ? reasons.slice(0, 2).join(' et ') : 'le dossier ne les a pas convaincus cette fois';
     return refuse(ctx, angels.name, `${why}.`);
   }
@@ -181,7 +206,8 @@ export function acceptOffer(s: GameState, ctx: Ctx, offer: FundingOffer): void {
   }
   const pre = offer.preMoney ?? offer.amount * 4;
   const shares = Math.round((totalShares(s) * offer.amount) / pre);
-  const id = offer.investor === investorOf(ctx.data, 'angel').name ? investorOf(ctx.data, 'angel').id : `inv-${offer.investor}`;
+  const def = ctx.data.investors.find((i) => i.name === offer.investor);
+  const id = def?.id ?? `inv-${offer.investor}`;
   const holder = c.capTable.find((h) => h.id === id);
   if (holder) holder.shares += shares;
   else c.capTable.push({ id, name: offer.investor, kind: 'angel', shares });

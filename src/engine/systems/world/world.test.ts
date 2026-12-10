@@ -22,6 +22,15 @@ const setup = {
 /** runs the game up to 8 h on a given day (decisions resolved with their first choice) */
 function runTo(s: GameState, day: number): void {
   simulateDays(s, day - s.clock.day);
+  expect(s.clock.day, 'the game stopped early (bankruptcy?)').toBe(day);
+}
+
+/** a game that lasts for years while the player does nothing: an idle company pays its rent and would go bankrupt
+ *  around 2003-2004, which stops the clock */
+function longGame(over: Partial<typeof setup> = {}): GameState {
+  const s = newGame({ ...setup, ...over });
+  s.company.cash = 5_000_000;
+  return s;
 }
 
 function employee(s: GameState, id: string, over: Partial<Person> = {}): Person {
@@ -132,7 +141,7 @@ describe('news', () => {
   });
 
   it('publishes dated news on their day', () => {
-    const s = newGame(setup);
+    const s = longGame();
     const end = dateToDay(2003, 1, 1);
     runTo(s, end);
     for (const n of HISTORY) {
@@ -159,7 +168,7 @@ describe('news', () => {
 
   it('only shows country news where they matter', () => {
     const fr = newGame(setup);
-    const us = newGame({ ...setup, country: 'us', region: 'bay' });
+    const us = longGame({ country: 'us', region: 'bay' });
     runTo(fr, dateToDay(2002, 1, 3));
     runTo(us, dateToDay(2002, 1, 3));
     const euro = HISTORY.find((n) => n.id === 'euro')!.title;
@@ -168,7 +177,7 @@ describe('news', () => {
   });
 
   it('announces new markets when they open', () => {
-    const s = newGame(setup);
+    const s = longGame();
     runTo(s, dateToDay(2005, 6, 1));
     expect(s.news.some((n) => n.title === 'Nouveau marché : plateforme de blogs')).toBe(true);
     expect(s.news.some((n) => n.title === 'Nouveau marché : réseau social')).toBe(true);
@@ -176,7 +185,7 @@ describe('news', () => {
   });
 
   it('publishes signals on the technologies of the game, without repeating them', () => {
-    const s = newGame(setup);
+    const s = longGame();
     const counts = new Map<number, number>();
     runTo(s, dateToDay(2010, 1, 1));
     const tech = s.news.filter((n) => n.tag === 'tech' && !HISTORY.some((h) => h.title === n.title));
@@ -195,6 +204,9 @@ describe('news', () => {
 
   it('reads signals from the past only', () => {
     const s = newGame(setup);
+    // the curves as written in the content (this game's own variation aside)
+    s.techs.perl = { shift: 0, scale: 1 };
+    s.techs.rails = { shift: 0, scale: 1 };
     const perl = DATA.techs.find((t) => t.id === 'perl')!;
     expect(techSignal(s, perl, dateToDay(2002, 1, 1))).toBe('declining');
     const rails = DATA.techs.find((t) => t.id === 'rails')!;

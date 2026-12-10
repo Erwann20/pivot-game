@@ -42,7 +42,7 @@ describe('product commands', () => {
       ['listings', 'planned', 'careful'],
       ['search', 'planned', 'careful'],
     ]);
-    expect(p.features[0].total).toEqual({ dev: 160, design: 40 });
+    expect(p.features[0].total).toEqual({ dev: 210, design: 50 });
     expect(p.price).toBe(5);
     expect(p.servers).toBe(0);
     expect(s.company.cash).toBe(25000);
@@ -173,8 +173,8 @@ describe('work on a product', () => {
     expect(f.done.design ?? 0).toBe(0);
     expect(p.bugs).toBeGreaterThan(0);
     // a developer with no design points helps on the design at half speed once the dev is done
-    work(s, founder, p, 'listings', { dev: 10 }, 20);
-    expect(f.done.dev).toBe(160);
+    work(s, founder, p, 'listings', { dev: 10 }, 25);
+    expect(f.done.dev).toBe(210);
     expect(f.done.design).toBeGreaterThan(10);
     expect(f.done.design).toBeLessThan(30);
     expect(f.status).toBe('building');
@@ -251,8 +251,9 @@ describe('work on a product', () => {
     const start = s.clock.day;
     while (p.features.some((f) => f.status !== 'live') && s.clock.day < start + 200) play(s, HOURS_PER_DAY, (st) => nextFeature(st, p.id));
     const days = s.clock.day - start;
-    expect(days).toBeGreaterThan(45);
-    expect(days).toBeLessThan(95);
+    // 2 to 3 months (the same rule through the real team system: src/engine/integration.test.ts)
+    expect(days).toBeGreaterThanOrEqual(60);
+    expect(days).toBeLessThanOrEqual(92);
     // careful work leaves a handful of bugs, little debt
     expect(p.bugs).toBeGreaterThan(5);
     expect(p.bugs).toBeLessThan(25);
@@ -276,7 +277,11 @@ describe('a product online', () => {
       if ((opts.buyServers ?? true) && p.stage === 'live' && p.load > 0.8) run(s, { type: 'product/addServer', productId: p.id });
       if (p.launchDay !== null) snapshots.push({ day: s.clock.day - p.launchDay, users: p.users });
     }
-    const after = (days: number) => snapshots.find((x) => x.day >= days)?.users ?? 0;
+    const after = (days: number) => {
+      const snap = snapshots.find((x) => x.day >= days);
+      if (!snap) throw new Error(`the career stops before ${days} days online`);
+      return snap.users;
+    };
     return { s, p, after };
   }
 
@@ -293,8 +298,8 @@ describe('a product online', () => {
   });
 
   it('without marketing it grows slower: a few thousand users after some months', () => {
-    const { after } = career(42, 14, { marketing: 0 });
-    const paid = career(42, 14).after;
+    const { after } = career(42, 16, { marketing: 0 });
+    const paid = career(42, 16).after;
     expect(after(180)).toBeGreaterThan(2000);
     expect(after(180)).toBeLessThan(10000);
     expect(after(365)).toBeLessThan(paid(365) * 0.7);

@@ -5,7 +5,7 @@ import { DATA } from '../../data';
 import { simulateDays } from '../../game';
 import { game, run } from '../products/testkit';
 import { marketShares, potentialUsers, productAttraction } from '.';
-import { competitorMonthlyResult } from './competitors';
+import { competitorFundingChance, competitorMonthlyResult } from './competitors';
 import { segmentAttraction, type Actor } from './model';
 
 /** runs the game until a date */
@@ -33,8 +33,15 @@ describe('market', () => {
 
   it('starts with the competitors present in 2000, the others appear on their date', () => {
     const s = game();
-    expect(s.competitors.map((c) => c.name)).toEqual(['Bazardo', 'Annoncia']);
-    expect(s.news).toHaveLength(0);
+    // every market has its competitors from the start; on classifieds, only those present in 2000
+    const classifieds = () => s.competitors.filter((c) => c.typeId === 'classifieds');
+    expect(classifieds().map((c) => c.name)).toEqual(['Bazardo', 'Annoncia']);
+    for (const t of DATA.productTypes) {
+      const due = t.competitors.filter((c) => Math.max(t.fromYear, c.fromYear ?? -Infinity) <= 2000).map((c) => c.name);
+      expect(s.competitors.filter((c) => c.typeId === t.id).map((c) => c.name)).toEqual(due);
+    }
+    // present at the start: no announcement
+    expect(s.news.filter((n) => n.tag === 'competitor')).toHaveLength(0);
     until(s, 2000, 6);
     const grenier = s.competitors.find((c) => c.name === 'Le Grenier');
     expect(grenier).toBeDefined();
@@ -42,7 +49,7 @@ describe('market', () => {
     expect(s.news.some((n) => n.title === 'Le Grenier se lance' && n.tag === 'competitor')).toBe(true);
     // nobody created twice
     until(s, 2000, 8);
-    expect(s.competitors).toHaveLength(3);
+    expect(classifieds()).toHaveLength(3);
   });
 
   it('competitors grow with the market over the years', () => {
@@ -115,11 +122,14 @@ describe('market', () => {
   });
 
   it('raises money more easily once the market recovers', () => {
-    const raisedIn = (year: number) => {
+    // the investors' climate is the world's: lowest in late 2002, recovering in 2005
+    expect(competitorFundingChance(dateToDay(2005, 7, 1))).toBeGreaterThan(competitorFundingChance(dateToDay(2002, 10, 1)) * 4);
+    expect(competitorFundingChance(dateToDay(2000, 2, 1))).toBeGreaterThan(competitorFundingChance(dateToDay(2000, 10, 1)) * 3);
+    const raisedIn = (year: number, month1: number) => {
       let raised = 0;
-      for (let seed = 1; seed <= 12; seed++) {
+      for (let seed = 1; seed <= 24; seed++) {
         const s = game(seed);
-        s.clock.day = dateToDay(year, 1, 1);
+        s.clock.day = dateToDay(year, month1, 1);
         const c = s.competitors[0];
         c.users = 100000;
         c.marketing = 60000;
@@ -129,9 +139,9 @@ describe('market', () => {
       }
       return raised;
     };
-    const late = raisedIn(2004);
-    expect(late).toBeGreaterThanOrEqual(2);
-    expect(late).toBeGreaterThan(raisedIn(2001));
+    const late = raisedIn(2005, 7);
+    expect(late).toBeGreaterThanOrEqual(3);
+    expect(late).toBeGreaterThan(raisedIn(2002, 10));
   });
 
   it('a big competitor is profitable later on, a small one burns cash', () => {
@@ -142,12 +152,17 @@ describe('market', () => {
   });
 
   it('losing competitors end up cutting their prices', () => {
-    const s = game(11);
-    const annoncia = s.competitors[1];
-    annoncia.quality = 30;
-    const before = annoncia.priceLevel;
-    until(s, 2002, 1);
-    expect(annoncia.priceLevel).toBeLessThan(before);
+    // a monthly chance: over two years, nearly every losing competitor has cut its prices (not always the same seeds)
+    let cut = 0;
+    for (const seed of [11, 12, 13, 14, 15]) {
+      const s = game(seed);
+      const annoncia = s.competitors[1];
+      annoncia.quality = 30;
+      const before = annoncia.priceLevel;
+      until(s, 2002, 1);
+      if (annoncia.priceLevel < before) cut++;
+    }
+    expect(cut).toBeGreaterThanOrEqual(4);
   });
 
   it('is deterministic for a seed', () => {

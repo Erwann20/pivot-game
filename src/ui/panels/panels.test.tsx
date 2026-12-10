@@ -58,7 +58,10 @@ describe('panels render', () => {
     const g = emptyGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Ton premier produit');
     expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Publie une annonce');
-    expect(renderToStaticMarkup(<NewsView g={g} />)).toContain('Rien de neuf');
+    // a new game opens with the news of its first day; the empty state is for a game without any
+    expect(g.news.length).toBeGreaterThan(0);
+    expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);
+    expect(renderToStaticMarkup(<NewsView g={{ ...g, news: [] }} />)).toContain('Rien de neuf');
   });
 });
 

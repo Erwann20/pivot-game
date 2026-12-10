@@ -4,6 +4,7 @@ import type { Candidate, GameData, GameState, Id, JobPost, Person, Role, Seniori
 import { SKILLS } from '../../core/types';
 import { clamp, formatDate, formatDay, formatMoney, isWeekend } from '../../core/util';
 import { techPopularity } from '../../core/techs';
+import { worldFactor } from '../world';
 import { randomLook } from './looks';
 import { marketSalary, roundSalary, traitMul } from './rules';
 
@@ -68,9 +69,25 @@ export function jobQuality(s: GameState, data: GameData, job: JobPost): number {
   return clamp((ch?.quality ?? 0) + Math.min(0.4, (job.effort ?? 0) / 50) + pay, -1, 1);
 }
 
+/** names typical of the player's country when the content has them, otherwise the default lists */
+export function namesOf(s: GameState, data: GameData): { first: string[]; last: string[] } {
+  const country = data.countries.find((c) => c.id === s.country);
+  return country?.names?.first.length && country.names.last.length ? country.names : data.names;
+}
+
+/** tension of the tech job market (the world's `talent` climate, 1 = normal; above 1, candidates are scarcer and dearer) */
+export function talentClimate(s: GameState): number {
+  return worldFactor('talent', s.clock.day);
+}
+
+/** salary multiplier of the job market: half of the tension goes into what candidates ask (+10 % in early 2000) */
+export function talentPay(s: GameState): number {
+  return 1 + (talentClimate(s) - 1) * 0.5;
+}
+
 function uniqueName(s: GameState, ctx: Ctx): string {
   const taken = new Set([...s.people.map((p) => p.name), ...s.candidates.map((c) => c.name)]);
-  const { first, last } = ctx.data.names;
+  const { first, last } = namesOf(s, ctx.data);
   let name = `${ctx.rng.pick(first)} ${ctx.rng.pick(last)}`;
   for (let i = 0; i < 10 && taken.has(name); i++) name = `${ctx.rng.pick(first)} ${ctx.rng.pick(last)}`;
   return name;
@@ -113,8 +130,8 @@ export function generateCandidate(s: GameState, ctx: Ctx, job: Pick<JobPost, 'ro
   const nTraits = r < 0.45 ? 1 : r < 0.6 ? 2 : 0;
   const pool = data.traits.map((t) => t.id);
   for (let i = 0; i < nTraits && pool.length; i++) traits.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
-  // salary asked: role grid x country and region indexes x era, traits, actual level
-  const ask = roundSalary(marketSalary(s, data, job.role, sen) * traitMul(data, { traits }, 'salaryAsk') * (1 + (skills[main] - center) * 0.05) * rng.range(0.94, 1.08));
+  // salary asked: role grid x country and region indexes x era, job market tension, traits, actual level
+  const ask = roundSalary(marketSalary(s, data, job.role, sen) * talentPay(s) * traitMul(data, { traits }, 'salaryAsk') * (1 + (skills[main] - center) * 0.05) * rng.range(0.94, 1.08));
   // what the player sees before the interview: a rough estimate (finer with a good channel)
   const amp = quality >= 0.4 ? 1 : 2;
   const shown = { ...skills };
@@ -199,6 +216,8 @@ export function newJob(s: GameState, ctx: Ctx, cmd: { role: Role; seniority: Sen
   const ch = ctx.data.jobChannels.find((c) => c.id === cmd.channel)!;
   const market = marketSalary(s, ctx.data, cmd.role, cmd.seniority);
   let planned = ctx.rng.int(ch.candidates[0], ch.candidates[1]);
+  // a tight job market brings fewer candidates, a slack one more (at least one when the channel brings any)
+  planned = Math.max(Math.min(1, planned), Math.round(planned / talentClimate(s)));
   if (market > 0 && cmd.salaryMax < market * 0.85) planned = Math.floor(planned / 2);
   return {
     id: ctx.id('j'),

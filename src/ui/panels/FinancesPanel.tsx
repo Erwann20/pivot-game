@@ -7,7 +7,7 @@ import { FinanceOverview } from './finances/FinanceOverview';
 
 export function FinancesView({ g, sub }: { g: GameState; sub: string | null }) {
   if (sub === 'funding') return <FundingHub g={g} />;
-  if (sub === 'loan') return <LoanForm />;
+  if (sub === 'loan') return <LoanForm g={g} />;
   if (sub === 'angels') return <AngelsForm g={g} />;
   if (sub === 'captable') return <CapTableScreen g={g} />;
   if (sub?.startsWith('offer:')) {

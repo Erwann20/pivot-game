@@ -2,6 +2,7 @@
 // daily acquisition and churn. Pure functions (randomness comes in through the rng argument).
 import type { Competitor, Curve, GameData, GameState, Id, Product, ProductTypeDef, RevenueModelDef, SegmentDef } from '../../core/types';
 import { clamp, curveAt, yearOf, type Rng } from '../../core/util';
+import { worldFactor } from '../world';
 
 // ——— tuning (docs/v1.md section 3) ———
 
@@ -42,6 +43,11 @@ export function potentialAt(s: GameState, data: GameData, typeId: Id, day = s.cl
 
 export function arpuTrend(day: number): number {
   return curveAt(ARPU_TREND, yearOf(day));
+}
+
+/** advertising market of the moment (the world's `ads` climate, 1 = normal) for the ads revenue model, 1 for the others */
+export function adsClimate(modelId: Id, day: number): number {
+  return modelId === 'ads' ? worldFactor('ads', day) : 1;
 }
 
 // ——— price ———

@@ -31,7 +31,7 @@ export {
   unmanagedCount,
 } from './rules';
 export { energyFactor, hourlyPoints, masteryFactor, moraleFactor, personFactor, stackSpeed, EXHAUSTED, TRAINING_COST_PER_HOUR } from './work';
-export { acceptChance, firstBatchDay, generateCandidate, nextWorkday, ROLE_NAMES } from './recruiting';
+export { acceptChance, firstBatchDay, generateCandidate, namesOf, nextWorkday, ROLE_NAMES, talentClimate, talentPay } from './recruiting';
 export { moraleFactors, moraleTarget, RESIGN_MORALE, type MoraleFactor } from './mood';
 export { randomLook } from './looks';
 
