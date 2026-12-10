@@ -1,0 +1,213 @@
+// Market model shared by the player's products and the competitors: potential, attractiveness per segment,
+// daily acquisition and churn. Pure functions (randomness comes in through the rng argument).
+import type { Competitor, Curve, GameData, GameState, Id, Product, ProductTypeDef, RevenueModelDef, SegmentDef } from '../../core/types';
+import { clamp, curveAt, yearOf, type Rng } from '../../core/util';
+
+// ——— tuning (docs/v1.md section 3) ———
+
+/** share of the potential that discovers any given product each day without marketing (search engines, directories, press) */
+export const ORGANIC_RATE = 0.000015;
+/** daily word of mouth: new users brought per existing user at quality 60 */
+export const WORD_OF_MOUTH = 0.0025;
+/** daily share of users leaving a correct product (~3.5 % a month) */
+export const BASE_CHURN = 0.0012;
+/** cost of acquiring one user with marketing in 2000, € (rises slowly with the years) */
+export const CPA_TREND: Curve = [[2000, 1.5], [2005, 2.4], [2010, 3.8], [2020, 6]];
+/** marketing budget (€ / month) where returns start to fall */
+export const MARKETING_KNEE = 20000;
+/** revenue per user multiplier by year (online advertising and payment mature) */
+export const ARPU_TREND: Curve = [[2000, 1], [2002, 1.4], [2004, 2.2], [2006, 3.2], [2010, 4.5], [2020, 6]];
+/** users brought by one point of sales work (prospecting) */
+export const SALES_USERS = 5;
+
+// ——— lookups ———
+
+export function productType(data: GameData, id: Id): ProductTypeDef | undefined {
+  return data.productTypes.find((t) => t.id === id);
+}
+
+export function revenueModel(data: GameData, id: Id): RevenueModelDef | undefined {
+  return data.revenueModels.find((m) => m.id === id);
+}
+
+/** people in the country who could use this kind of product on that day (0 before the type exists) */
+export function potentialAt(s: GameState, data: GameData, typeId: Id, day = s.clock.day): number {
+  const type = productType(data, typeId);
+  const country = data.countries.find((c) => c.id === s.country) ?? data.countries[0];
+  if (!type || !country) return 0;
+  const y = yearOf(day);
+  if (y < type.fromYear) return 0;
+  return curveAt(country.internetUsers, y) * 1e6 * curveAt(type.reach, y);
+}
+
+export function arpuTrend(day: number): number {
+  return curveAt(ARPU_TREND, yearOf(day));
+}
+
+// ——— price ———
+
+/** price position 0..1 (0.5 = market price, the revenue model's default) */
+export function priceLevelOf(model: RevenueModelDef, price: number): number {
+  return clamp(0.5 * priceFactorOf(model, price), 0, 1);
+}
+
+/** revenue multiplier of a price compared with the default price (sublinear: dearer means fewer paying users) */
+export function priceFactorOf(model: RevenueModelDef, price: number): number {
+  if (model.defaultPrice <= 0) return 1;
+  return Math.pow(Math.max(0, price) / model.defaultPrice, 0.7);
+}
+
+// ——— actors: anything that holds users on a market ———
+
+export interface Actor {
+  users: number;
+  /** 0..100 */
+  quality: number;
+  /** segment id -> 0..1 share of the useful features it offers */
+  features: Record<Id, number>;
+  /** 0..1, 0.5 = market price */
+  priceLevel: number;
+  /** € per month */
+  marketing: number;
+  /** share of the last day spent down, 0..1 */
+  downtime: number;
+  /** support coverage 0..1 */
+  support: number;
+}
+
+/** share of the useful features (weighted by their value for the segment) a product offers, per segment */
+export function featureLevels(type: ProductTypeDef, product: Product, year: number): Record<Id, number> {
+  const live = new Set(product.features.filter((f) => f.status === 'live').map((f) => f.id));
+  const out: Record<Id, number> = {};
+  for (const seg of type.segments) {
+    let all = 0;
+    let have = 0;
+    for (const f of type.features) {
+      if ((f.fromYear ?? 0) > year && !live.has(f.id)) continue;
+      const v = f.value[seg.id] ?? 0;
+      all += v;
+      if (live.has(f.id)) have += v;
+    }
+    out[seg.id] = all > 0 ? have / all : 0;
+  }
+  return out;
+}
+
+/** competitors' feature level: the market raises the bar every year, better teams keep up */
+export function competitorFeatureLevel(c: Competitor, year: number): number {
+  return clamp(0.45 + 0.06 * (year - 2000) + (c.quality - 55) / 100, 0.2, 0.95);
+}
+
+export function competitorActor(c: Competitor, type: ProductTypeDef, year: number): Actor {
+  const f = competitorFeatureLevel(c, year);
+  const features: Record<Id, number> = {};
+  for (const seg of type.segments) features[seg.id] = f;
+  return { users: c.users, quality: c.quality, features, priceLevel: c.priceLevel, marketing: c.marketing, downtime: 0, support: 0.5 };
+}
+
+/** how much a segment likes an actor (1 = average product) */
+export function segmentAttraction(a: Actor, seg: SegmentDef): number {
+  const w = seg.wants;
+  const f = a.features[seg.id] ?? 0;
+  const score = (w.quality * (a.quality - 60)) / 20 + (w.features * (f - 0.5)) / 0.35 + (w.price * (0.5 - a.priceLevel)) / 0.25;
+  return Math.exp(0.5 * score);
+}
+
+export interface MarketContext {
+  typeId: Id;
+  type: ProductTypeDef;
+  day: number;
+  year: number;
+  potential: number;
+  /** users of every live product and competitor of the type */
+  totalUsers: number;
+  /** 0..1, share of the potential still free */
+  room: number;
+  /** segment id -> average attraction, weighted by size */
+  avg: Record<Id, number>;
+}
+
+/** the actors of a market: live player products and alive competitors */
+export function marketActors(s: GameState, type: ProductTypeDef, actorOf: (p: Product) => Actor): Actor[] {
+  const year = yearOf(s.clock.day);
+  const list: Actor[] = [];
+  for (const p of s.products) if (p.typeId === type.id && p.stage === 'live') list.push(actorOf(p));
+  for (const c of s.competitors) if (c.typeId === type.id && c.alive) list.push(competitorActor(c, type, year));
+  return list;
+}
+
+export function buildContext(s: GameState, data: GameData, type: ProductTypeDef, actors: Actor[]): MarketContext {
+  const potential = potentialAt(s, data, type.id);
+  const totalUsers = actors.reduce((a, x) => a + x.users, 0);
+  const avg: Record<Id, number> = {};
+  for (const seg of type.segments) {
+    let w = 0;
+    let sum = 0;
+    for (const a of actors) {
+      const weight = a.users + 2000;
+      w += weight;
+      sum += weight * segmentAttraction(a, seg);
+    }
+    avg[seg.id] = w > 0 ? sum / w : 1;
+  }
+  return {
+    typeId: type.id,
+    type,
+    day: s.clock.day,
+    year: yearOf(s.clock.day),
+    potential,
+    totalUsers,
+    room: potential > 0 ? clamp(1 - totalUsers / potential, 0, 1) : 0,
+    avg,
+  };
+}
+
+/** attraction of an actor compared with its market (1 = as good as the average, weighted by segment size) */
+export function relativeAttraction(a: Actor, m: MarketContext): number {
+  let r = 0;
+  let shares = 0;
+  for (const seg of m.type.segments) {
+    const avg = m.avg[seg.id] || 1;
+    r += seg.share * (segmentAttraction(a, seg) / avg);
+    shares += seg.share;
+  }
+  return clamp(shares > 0 ? r / shares : 1, 0.25, 2.5);
+}
+
+/** users per day bought by a monthly marketing budget (diminishing returns past MARKETING_KNEE) */
+export function marketingUsersPerDay(budget: number, year: number): number {
+  if (budget <= 0) return 0;
+  return budget / curveAt(CPA_TREND, year) / 30 / Math.sqrt(1 + budget / MARKETING_KNEE);
+}
+
+/** daily churn rate of an actor */
+export function churnRate(a: Actor, rel: number): number {
+  return (
+    BASE_CHURN *
+    (1 + Math.max(0, 60 - a.quality) / 20) *
+    (1 + 4 * a.downtime) *
+    (1.3 - 0.5 * a.support) *
+    (1 + Math.max(0, a.priceLevel - 0.5) * 1.2) *
+    Math.sqrt(clamp(1 / rel, 0.6, 2))
+  );
+}
+
+export interface Flow {
+  gain: number;
+  lost: number;
+  rel: number;
+}
+
+/** users won and lost in one day. extra: users brought directly (sales work) before the market filter. */
+export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0): Flow {
+  const rel = relativeAttraction(a, m);
+  const organic = m.potential * ORGANIC_RATE;
+  const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5);
+  const mkt = marketingUsersPerDay(a.marketing, m.year);
+  const noise = rng ? clamp(1 + 0.15 * rng.gauss(), 0.5, 1.5) : 1;
+  const up = 1 - 0.7 * a.downtime;
+  // newcomers who compare offers follow the attraction; friends' advice and sales visits a bit less
+  const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * m.room * up * noise;
+  const lost = a.users * churnRate(a, rel);
+  return { gain: Math.max(0, gain), lost, rel };
+}

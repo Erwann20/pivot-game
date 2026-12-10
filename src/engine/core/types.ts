@@ -155,6 +155,16 @@ export interface Product {
   /** revenue earned since the start of the running month */
   monthRevenue: number;
   history: ProductMonth[];
+  /** added by the products system: support work stock (points, decays every day; see supportCoverage) */
+  support?: number;
+  /** added by the products system: hours of outage so far today (reset at 20 h) */
+  outageHours?: number;
+  /** added by the products system: share of the last day spent down, 0..1 */
+  downtime?: number;
+  /** added by the products system: net users gained on the last day (negative when shrinking) */
+  gain?: number;
+  /** added by the products system: memory of the alerts already sent (key -> day or level) */
+  alerts?: Record<string, number>;
 }
 
 export interface Competitor {
@@ -175,6 +185,10 @@ export interface Competitor {
   alive: boolean;
   /** last notable move, shown to the player */
   lastMove: string | null;
+  /** added by the market system: day of the last notable move */
+  lastMoveDay?: number;
+  /** added by the market system: users at the previous month start (to see who is growing) */
+  prevUsers?: number;
 }
 
 // ——— money ———
@@ -356,6 +370,8 @@ export interface GameState {
   fired: Record<Id, number>;
   history: MonthSnapshot[];
   settings: { autoPause: boolean };
+  /** added by the products system: stock of sales (prospecting) work points, spent day by day on the live products */
+  salesPush?: number;
 }
 
 // ——— static content (src/engine/data) ———
