@@ -1,16 +1,18 @@
-// Product sheet: figures, chart, features, quality, price and revenue model, marketing, servers, launch, closing.
+// Product sheet: figures, chart, board summary, quality, price and revenue model, marketing, servers, launch, closing.
 import { useState } from 'react';
-import type { GameState, Product, SkillMap, Task } from '../../../engine/core/types';
+import type { GameState, Product, SkillMap } from '../../../engine/core/types';
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Seg, Tile } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { LineChart, thinLabels } from '../common/charts';
-import { productColor, coreReady, daysLeft, featureDef, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, referenceDays, remainingWork, revenueModel, shortName, sumWork, techName, userGrowth, workersOn } from '../common/derive';
-import { pct, workDuration } from '../common/labels';
+import { boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, featureLevel, managerOf, remainingOf } from '../../../engine/systems/products';
+import { productColor, coreReady, featureDef, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
+import { pct, plural } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
+import { boardWorkers, cardProgress, HEADING_LABEL, KIND_LABEL, leftText } from './Board';
 
 export function ProductSheet({ g, product: p }: { g: GameState; product: Product }) {
   const type = productType(p.typeId);
@@ -99,75 +101,52 @@ function History({ product: p }: { product: Product }) {
   );
 }
 
-interface Picking {
-  key: string;
-  task: Task;
-  work: Partial<SkillMap>;
-}
-
 function Features({ g, product: p, primary }: { g: GameState; product: Product; primary: boolean }) {
-  const [picking, setPicking] = useState<Picking | null>(null);
-  const { run, error } = useCommand();
+  const cards = boardCards(p);
+  const doing = cards.filter((c) => cardStarted(p, c));
+  const todo = cards.filter((c) => !cardStarted(p, c));
   const live = p.features.filter((f) => f.status === 'live');
-  const building = p.features.filter((f) => f.status === 'building');
-  const planned = p.features.filter((f) => f.status === 'planned');
+  const ideas = p.board?.ideas.length ?? 0;
+  const workers = boardWorkers(g, p);
+  const pm = managerOf(g, p);
+  const auto = !!p.board?.auto && !!pm;
   const name = (id: string) => featureDef(p.typeId, id)?.name ?? id;
-  const pick = (key: string, task: Task, work: Partial<SkillMap>) => setPicking(picking?.key === key ? null : { key, task, work });
-  const closed = p.stage === 'closed';
+  const shown = [...doing, ...todo].slice(0, 3);
   return (
-    <Section title="Fonctionnalités" right={`${live.length} en ligne · ${building.length} en cours`}>
-      {error && <Alert>{error}</Alert>}
-      {building.map((f) => {
-        const who = workersOn(g, p.id, f.id);
-        const left = daysLeft(f, who, p.stack.lang);
-        const prog = featureProgress(f);
+    <Section title="Tableau produit" right={auto && pm ? `Piloté par ${shortName(pm)} · cap ${HEADING_LABEL[p.board!.heading].toLowerCase()}` : 'Manuel'}>
+      <div className="pn-wrap">
+        <Chip>{plural(ideas, 'idée', 'idées')}</Chip>
+        <Chip>{todo.length} à faire</Chip>
+        <Chip tone={doing.length ? 'accent' : undefined}>{doing.length} en cours</Chip>
+        <Chip tone="ok">{live.length} en ligne</Chip>
+      </div>
+      {shown.map((c) => {
+        const who = workers.get(c.id) ?? [];
+        const started = cardStarted(p, c);
+        const prog = cardProgress(p, c);
         return (
-          <div key={f.id} className="pn-col" style={{ gap: 6 }}>
+          <div key={c.id} className="pn-col" style={{ gap: 6 }}>
             <div className="k-between">
-              <span className="pn-name">{name(f.id)}{f.mode === 'fast' && <span className="k-muted"> · rapide</span>}</span>
-              <b className="pn-accent pn-num">{pct(Math.round(prog))}</b>
+              <span className="pn-name pn-min0">{cardTitle(DATA, p, c)}{cardMode(p, c) === 'fast' && <span className="k-muted"> · rapide</span>}</span>
+              {started ? <b className="pn-accent pn-num">{pct(Math.round(prog))}</b> : <Chip>{KIND_LABEL[c.kind]}</Chip>}
             </div>
-            <Bar pct={prog} />
-            <div className="k-between">
-              <span className="k-muted">{who.length ? `${who.map(shortName).join(', ')} · encore ${left === null ? '?' : `≈ ${workDuration(left)}`}` : `Personne dessus · ${workDuration(referenceDays(sumWork(remainingWork(f))))} de travail`}</span>
-              {!closed && <Btn onClick={() => pick(f.id, { kind: 'feature', productId: p.id, featureId: f.id }, remainingWork(f))}>Affecter</Btn>}
-            </div>
-            {picking?.key === f.id && <AssignPicker g={g} task={picking.task} work={picking.work} techId={p.stack.lang} onDone={() => setPicking(null)} />}
+            {started && <Bar pct={prog} />}
+            <span className="k-muted">{who.length ? `${who.map(shortName).join(', ')} dessus · reste ${leftText(remainingOf(cardWork(p, c)))}` : `Personne dessus · ${leftText(remainingOf(cardWork(p, c)))}`}</span>
           </div>
         );
       })}
-      {planned.length > 0 && <span className="k-kicker" style={{ marginTop: 4 }}>À faire</span>}
-      {planned.map((f) => (
-        <div key={f.id} className="pn-col" style={{ gap: 6 }}>
-          <div className="k-between">
-            <div className="pn-col pn-min0" style={{ gap: 0 }}>
-              <span className="pn-name">{name(f.id)}</span>
-              <span className="k-muted">{workDuration(referenceDays(sumWork(f.total)))} de travail · {f.mode === 'fast' ? 'rapide' : 'soigné'}</span>
-            </div>
-            <div className="pn-btns" style={{ flex: 'none' }}>
-              <Btn kind="plain" onClick={() => run({ type: 'product/removeFeature', productId: p.id, featureId: f.id })} label={`Retirer ${name(f.id)}`}>Retirer</Btn>
-              <Btn onClick={() => pick(f.id, { kind: 'feature', productId: p.id, featureId: f.id }, f.total)}>Affecter</Btn>
-            </div>
-          </div>
-          {picking?.key === f.id && <AssignPicker g={g} task={picking.task} work={picking.work} techId={p.stack.lang} onDone={() => setPicking(null)} />}
+      {cards.length > shown.length && <span className="k-muted">Et {plural(cards.length - shown.length, 'autre carte', 'autres cartes')} sur le tableau.</span>}
+      {!cards.length && live.length > 0 && (
+        <div className="pn-wrap">
+          {live.map((f) => (
+            <Chip key={f.id} tone="ok">{name(f.id)}{featureLevel(f) > 1 ? `, niveau ${featureLevel(f)}` : ''}</Chip>
+          ))}
         </div>
-      ))}
-      {live.length > 0 && (
-        <>
-          <span className="k-kicker" style={{ marginTop: 4 }}>En ligne</span>
-          <div className="pn-wrap">
-            {live.map((f) => (
-              <Chip key={f.id} tone="ok">{name(f.id)}</Chip>
-            ))}
-          </div>
-        </>
       )}
       {!p.features.length && <Empty>Aucune fonctionnalité pour l’instant.</Empty>}
-      {!closed && (
-        <Btn kind={primary ? 'primary' : 'soft'} onClick={() => store.open('produits', `${p.id}:features`)}>
-          Ajouter des fonctionnalités
-        </Btn>
-      )}
+      <Btn kind={primary ? 'primary' : 'soft'} onClick={() => store.open('produits', `${p.id}:board`)}>
+        Ouvrir le tableau
+      </Btn>
     </Section>
   );
 }
@@ -255,7 +234,7 @@ function MoneyCard({ product: p }: { product: Product }) {
 function InfraCard({ product: p }: { product: Product }) {
   const { run, error } = useCommand();
   const hosting = DATA.techs.find((t) => t.id === p.stack.hosting);
-  const capacity = p.servers * (hosting?.capacity ?? 0) * 1000;
+  const cap = capacity(DATA, p);
   const load = p.load;
   const tone = load > 1 ? 'var(--bad)' : load > 0.8 ? 'var(--warn)' : undefined;
   return (
@@ -271,11 +250,11 @@ function InfraCard({ product: p }: { product: Product }) {
           </div>
           <Bar pct={load * 100} color={tone} />
           <span className="k-muted" style={load > 0.8 ? { color: 'var(--warn)' } : undefined}>
-            {load > 1 ? 'Surcharge : pannes, qualité perçue en baisse et départs d’utilisateurs. Ajoute un serveur.' : load > 0.8 ? 'Presque saturé : pense à ajouter un serveur.' : `Capacité d’environ ${formatNumber(capacity)} utilisateurs.`}
+            {load > 1 ? 'Surcharge : pannes, qualité perçue en baisse et départs d’utilisateurs. Ajoute un serveur.' : load > 0.8 ? 'Presque saturé : pense à ajouter un serveur.' : `Capacité d’environ ${formatNumber(cap)} utilisateurs.`}
           </span>
         </>
       ) : (
-        <span className="k-muted">Capacité d’environ {formatNumber(capacity)} utilisateurs une fois en ligne.</span>
+        <span className="k-muted">Capacité d’environ {formatNumber(cap)} utilisateurs une fois en ligne.</span>
       )}
       {hosting && <span className="k-muted">Un serveur : {hosting.setupCost ? `${formatMoney(hosting.setupCost)} à l’achat, ` : ''}{formatMoney(hosting.monthlyCost)} par mois.</span>}
       {error && <Alert>{error}</Alert>}

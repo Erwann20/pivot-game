@@ -15,6 +15,7 @@ export function useIsPhone(): boolean {
       return () => phoneQuery?.removeEventListener('change', l);
     },
     () => phoneQuery?.matches ?? false,
+    () => false,
   );
 }
 

@@ -20,6 +20,7 @@ import { SKILLS } from '../../../engine/core/types';
 import { curveAt, FOUNDER_ID, monthIndex, yearOf } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { marketShares, potentialUsers, type MarketShare } from '../../../engine/systems/market';
+import { cardTitle } from '../../../engine/systems/products';
 
 /** work hours in a day (docs/v1.md: 1 day = 9 hours of work) */
 export const HOURS_PER_DAY = 9;
@@ -200,8 +201,10 @@ export function taskLabel(s: GameState, t: Task | null): string {
       return 'Repos';
     case 'board':
       return `Tableau de ${pname}`;
-    case 'card':
-      return `Carte du tableau de ${pname}`;
+    case 'card': {
+      const c = product?.board?.cards.find((x) => x.id === t.cardId);
+      return product && c ? `${cardTitle(DATA, product, c)} (${pname})` : `Carte du tableau de ${pname}`;
+    }
     case 'pm':
       return 'Pilotage des produits';
   }
