@@ -3,7 +3,7 @@
 import type { GameData, GameState, Ledger, Person } from '../../core/types';
 import { dateToDay, FOUNDER_ID, monthIndex, yearOf } from '../../core/util';
 import { officeOf } from '../team/rules';
-import { monthlyMarketing, monthlyServerCost } from './productCosts';
+import { monthlyMarketing, monthlyServerCost } from '../products';
 
 /** ledger lines that are cash movements, not income or costs */
 export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay']);

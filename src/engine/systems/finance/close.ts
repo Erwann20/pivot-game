@@ -2,7 +2,7 @@
 import type { Ctx } from '../../core/ctx';
 import type { Company, GameState, Ledger, Person } from '../../core/types';
 import { FOUNDER_ID, formatMoney, formatMonth, monthIndex } from '../../core/util';
-import { monthlyMarketing, monthlyServerCost } from './productCosts';
+import { monthlyMarketing, monthlyServerCost } from '../products';
 import { fortune, ledgerCosts, ledgerRevenue, outstandingDebt, paidFraction, rentOf, runwayMonths } from './selectors';
 
 /** share of the remaining loans the founder pays from his own money when the company is liquidated (personal guarantee) */

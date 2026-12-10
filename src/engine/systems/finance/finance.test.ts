@@ -75,7 +75,7 @@ describe('month close', () => {
     const s = newGame(setup);
     dispatch(s, { type: 'finance/setFounderSalary', amount: 1000 });
     addPerson(s, { salary: 3100, hiredDay: dateToDay(2000, 1, 17) });
-    addProduct(s, { servers: 2, marketing: 500, stage: 'building' });
+    addProduct(s, { servers: 2, marketing: 500, stage: 'live', launchDay: s.clock.day }); // marketing is only billed for live products
     simulateDays(s, 29); // Monday 3 January -> Tuesday 1 February
     const jan = s.company.months[0];
     expect(jan.month).toBe(0);
@@ -84,7 +84,7 @@ describe('month close', () => {
     expect(jan.lines.servers).toBe(300);
     expect(jan.lines.marketing).toBe(500);
     expect(s.founder.cash).toBe(15000 + Math.round((1000 * 29) / 31));
-    expect(s.company.cash).toBe(25000 - (1500 + 935 + 450 + 300 + 500));
+    expect(s.company.cash).toBeCloseTo(25000 - (1500 + 935 + 450 + 300 + 500) + (jan.lines.revenue ?? 0), 6); // a live product also earns a little
     expect(s.company.current).toEqual({ month: 1, lines: {} });
     expect(s.history).toHaveLength(1);
     expect(s.history[0]).toMatchObject({ month: 0, cash: s.company.cash, headcount: 2, costs: 1500 + 935 + 450 + 300 + 500 });
