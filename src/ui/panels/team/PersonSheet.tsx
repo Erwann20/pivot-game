@@ -1,0 +1,123 @@
+// Full card of a person: task, energy, morale, skills, technologies, traits, salary, parting ways.
+import { useState } from 'react';
+import { techDef, techStage } from '../../../engine/core/techs';
+import { SKILLS, type GameState, type Person } from '../../../engine/core/types';
+import { formatDate, formatMoney } from '../../../engine/core/util';
+import { DATA } from '../../../engine/data';
+import { store } from '../../../game/store';
+import { Bar, Btn, Chip, Tile } from '../../kit';
+import { firstName, initial, personColor, shortName, taskLabel, taskProgress, techName, usualSalary } from '../common/derive';
+import { pct, ROLE_LABEL, SENIORITY_LABEL, SKILL_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE } from '../common/labels';
+import { Alert, Confirm, Empty, Header, Screen, Section, Stepper, useCommand } from '../common/ui';
+
+export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) {
+  const prog = taskProgress(g, p.task);
+  return (
+    <Screen>
+      <Header title={p.founder ? `${p.name} (toi)` : p.name} sub={`${ROLE_LABEL[p.role]}${p.founder ? '' : ` ${SENIORITY_LABEL[p.seniority].toLowerCase()}`} · depuis le ${formatDate(p.hiredDay)}`} onBack={() => store.open('equipe', null)} action={<Tile letter={initial(shortName(p))} color={personColor(p)} size={44} />} />
+      <Section title="Tâche">
+        <div className="k-between">
+          <span className="pn-name" style={{ color: p.task ? undefined : 'var(--warn)' }}>{taskLabel(g, p.task)}</span>
+          {prog !== null && <b className="pn-accent pn-num">{pct(Math.round(prog))}</b>}
+        </div>
+        {prog !== null && <Bar pct={prog} />}
+        <Btn kind="primary" onClick={() => store.open('equipe', `task:${p.id}`)}>Changer de tâche</Btn>
+      </Section>
+      <div className="pn-stats">
+        <Gauge label="Énergie" value={p.energy} hint={p.energy < 30 ? 'À bout : du repos s’impose' : p.energy < 50 ? 'Fatigue' : 'En forme'} />
+        <Gauge label="Moral" value={p.morale} hint={p.morale < 30 ? 'Risque de départ' : p.morale < 50 ? 'Moral en berne' : 'Bon moral'} />
+      </div>
+      <Section title="Compétences">
+        {SKILLS.map((k) => (
+          <div key={k} className="pn-skill">
+            <span>{SKILL_LABEL[k]}</span>
+            <Bar pct={p.skills[k] * 10} height={7} />
+            <b>{p.skills[k]}</b>
+          </div>
+        ))}
+      </Section>
+      <Section title="Technologies">
+        {Object.keys(p.tech).length === 0 && !p.training && <Empty>Ne maîtrise encore aucune technologie. Une formation peut y remédier.</Empty>}
+        {Object.entries(p.tech)
+          .sort((a, b) => b[1] - a[1])
+          .map(([id, level]) => {
+            const def = DATA.techs.find((t) => t.id === id);
+            const stage = def ? techStage(g, def) : null;
+            return (
+              <div key={id} className="pn-skill">
+                <span className="pn-ellipsis">
+                  {techName(id)} {stage && <Chip tone={TECH_STAGE_TONE[stage]}>{TECH_STAGE_LABEL[stage]}</Chip>}
+                </span>
+                <Bar pct={level * 10} height={7} />
+                <b>{level}</b>
+              </div>
+            );
+          })}
+        {p.training &&
+          Object.entries(p.training).map(([id, points]) => (
+            <span key={id} className="k-muted">
+              Formation {DATA.techs.some((t) => t.id === id) ? techDef(DATA, id).name : id} en cours ({Math.round(points)} points acquis)
+            </span>
+          ))}
+      </Section>
+      <Section title="Traits">
+        {!p.traits.length && <Empty>Rien de particulier à signaler.</Empty>}
+        {p.traits.map((id) => {
+          const t = DATA.traits.find((x) => x.id === id);
+          return (
+            <div key={id} className="pn-col">
+              <span className="pn-name">{t?.name ?? id}</span>
+              {t && <span className="pn-text">{t.blurb}</span>}
+            </div>
+          );
+        })}
+      </Section>
+      <SalaryCard g={g} person={p} />
+      {!p.founder && <PartCard person={p} />}
+    </Screen>
+  );
+}
+
+function Gauge({ label, value, hint }: { label: string; value: number; hint: string }) {
+  const color = value < 30 ? 'var(--bad)' : value < 50 ? 'var(--warn)' : undefined;
+  return (
+    <div className="pn-stat">
+      <span className="pn-stat-label">{label}</span>
+      <span className="pn-stat-value">{Math.round(value)}<span className="k-muted"> sur 100</span></span>
+      <Bar pct={value} color={color} height={7} />
+      <span className={`pn-stat-sub ${value < 50 ? 'warn' : ''}`}>{hint}</span>
+    </div>
+  );
+}
+
+function SalaryCard({ g, person: p }: { g: GameState; person: Person }) {
+  const [salary, setSalary] = useState(p.salary);
+  const { run, error } = useCommand();
+  const usual = p.founder ? null : usualSalary(g, p.role, p.seniority);
+  const apply = () => run(p.founder ? { type: 'finance/setFounderSalary', amount: salary } : { type: 'team/setSalary', personId: p.id, salary });
+  return (
+    <Section title={p.founder ? 'Ton salaire' : 'Salaire'} right={`${formatMoney(p.salary)} par mois`}>
+      <Stepper label={p.founder ? 'Ce que la société te verse par mois' : 'Coût mensuel pour la société'} value={salary} onChange={setSalary} step={50} max={50000} suffix="€" />
+      {usual !== null && <span className="k-muted">Habituel pour ce poste : {formatMoney(usual)} par mois. Un salaire bas pèse sur le moral.</span>}
+      {p.founder && <span className="k-muted">Ce salaire passe de la trésorerie de la société à ton argent perso.</span>}
+      {error && <Alert>{error}</Alert>}
+      {salary !== p.salary && <Btn onClick={apply}>Passer à {formatMoney(salary)}</Btn>}
+    </Section>
+  );
+}
+
+function PartCard({ person: p }: { person: Person }) {
+  const [asking, setAsking] = useState(false);
+  const { run, error } = useCommand();
+  const name = firstName(p.name);
+  return (
+    <Section>
+      {asking ? (
+        <Confirm question={`Te séparer de ${name} ? Son poste se libère et tu paies des indemnités. Le moral de l’équipe peut en pâtir.`} confirm={`Se séparer de ${name}`} onCancel={() => setAsking(false)} onConfirm={() => run({ type: 'team/fire', personId: p.id }, () => store.open('equipe', null))} />
+      ) : (
+        <Btn kind="danger" onClick={() => setAsking(true)}>Se séparer de {name}</Btn>
+      )}
+      {error && <Alert>{error}</Alert>}
+    </Section>
+  );
+}

@@ -1,6 +1,24 @@
-// Panel « finances ». PLACEHOLDER written by the skeleton: the panels agent replaces it.
-import { Card } from '../kit';
+// Panel « finances »: overview · funding · loan · angels · captable · offer:<id> (docs/v1.md section 6).
+import type { GameState } from '../../engine/core/types';
+import { useStore } from '../../game/store';
+import { CapTableScreen } from './finances/CapTableScreen';
+import { AngelsForm, FundingHub, LoanForm, OfferScreen } from './finances/Funding';
+import { FinanceOverview } from './finances/FinanceOverview';
+
+export function FinancesView({ g, sub }: { g: GameState; sub: string | null }) {
+  if (sub === 'funding') return <FundingHub g={g} />;
+  if (sub === 'loan') return <LoanForm />;
+  if (sub === 'angels') return <AngelsForm g={g} />;
+  if (sub === 'captable') return <CapTableScreen g={g} />;
+  if (sub?.startsWith('offer:')) {
+    const offer = g.company.offers.find((o) => o.id === sub.slice(6));
+    if (offer) return <OfferScreen g={g} offer={offer} />;
+  }
+  return <FinanceOverview g={g} />;
+}
 
 export default function FinancesPanel() {
-  return <Card>À venir</Card>;
+  const ui = useStore();
+  if (!ui.game) return null;
+  return <FinancesView key={ui.sub ?? ''} g={ui.game} sub={ui.sub} />;
 }

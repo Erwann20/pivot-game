@@ -1,6 +1,34 @@
-// Panel « equipe ». PLACEHOLDER written by the skeleton: the panels agent replaces it.
-import { Card } from '../kit';
+// Panel « equipe »: list · person:<id> · task:<id> · hire · candidate:<id> · office (docs/v1.md section 6).
+import type { GameState } from '../../engine/core/types';
+import { useStore } from '../../game/store';
+import { CandidateSheet } from './team/CandidateSheet';
+import { HireForm } from './team/HireForm';
+import { OfficeScreen } from './team/OfficeScreen';
+import { PersonSheet } from './team/PersonSheet';
+import { TaskPicker } from './team/TaskPicker';
+import { TeamList } from './team/TeamList';
+
+export function TeamView({ g, sub }: { g: GameState; sub: string | null }) {
+  if (sub === 'hire') return <HireForm g={g} />;
+  if (sub === 'office') return <OfficeScreen g={g} />;
+  if (sub) {
+    const i = sub.indexOf(':');
+    const kind = sub.slice(0, i);
+    const id = sub.slice(i + 1);
+    if (kind === 'person' || kind === 'task') {
+      const person = g.people.find((p) => p.id === id);
+      if (person) return kind === 'person' ? <PersonSheet g={g} person={person} /> : <TaskPicker g={g} person={person} />;
+    }
+    if (kind === 'candidate') {
+      const c = g.candidates.find((x) => x.id === id);
+      if (c) return <CandidateSheet g={g} candidate={c} />;
+    }
+  }
+  return <TeamList g={g} />;
+}
 
 export default function TeamPanel() {
-  return <Card>À venir</Card>;
+  const ui = useStore();
+  if (!ui.game) return null;
+  return <TeamView key={ui.sub ?? ''} g={ui.game} sub={ui.sub} />;
 }
