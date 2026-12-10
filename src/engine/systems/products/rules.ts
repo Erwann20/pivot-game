@@ -3,6 +3,14 @@ import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, Produc
 import { clamp, dayToDate, yearOf } from '../../core/util';
 import { adsClimate, arpuTrend, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
 
+/** server capacity added by each performance level done on the product board (+25 % of the base each) */
+export const PERF_CAPACITY = 0.25;
+
+/** server capacity multiplier of the performance work done on the board */
+export function perfFactor(p: Product): number {
+  return 1 + PERF_CAPACITY * (p.perf ?? 0);
+}
+
 export const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 /** capacity of the reference stack (PHP 4 + MySQL), used to scale the hosting capacity by the stack */
 const REF_LANG_CAPACITY = 15;
@@ -31,7 +39,7 @@ export function usersPerServer(data: GameData, p: Product): number {
   const lang = findTech(data, p.stack.lang);
   const db = findTech(data, p.stack.db);
   const stack = Math.sqrt(((lang?.capacity ?? REF_LANG_CAPACITY) / REF_LANG_CAPACITY) * ((db?.capacity ?? REF_DB_CAPACITY) / REF_DB_CAPACITY));
-  return (hosting?.capacity ?? 0) * 1000 * stack;
+  return (hosting?.capacity ?? 0) * 1000 * stack * perfFactor(p);
 }
 
 /** active users the product's servers handle */
@@ -195,6 +203,10 @@ export function taskIsOpen(s: GameState, task: Task): boolean {
       return !!product && product.stage !== 'closed' && product.debt >= 0.5;
     case 'support':
       return !!product && product.stage === 'live';
+    case 'board':
+      return !!product && product.stage !== 'closed';
+    case 'card':
+      return !!product && product.stage !== 'closed' && !!product.board?.cards.some((c) => c.id === task.cardId);
     case 'sales':
       return s.products.some((p) => p.stage === 'live');
     default:

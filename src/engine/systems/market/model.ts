@@ -83,7 +83,8 @@ export interface Actor {
 
 /** share of the useful features (weighted by their value for the segment) a product offers, per segment */
 export function featureLevels(type: ProductTypeDef, product: Product, year: number): Record<Id, number> {
-  const live = new Set(product.features.filter((f) => f.status === 'live').map((f) => f.id));
+  // live feature id -> value multiplier of its level (product board improvements: 1, 1.25, 1.45)
+  const live = new Map(product.features.filter((f) => f.status === 'live').map((f) => [f.id, LEVEL_VALUE[f.level ?? 1] ?? 1]));
   const out: Record<Id, number> = {};
   for (const seg of type.segments) {
     let all = 0;
@@ -92,12 +93,17 @@ export function featureLevels(type: ProductTypeDef, product: Product, year: numb
       if ((f.fromYear ?? 0) > year && !live.has(f.id)) continue;
       const v = f.value[seg.id] ?? 0;
       all += v;
-      if (live.has(f.id)) have += v;
+      have += v * (live.get(f.id) ?? 0);
     }
-    out[seg.id] = all > 0 ? have / all : 0;
+    out[seg.id] = all > 0 ? Math.min(MAX_FEATURE_LEVEL, have / all) : 0;
   }
   return out;
 }
+
+/** value multiplier of a live feature by level (index = level), see the product board */
+export const LEVEL_VALUE = [0, 1, 1.25, 1.45];
+/** improvements can lift a segment's feature level above 1 (everything built), up to this */
+export const MAX_FEATURE_LEVEL = 1.3;
 
 /** competitors' feature level: the market raises the bar every year, better teams keep up */
 export function competitorFeatureLevel(c: Competitor, year: number): number {

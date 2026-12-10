@@ -86,6 +86,9 @@ export function taskLabel(task: Task | null, s: GameState, data: GameData, short
     case 'recruiting': return 'recrutement';
     case 'training': return clip(`formation ${data.techs.find((t) => t.id === task.techId)?.name ?? ''}`.trim(), n);
     case 'rest': return 'pause';
+    case 'board': return 'tableau produit';
+    case 'card': return 'tableau produit';
+    case 'pm': return 'pilotage produit';
   }
 }
 

@@ -198,6 +198,12 @@ export function taskLabel(s: GameState, t: Task | null): string {
       return `Formation ${techName(t.techId)}`;
     case 'rest':
       return 'Repos';
+    case 'board':
+      return `Tableau de ${pname}`;
+    case 'card':
+      return `Carte du tableau de ${pname}`;
+    case 'pm':
+      return 'Pilotage des produits';
   }
 }
 

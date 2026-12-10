@@ -18,6 +18,8 @@ import {
   typeOf,
   usersPerServer,
 } from './rules';
+import { ensureBoard, handleBoardCommand, isBoardCommand } from './board';
+import { pilotPass } from './pilot';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -43,6 +45,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (typeof p === 'string') return fail(p);
   const type = typeOf(data, p);
   if (!type) return fail('Ce type de produit n’existe plus.');
+  if (isBoardCommand(cmd)) return handleBoardCommand(s, ctx, p, cmd, (x) => void pilotPass(s, ctx, x, { reorder: true }));
 
   switch (cmd.type) {
     case 'product/addFeature': {
@@ -213,6 +216,7 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
     history: [],
   };
   p.quality = qualityTarget(s, data, p);
+  ensureBoard(p);
   s.products.push(p);
   ctx.log(`Début du développement de ${name} (${type.name.toLowerCase()})`, 'milestone');
   return ok(p.id);

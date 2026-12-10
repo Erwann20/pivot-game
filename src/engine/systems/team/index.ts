@@ -82,6 +82,7 @@ function validTask(s: GameState, data: GameData, task: Task): string | null {
       if (!f) return 'Cette fonctionnalité n’est pas prévue dans le produit.';
       if (f.status === 'live') return 'Cette fonctionnalité est déjà terminée.';
     }
+    if (task.kind === 'card' && !product.board?.cards.some((c) => c.id === task.cardId)) return 'Cette carte n’est plus sur le tableau.';
   }
   if (task.kind === 'training' && !data.techs.some((t) => t.id === task.techId)) return 'Technologie inconnue.';
   return null;
@@ -98,6 +99,7 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
         const bad = validTask(s, data, cmd.task);
         if (bad) return fail(bad);
         if (cmd.task.kind === 'training' && (p.tech[cmd.task.techId] ?? 0) >= 10) return fail(`${firstName(p)} maîtrise déjà parfaitement cette technologie.`);
+        if (cmd.task.kind === 'pm' && p.role !== 'product') return fail('Le pilotage des produits est le travail d’un chef de produit.');
       }
       p.task = cmd.task ? { ...cmd.task } : null;
       return ok(p.id);

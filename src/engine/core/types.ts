@@ -8,7 +8,9 @@ export type Skill = 'dev' | 'design' | 'sales' | 'management';
 export const SKILLS: Skill[] = ['dev', 'design', 'sales', 'management'];
 export type SkillMap = Record<Skill, number>;
 
-export type Role = 'founder' | 'developer' | 'designer' | 'sales' | 'marketing' | 'support' | 'manager';
+export type Role = 'founder' | 'developer' | 'designer' | 'sales' | 'marketing' | 'support' | 'manager'
+  /** product manager (product board): runs the board of a few products on autopilot */
+  | 'product';
 export type Seniority = 'junior' | 'confirmed' | 'senior';
 export type Difficulty = 'normal' | 'hard';
 
@@ -40,7 +42,13 @@ export type Task =
   | { kind: 'sales' }
   | { kind: 'recruiting' }
   | { kind: 'training'; techId: Id }
-  | { kind: 'rest' };
+  | { kind: 'rest' }
+  /** products system (board): works on the product board, taking the cards in priority order */
+  | { kind: 'board'; productId: Id }
+  /** products system (board): one card of the board (improvement, bug fixing, refactoring, performance) */
+  | { kind: 'card'; productId: Id; cardId: Id }
+  /** products system (board): a product manager runs the boards of the products they lead */
+  | { kind: 'pm' };
 
 export interface Person {
   id: Id;
@@ -124,6 +132,75 @@ export interface FeatureState {
   total: Partial<SkillMap>;
   /** work points done per skill */
   done: Partial<SkillMap>;
+  /** added by the products system (board): level of the live feature, 1 to 3, raised by improvements (absent = 1) */
+  level?: number;
+}
+
+// ——— product board (products system, see systems/products/board.ts) ———
+
+export type CardKind = 'feature' | 'improve' | 'bugs' | 'debt' | 'perf';
+export type IdeaSource = 'users' | 'reports' | 'competitor' | 'team' | 'player';
+/** what a product manager on autopilot aims for */
+export type Heading = 'growth' | 'revenue' | 'quality' | 'debt';
+
+/** a card of the « À faire » / « En cours » columns; the order of ProductBoard.cards is the priority */
+export interface BoardCard {
+  id: Id;
+  kind: CardKind;
+  /** feature and improve cards: FeatureDef id (a feature card's progress lives in its FeatureState) */
+  featureId?: Id;
+  /** improve: level the feature reaches when done (2 or 3); perf: performance level reached (1 to 3) */
+  level?: number;
+  /** improve and perf cards (feature cards use FeatureState.mode) */
+  mode?: 'careful' | 'fast';
+  /** improve, bugs, debt and perf cards: work points per skill */
+  total?: Partial<SkillMap>;
+  done?: Partial<SkillMap>;
+  /** bugs: bugs to fix; debt: debt points to pay back */
+  amount?: number;
+  /** users asking for it (from an idea) */
+  demand?: number;
+  source?: IdeaSource;
+  /** who put it on the list: the product manager's cards may be reordered on autopilot, the player's stay first */
+  by: 'player' | 'pm';
+  addedDay: number;
+}
+
+/** a card of the « Idées » column: nothing is planned until it moves to « À faire » */
+export interface BoardIdea {
+  id: Id;
+  kind: CardKind;
+  featureId?: Id;
+  level?: number;
+  source: IdeaSource;
+  /** users: segment asking for it */
+  segment?: Id;
+  /** competitor: name of the competitor that has it */
+  competitor?: string;
+  /** users asking for it (or reporting the bugs) */
+  demand: number;
+  day: number;
+  /** work kept when a started card goes back to the ideas */
+  done?: Partial<SkillMap>;
+  mode?: 'careful' | 'fast';
+}
+
+export interface ProductBoard {
+  cards: BoardCard[];
+  ideas: BoardIdea[];
+  /** last finished cards other than new features (improvements, fixes, refactoring, performance), newest first */
+  done: { kind: CardKind; featureId?: Id; level?: number; amount?: number; day: number }[];
+  /** product manager (Person id) leading the board, null when the player does it */
+  managerId: Id | null;
+  /** autopilot: the product manager sorts the ideas and keeps « À faire » full */
+  auto: boolean;
+  heading: Heading;
+  /** product manager's last decisions, newest first (shown on the board) */
+  decisions: { day: number; text: string }[];
+  /** decisions not yet written to the journal (one entry a week) */
+  pending?: string[];
+  /** memory of the last notices and passes (key -> day) */
+  marks?: Record<string, number>;
 }
 
 export interface ProductMonth {
@@ -171,6 +248,10 @@ export interface Product {
   gain?: number;
   /** added by the products system: memory of the alerts already sent (key -> day or level) */
   alerts?: Record<string, number>;
+  /** added by the products system (board): ideas, priorities, product manager; absent in older saves */
+  board?: ProductBoard;
+  /** added by the products system (board): performance work done, 0 to 3 (each level adds server capacity) */
+  perf?: number;
 }
 
 export interface Competitor {

@@ -27,6 +27,7 @@ export const ROLE_NAMES: Record<Role, string> = {
   marketing: 'marketing',
   support: 'support',
   manager: 'manager',
+  product: 'chef de produit',
 };
 
 /** first weekday on or after a day */
@@ -51,6 +52,7 @@ const AFFINITY: Partial<Record<Role, Partial<SkillMap>>> = {
   marketing: { design: 1 },
   support: { dev: 1 },
   manager: { sales: 2, dev: 1 },
+  product: { design: 2, sales: 1, dev: 1 },
   sales: { management: 1 },
 };
 

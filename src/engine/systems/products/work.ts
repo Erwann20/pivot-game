@@ -4,6 +4,7 @@ import type { GameData, GameState, Person, Product, Skill, SkillMap, Task } from
 import { SKILLS } from '../../core/types';
 import { clamp } from '../../core/util';
 import { featureDef, missingCore } from './rules';
+import { finishCard } from './board';
 
 /** fast mode: progress multiplier */
 export const FAST_SPEED = 1.35;
@@ -83,6 +84,42 @@ export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, po
       p.support = (p.support ?? 0) + usable(points, ['sales']).amount;
       return;
     }
+    case 'card':
+      return workCard(s, ctx, person, p, task.cardId, points);
+  }
+}
+
+/** one hour on a card of the board: an improvement or performance work (built like a feature, with its bugs and
+ *  debt), bug fixing or refactoring (like the bugs and debt tasks, up to the amount of the card) */
+function workCard(s: GameState, ctx: Ctx, person: Person, p: Product, cardId: string, points: Partial<SkillMap>): void {
+  const c = p.board?.cards.find((x) => x.id === cardId);
+  if (!c || c.kind === 'feature') return;
+  const total = (c.total ??= {});
+  const done = (c.done ??= {});
+  const needed = (Object.keys(total) as Skill[]).filter((k) => (done[k] ?? 0) < (total[k] ?? 0));
+  if (!needed.length) return finishCard(s, ctx, p, c);
+  let pick = usable(points, needed);
+  if (!needed.some((k) => (points[k] ?? 0) > 0)) pick = { skill: needed[0], amount: pick.amount };
+  if (pick.amount <= 0) return;
+  const k = pick.skill;
+  let progress = pick.amount;
+  if (c.kind === 'bugs') {
+    progress *= debtSlowdown(p);
+    p.bugs = Math.max(0, p.bugs - progress / POINTS_PER_BUG);
+  } else if (c.kind === 'debt') {
+    p.debt = Math.max(0, p.debt - progress * DEBT_PER_POINT);
+  } else {
+    const mode = c.mode ?? 'careful';
+    progress *= (mode === 'fast' ? FAST_SPEED : 1) * debtSlowdown(p);
+    p.bugs += progress * BUG_RATE * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
+    p.debt = Math.min(100, p.debt + progress * DEBT_RATE[mode]);
+  }
+  done[k] = Math.min(total[k] ?? 0, (done[k] ?? 0) + progress);
+  const finished = (Object.keys(total) as Skill[]).every((x) => (done[x] ?? 0) >= (total[x] ?? 0));
+  if (finished || (c.kind === 'bugs' && p.bugs < 0.5) || (c.kind === 'debt' && p.debt < 0.5)) {
+    if (c.kind === 'bugs' && p.bugs < 0.5) p.bugs = 0;
+    if (c.kind === 'debt' && p.debt < 0.5) p.debt = 0;
+    finishCard(s, ctx, p, c);
   }
 }
 
