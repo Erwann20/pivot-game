@@ -1,12 +1,30 @@
 // World: dated news of the era, random events with decisions, technology variation per game.
-// STUB written by the engine skeleton: the content-and-world agent replaces the bodies, keeping the exported signatures.
+// News and climate live in ./news (content in data/history.ts), events in ./events.
 import type { Ctx, System } from '../../core/ctx';
 import { fail, ok, type CommandResult, type WorldCommand } from '../../core/commands';
 import type { GameState } from '../../core/types';
+import { applyEvent, maybeEvent } from './events';
+import { publishDueNews, rollTechVariation, startNews, techNews } from './news';
 
-export const worldSystem: System = { id: 'world' };
+export { worldFactor, techSignal, type TechSignal } from './news';
+export { EVENTS, eligibleEvents, openEvent, type EventDef } from './events';
 
-export function handleWorldCommand(s: GameState, _ctx: Ctx, cmd: WorldCommand): CommandResult {
+export const worldSystem: System = {
+  id: 'world',
+  start(s, ctx) {
+    rollTechVariation(s, ctx);
+    startNews(s, ctx);
+  },
+  hour(s, ctx) {
+    publishDueNews(s, ctx);
+    maybeEvent(s, ctx);
+  },
+  month(s, ctx) {
+    techNews(s, ctx);
+  },
+};
+
+export function handleWorldCommand(s: GameState, ctx: Ctx, cmd: WorldCommand): CommandResult {
   switch (cmd.type) {
     case 'world/readNotices':
       for (const n of s.notices) if (!cmd.ids || cmd.ids.includes(n.id)) n.read = true;
@@ -16,7 +34,8 @@ export function handleWorldCommand(s: GameState, _ctx: Ctx, cmd: WorldCommand): 
       return ok();
     case 'world/choose':
       if (!s.event || s.event.id !== cmd.eventId) return fail('Cette décision n’est plus ouverte.');
-      s.event = null;
+      if (!s.event.choices.some((c) => c.id === cmd.choiceId)) return fail('Ce choix n’existe pas.');
+      applyEvent(s, ctx, cmd.choiceId);
       return ok();
   }
 }
