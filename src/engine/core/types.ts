@@ -492,6 +492,8 @@ export interface CountryDef {
   /** internet users in the country, millions, by year */
   internetUsers: Curve;
   regions: RegionDef[];
+  /** optional (content agent): names typical of the country, used instead of GameData.names when present */
+  names?: { first: string[]; last: string[] };
 }
 
 export interface OfficeDef {
@@ -542,6 +544,8 @@ export interface InvestorDef {
   /** € range they deal in */
   ticket: [number, number];
   blurb: string;
+  /** optional (content agent): CountryDef id where it operates; absent = everywhere */
+  country?: Id;
 }
 
 export interface GameData {

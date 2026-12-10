@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import type { Curve } from '../core/types';
+import { curveAt } from '../core/util';
+import { DATA, HISTORY, WORLD_FACTORS } from './index';
+
+const unique = (ids: string[]) => new Set(ids).size === ids.length;
+const sorted = (c: Curve) => c.every((p, i) => i === 0 || p[0] > c[i - 1][0]);
+
+describe('content', () => {
+  it('keeps the stable ids of docs/v1.md', () => {
+    const fr = DATA.countries.find((c) => c.id === 'fr');
+    expect(fr?.regions.map((r) => r.id)).toEqual(expect.arrayContaining(['idf', 'ara']));
+    const cl = DATA.productTypes.find((t) => t.id === 'classifieds');
+    expect(cl?.features.map((f) => f.id)).toEqual(expect.arrayContaining(['listings', 'search']));
+    expect(DATA.techs.map((t) => t.id)).toEqual(expect.arrayContaining(['php4', 'mysql', 'own-servers', 'shared-hosting']));
+    expect(DATA.offices.map((o) => o.id)).toEqual(expect.arrayContaining(['garage', 'small-office', 'floor']));
+    expect(DATA.revenueModels.map((m) => m.id)).toEqual(expect.arrayContaining(['ads', 'options']));
+    expect(DATA.jobChannels.map((c) => c.id)).toEqual(expect.arrayContaining(['word', 'press', 'agency']));
+    expect(DATA.investors.find((i) => i.id === 'confluent')?.kind).toBe('bank');
+    expect(DATA.investors.find((i) => i.id === 'rhone-angels')?.kind).toBe('angel');
+    expect(DATA.offices[0].id).toBe('garage');
+  });
+
+  it('has unique ids in every list', () => {
+    for (const list of [DATA.techs, DATA.productTypes, DATA.revenueModels, DATA.countries, DATA.offices, DATA.roles, DATA.traits, DATA.jobChannels, DATA.investors, HISTORY])
+      expect(unique(list.map((x) => x.id))).toBe(true);
+    for (const t of DATA.productTypes) {
+      expect(unique(t.features.map((f) => f.id)), t.id).toBe(true);
+      expect(unique(t.segments.map((g) => g.id)), t.id).toBe(true);
+    }
+    for (const c of DATA.countries) expect(unique(c.regions.map((r) => r.id)), c.id).toBe(true);
+  });
+
+  it('has technologies with sorted curves and sane characteristics', () => {
+    for (const t of DATA.techs) {
+      expect(sorted(t.curve), t.id).toBe(true);
+      for (const [, v] of t.curve) expect(v >= 0 && v <= 1, t.id).toBe(true);
+      expect(t.uncertainty >= 0 && t.uncertainty <= 1, t.id).toBe(true);
+      expect(t.devSpeed > 0 && t.capacity > 0 && t.setupCost >= 0 && t.monthlyCost >= 0, t.id).toBe(true);
+      // a technology that dies must end below the availability threshold, not on a flat tail
+      const last = t.curve[t.curve.length - 1];
+      if (last[0] < 2026) expect(last[1] < 0.02 || last[1] >= 0.05, t.id).toBe(true);
+    }
+    // every category has choices in 2000, and the stack of docs/v1.md is there
+    for (const cat of ['lang', 'db', 'hosting'] as const) expect(DATA.techs.filter((t) => t.category === cat && curveAt(t.curve, 2000) >= 0.02).length).toBeGreaterThanOrEqual(2);
+    // later waves exist
+    for (const id of ['rails', 'cloud', 'nocode', 'node']) expect(DATA.techs.some((t) => t.id === id)).toBe(true);
+  });
+
+  it('makes every product type launchable with its core features', () => {
+    const models = new Set(DATA.revenueModels.map((m) => m.id));
+    const techs = new Map(DATA.techs.map((t) => [t.id, t]));
+    for (const t of DATA.productTypes) {
+      expect(sorted(t.reach), t.id).toBe(true);
+      for (const [, v] of t.reach) expect(v >= 0 && v <= 1, t.id).toBe(true);
+      expect(t.features.length >= 6 && t.features.length <= 10, t.id).toBe(true);
+      const share = t.segments.reduce((a, g) => a + g.share, 0);
+      expect(share).toBeCloseTo(1, 5);
+      const ids = new Set(t.features.map((f) => f.id));
+      const core = t.features.filter((f) => f.core);
+      expect(core.length, t.id).toBeGreaterThan(0);
+      for (const f of t.features) {
+        for (const r of f.requires ?? []) {
+          expect(ids.has(r), `${t.id}/${f.id} requires ${r}`).toBe(true);
+          const req = t.features.find((x) => x.id === r)!;
+          expect((req.fromYear ?? 0) <= (f.fromYear ?? 0), `${t.id}/${f.id}`).toBe(true);
+          if (f.core) expect(req.core, `${t.id}/${f.id}: a core feature only requires core features`).toBe(true);
+        }
+        for (const g of t.segments) expect(f.value[g.id], `${t.id}/${f.id}/${g.id}`).toBeTypeOf('number');
+        expect(Object.keys(f.value).length).toBe(t.segments.length);
+        if (f.core) expect((f.fromYear ?? 0) <= t.fromYear, `${t.id}/${f.id}`).toBe(true);
+        expect(Object.values(f.work).every((w) => (w ?? 0) > 0)).toBe(true);
+      }
+      // no cycle in the requirements
+      const done = new Set<string>();
+      let progress = true;
+      while (progress) {
+        progress = false;
+        for (const f of t.features) if (!done.has(f.id) && (f.requires ?? []).every((r) => done.has(r))) (done.add(f.id), (progress = true));
+      }
+      expect(done.size, t.id).toBe(t.features.length);
+      // a founder alone launches a web-era product in 2 to 3 months
+      const dev = core.reduce((a, f) => a + (f.work.dev ?? 0), 0);
+      if (t.fromYear <= 2000) expect(dev >= 200 && dev <= 420, `${t.id}: ${dev}`).toBe(true);
+      expect(t.revenueModels.length).toBeGreaterThan(0);
+      for (const m of t.revenueModels) expect(models.has(m), `${t.id}/${m}`).toBe(true);
+      expect(t.competitors.length).toBeGreaterThanOrEqual(2);
+      for (const c of t.competitors) {
+        const tech = techs.get(c.techId);
+        expect(tech, `${t.id}/${c.name}`).toBeDefined();
+        const year = Math.max(2000, c.fromYear ?? 2000, t.fromYear);
+        expect(curveAt(tech!.curve, year), `${c.name} on ${c.techId} in ${year}`).toBeGreaterThanOrEqual(0.02);
+        expect(c.fromYear === undefined ? t.fromYear <= 2000 : c.fromYear >= t.fromYear, c.name).toBe(true);
+      }
+    }
+    expect(unique(DATA.productTypes.flatMap((t) => t.competitors.map((c) => c.name)))).toBe(true);
+    // the eras of the spec
+    const open = (y: number) => DATA.productTypes.filter((t) => t.fromYear <= y).length;
+    expect(open(2000)).toBeGreaterThanOrEqual(5);
+    expect(open(2006)).toBeGreaterThan(open(2002));
+  });
+
+  it('has the five countries, complete', () => {
+    expect(DATA.countries.map((c) => c.id).sort()).toEqual(['be', 'ca', 'ch', 'fr', 'us']);
+    const fr = DATA.countries.find((c) => c.id === 'fr')!;
+    expect(curveAt(fr.internetUsers, 2000)).toBe(8.5);
+    expect(curveAt(fr.internetUsers, 2004)).toBe(23);
+    for (const c of DATA.countries) {
+      expect(c.salaryIndex > 0 && c.rentIndex > 0 && c.savings > 0, c.id).toBe(true);
+      expect(sorted(c.internetUsers), c.id).toBe(true);
+      expect(c.internetUsers[0][0]).toBeLessThanOrEqual(2000);
+      expect(c.regions.length).toBeGreaterThanOrEqual(3);
+      for (const r of c.regions) expect(r.costIndex > 0 && r.investors >= 0 && r.investors <= 1, r.id).toBe(true);
+      expect(c.names!.first.length).toBeGreaterThanOrEqual(30);
+      expect(c.names!.last.length).toBeGreaterThanOrEqual(30);
+      const here = DATA.investors.filter((i) => !i.country || i.country === c.id);
+      for (const kind of ['bank', 'angel', 'fund'] as const) expect(here.some((i) => i.kind === kind), `${c.id}/${kind}`).toBe(true);
+    }
+  });
+
+  it('has sane offices, roles, traits, channels and investors', () => {
+    const offices = DATA.offices;
+    for (let i = 1; i < offices.length; i++) expect(offices[i].desks).toBeGreaterThan(offices[i - 1].desks);
+    expect(DATA.traits.length >= 8 && DATA.traits.length <= 12).toBe(true);
+    for (const r of DATA.roles) expect(r.salary.junior <= r.salary.confirmed && r.salary.confirmed <= r.salary.senior, r.id).toBe(true);
+    for (const c of DATA.jobChannels) expect(c.candidates[0] <= c.candidates[1] && c.quality >= -1 && c.quality <= 1, c.id).toBe(true);
+    const countries = new Set(DATA.countries.map((c) => c.id));
+    for (const i of DATA.investors) {
+      expect(i.ticket[0] < i.ticket[1], i.id).toBe(true);
+      if (i.country) expect(countries.has(i.country), i.id).toBe(true);
+    }
+    expect(DATA.names.first.length).toBeGreaterThanOrEqual(40);
+    for (const m of DATA.revenueModels) expect(m.minPrice <= m.defaultPrice && m.defaultPrice <= m.maxPrice && m.arpu > 0, m.id).toBe(true);
+  });
+
+  it('has dated news from 2000 to 2006 at least, sorted', () => {
+    const years = new Set(HISTORY.map((n) => n.date[0]));
+    for (let y = 2000; y <= 2006; y++) expect(years.has(y), String(y)).toBe(true);
+    const key = (d: [number, number, number]) => d[0] * 10000 + d[1] * 100 + d[2];
+    expect(HISTORY.every((n, i) => i === 0 || key(n.date) >= key(HISTORY[i - 1].date))).toBe(true);
+    for (const n of HISTORY) expect(n.effect.length, n.id).toBeGreaterThan(0);
+    for (const id of ['nasdaq-crash', 'sept-11', 'euro', 'adsl', 'web-2-0']) expect(HISTORY.some((n) => n.id === id), id).toBe(true);
+    for (const c of Object.values(WORLD_FACTORS)) expect(sorted(c)).toBe(true);
+  });
+
+  it('writes player texts with the French apostrophe', () => {
+    const texts: string[] = [];
+    const walk = (v: unknown, key = '') => {
+      if (typeof v === 'string') {
+        if (!['id', 'techId', 'color', 'country', 'code', 'category', 'tag', 'mainSkill'].includes(key)) texts.push(v);
+      } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k);
+    };
+    walk(DATA);
+    walk(HISTORY);
+    expect(texts.length).toBeGreaterThan(300);
+    const bad = texts.filter((t) => t.includes("'"));
+    expect(bad).toEqual([]);
+  });
+});
