@@ -1,7 +1,7 @@
 // Rules of a product read by the simulation, the finance and the interface: infrastructure, revenue, quality.
 import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, ProductTypeDef, Task, TechCategory, TechDef } from '../../core/types';
 import { clamp, dayToDate, yearOf } from '../../core/util';
-import { arpuTrend, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
+import { adsClimate, arpuTrend, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
 
 export const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 /** capacity of the reference stack (PHP 4 + MySQL), used to scale the hosting capacity by the stack */
@@ -62,11 +62,11 @@ export function computeLoad(data: GameData, p: Product): number {
 
 // ——— revenue ———
 
-/** revenue per user and per month, € (revenue model, price, year) */
+/** revenue per user and per month, € (revenue model, price, year, and the advertising market for ads) */
 export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s.clock.day): number {
   const model = revenueModel(data, p.revenueModel);
   if (!model) return 0;
-  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day);
+  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day);
 }
 
 /** expected revenue of a month at the current users and price, € */

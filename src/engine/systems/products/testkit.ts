@@ -37,9 +37,12 @@ export function founderPoints(s: GameState): Partial<SkillMap> {
   return { dev: (f.skills.dev / 5) * k, design: (f.skills.design / 5) * k, sales: (f.skills.sales / 5) * 0.8 };
 }
 
-/** advances hour by hour; during work hours the founder works on what choose() returns (null = nothing) */
+/** advances hour by hour; during work hours the founder works on what choose() returns (null = nothing).
+ *  A decision of the world pauses the clock (step() does nothing): like simulateDays, it is resolved with its first
+ *  (cautious) choice, otherwise the founder would keep working on a frozen hour forever. */
 export function play(s: GameState, hours: number, choose: (s: GameState) => Task | null): void {
   for (let i = 0; i < hours && s.status === 'playing'; i++) {
+    if (s.event) dispatch(s, { type: 'world/choose', eventId: s.event.id, choiceId: s.event.choices[0].id });
     if (isWorkHour(s)) {
       const task = choose(s);
       if (task) applyWork(s, makeCtx(s, DATA), s.people[0], task, founderPoints(s));

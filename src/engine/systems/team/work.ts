@@ -73,8 +73,10 @@ function skillRate(data: GameData, p: Person, skill: Skill, product: Product | u
   return base;
 }
 
-/** work points a person produces in one hour on a product task or sales (empty for other tasks).
- *  On a feature, the hour is split between the skills the feature still needs, weighted by what is left and by the person's level. */
+/** work points a person could produce in one hour on a product task or sales (empty for other tasks).
+ *  On a feature: for each skill the feature still needs, what a full hour in that skill gives. The products system
+ *  (applyWork) spends the hour on one of them only (the one the person produces most in), so these are alternatives,
+ *  not amounts to add up. Splitting the hour here as well lost the share given to the skills applyWork did not pick. */
 export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task): Partial<SkillMap> {
   const k = personFactor(s, data, p);
   const product = productOf(s, task);
@@ -82,12 +84,11 @@ export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task
     case 'feature': {
       const f = featureOf(product, task);
       if (!f) return {};
-      const left = SKILLS.map((sk) => [sk, Math.max(0, (f.total[sk] ?? 0) - (f.done[sk] ?? 0))] as const).filter(([, v]) => v > 0);
-      const weights = left.map(([sk, v]) => [sk, v * p.skills[sk]] as const);
-      const sum = weights.reduce((a, [, w]) => a + w, 0);
       const out: Partial<SkillMap> = {};
-      if (sum <= 0) return out;
-      for (const [sk, w] of weights) if (w > 0) out[sk] = (w / sum) * skillRate(data, p, sk, product) * k;
+      for (const sk of SKILLS) {
+        if ((f.total[sk] ?? 0) - (f.done[sk] ?? 0) <= 0 || p.skills[sk] <= 0) continue;
+        out[sk] = skillRate(data, p, sk, product) * k;
+      }
       return out;
     }
     case 'bugs':

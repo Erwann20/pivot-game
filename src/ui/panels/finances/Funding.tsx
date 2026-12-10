@@ -3,14 +3,15 @@ import { useState } from 'react';
 import type { FundingOffer, GameState } from '../../../engine/core/types';
 import { formatDate, formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { founderShare } from '../../../engine/systems/finance';
+import { founderShare, investorOf } from '../../../engine/systems/finance';
 import { store } from '../../../game/store';
 import { Btn, Chip, Seg } from '../../kit';
 import { inDays, pct } from '../common/labels';
 import { Alert, Empty, Header, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
 
-const bank = DATA.investors.find((i) => i.kind === 'bank');
-const angels = DATA.investors.find((i) => i.kind === 'angel');
+/** the bank and the angels of the player's country (the engine answers the requests with the same ones) */
+const bankOf = (g: GameState) => investorOf(g, DATA, 'bank');
+const angelsOf = (g: GameState) => investorOf(g, DATA, 'angel');
 
 /** monthly payment of a loan at a given annual rate (annuity) */
 export function loanPayment(amount: number, months: number, rate: number): number {
@@ -27,6 +28,8 @@ const sharePct = (v: number) => pct(Math.round(v * 1000) / 10, 1);
 
 export function FundingHub({ g }: { g: GameState }) {
   const c = g.company;
+  const bank = bankOf(g);
+  const angels = angelsOf(g);
   const [amount, setAmount] = useState(Math.min(5000, Math.floor(g.founder.cash / 1000) * 1000));
   const { run, error } = useCommand();
   const [done, setDone] = useState<string | null>(null);
@@ -99,7 +102,8 @@ export function FundingHub({ g }: { g: GameState }) {
   );
 }
 
-export function LoanForm() {
+export function LoanForm({ g }: { g: GameState }) {
+  const bank = bankOf(g);
   const [min, max] = bank?.ticket ?? [5000, 80000];
   const [amount, setAmount] = useState(Math.min(max, 30000));
   const [months, setMonths] = useState<'36' | '48' | '60'>('48');
@@ -128,6 +132,7 @@ export function LoanForm() {
 }
 
 export function AngelsForm({ g }: { g: GameState }) {
+  const angels = angelsOf(g);
   const [min, max] = angels?.ticket ?? [30000, 400000];
   const [amount, setAmount] = useState(100000);
   const [preMoney, setPreMoney] = useState(400000);

@@ -24,7 +24,7 @@ export {
   valuation,
 } from './selectors';
 export { payLeaver, GUARANTEE_SHARE } from './close';
-export { angelView, bankCapacity, investorClimate, loanMonthly, type AngelView } from './funding';
+export { angelView, availableInvestors, bankCapacity, creditClimate, investorClimate, investorOf, loanMonthly, loanRate, type AngelView } from './funding';
 
 /** monthly salary the founder may pay himself at most */
 export const MAX_FOUNDER_SALARY = 20000;
@@ -58,7 +58,7 @@ export function handleFinanceCommand(s: GameState, ctx: Ctx, cmd: FinanceCommand
     }
 
     case 'finance/requestLoan': {
-      const bank = investorOf(data, 'bank');
+      const bank = investorOf(s, data, 'bank');
       if (pending(s, 'loan')) return fail(`${bank.name} étudie déjà une demande.`);
       if (!(cmd.amount >= bank.ticket[0] && cmd.amount <= bank.ticket[1])) return fail(`${bank.name} prête entre ${formatMoney(bank.ticket[0])} et ${formatMoney(bank.ticket[1])}.`);
       if (!(cmd.months >= LOAN_MONTHS[0] && cmd.months <= LOAN_MONTHS[1])) return fail('La banque prête sur 3 à 5 ans (36 à 60 mois).');
@@ -70,7 +70,7 @@ export function handleFinanceCommand(s: GameState, ctx: Ctx, cmd: FinanceCommand
     }
 
     case 'finance/requestAngels': {
-      const angels = investorOf(data, 'angel');
+      const angels = investorOf(s, data, 'angel');
       if (pending(s, 'angel')) return fail(`${angels.name} étudient déjà ton dossier.`);
       if (!(cmd.amount >= angels.ticket[0] && cmd.amount <= angels.ticket[1])) return fail(`${angels.name} investissent entre ${formatMoney(angels.ticket[0])} et ${formatMoney(angels.ticket[1])}.`);
       if (!(cmd.preMoney >= 50000) || !Number.isFinite(cmd.preMoney)) return fail('Indique une valorisation d’au moins 50 000 € avant l’argent.');

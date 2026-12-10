@@ -1,8 +1,9 @@
 // Simulated competitors: they appear, win and lose users like the player, spend, cut prices, raise money and die.
 import type { Ctx } from '../../core/ctx';
 import type { Competitor, CompetitorSeed, GameData, GameState, ProductTypeDef } from '../../core/types';
-import { clamp, curveAt, formatMoney, formatNumber, yearOf } from '../../core/util';
-import { arpuTrend, buildContext, competitorActor, dailyFlow, marketActors, relativeAttraction, revenueModel, type MarketContext } from './model';
+import { clamp, formatMoney, formatNumber, yearOf } from '../../core/util';
+import { worldFactor } from '../world';
+import { adsClimate, arpuTrend, buildContext, competitorActor, dailyFlow, marketActors, relativeAttraction, revenueModel, type MarketContext } from './model';
 import { productActor } from '../products/rules';
 
 /** competitors' fixed costs (team, office), € per month, plus a part per user */
@@ -11,8 +12,13 @@ const STAFF_PER_USER = 0.1;
 /** users one competitor server handles and its monthly cost */
 const COMPETITOR_SERVER_USERS = 15000;
 const COMPETITOR_SERVER_COST = 150;
-/** monthly chance that investors say yes to a competitor running out of cash, by year (crash of March 2000, then recovery) */
-const FUNDING_CHANCE: [number, number][] = [[2000, 0.35], [2000.25, 0.1], [2001, 0.03], [2002.5, 0.03], [2003.5, 0.15], [2005, 0.25], [2008, 0.2]];
+/** monthly chance that investors say yes to a competitor running out of cash, in a normal climate; it follows the
+ *  square of the world's investors climate (about 0.39 before the March 2000 crash, 0.02 to 0.06 in 2001-2003) */
+const FUNDING_CHANCE = 0.2;
+
+export function competitorFundingChance(day: number): number {
+  return clamp(FUNDING_CHANCE * worldFactor('investors', day) ** 2, 0.005, 0.6);
+}
 /** share of a dead competitor's users who move to the remaining products right away */
 const DEAD_USERS_MOVING = 0.4;
 /** best quality a competitor reaches (a careful player product with no bugs, no debt and good support gets ~82) */
@@ -92,7 +98,7 @@ export function competitorsDay(s: GameState, ctx: Ctx): void {
 export function competitorRevenuePerUser(data: GameData, c: Competitor, day: number): number {
   const type = data.productTypes.find((t) => t.id === c.typeId);
   const models = (type?.revenueModels ?? []).map((id) => revenueModel(data, id)).filter((m) => !!m);
-  const arpu = models.length ? models.reduce((a, m) => a + m.arpu, 0) / models.length : 0.1;
+  const arpu = models.length ? models.reduce((a, m) => a + m.arpu * adsClimate(m.id, day), 0) / models.length : 0.1;
   return arpu * arpuTrend(day) * Math.pow(Math.max(0.05, c.priceLevel) / 0.5, 0.7);
 }
 
@@ -122,12 +128,12 @@ export function competitorsMonth(s: GameState, ctx: Ctx): void {
         continue;
       }
       const rel = relativeAttraction(competitorActor(c, type, year), m);
-      decide(s, ctx, type, c, net, growth, rel, year);
+      decide(s, ctx, type, c, net, growth, rel);
     }
   }
 }
 
-function decide(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, net: number, growth: number, rel: number, year: number): void {
+function decide(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, net: number, growth: number, rel: number): void {
   const rng = ctx.rng;
   const burn = Math.max(0, -net);
   const runway = burn > 0 ? c.cash / burn : Infinity;
@@ -137,7 +143,7 @@ function decide(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, net
   c.quality = clamp(c.quality + rng.range(-0.6, 0.8) + (c.cash > 500_000 ? 0.25 : 0), 25, MAX_QUALITY);
 
   if (runway < 6) {
-    const chance = curveAt(FUNDING_CHANCE, year) * (growth > 0.03 ? 1.6 : 1) * (c.users > 20000 ? 1.5 : 1);
+    const chance = competitorFundingChance(s.clock.day) * (growth > 0.03 ? 1.6 : 1) * (c.users > 20000 ? 1.5 : 1);
     if (rng.chance(chance)) {
       const amount = roundAmount(clamp(c.users * rng.range(4, 10), 150_000, 30_000_000));
       c.cash += amount;

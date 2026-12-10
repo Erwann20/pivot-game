@@ -1,6 +1,8 @@
 // Product types open at the start of the game (2000): the web of the bubble years.
-// Work points: 1 point = 1 hour of a skill-5 person. The `core` features of a type add up to about 300 dev and
-// 70-100 design points, so a founder alone (dev 6) launches in 2 to 3 months (docs/v1.md section 3).
+// Work points: 1 point = 1 hour of a skill-5 person. The `core` features of a type add up to about 300-400 dev and
+// 90-130 design points: a founder alone (dev 6, design 3) on PHP 4 and MySQL, who produces about 1.45 dev points
+// an hour when rested and gets tired working full days, launches in 2 to 3 months (docs/v1.md section 3; checked by
+// src/engine/integration.test.ts for every type of 2000). A slower stack (Java, Oracle) takes a month more.
 // Competitors are fictional; their technology must exist on the year they appear.
 import type { ProductTypeDef } from '../core/types';
 
@@ -15,8 +17,8 @@ export const classifieds: ProductTypeDef = {
     { id: 'pros', name: 'Professionnels', share: 0.2, wants: { price: 0.3, quality: 0.7, features: 0.8 } },
   ],
   features: [
-    { id: 'listings', name: 'Publication d’annonces', work: { dev: 160, design: 40 }, value: { individuals: 8, pros: 6 }, core: true, blurb: 'Déposer une annonce avec texte et prix.' },
-    { id: 'search', name: 'Recherche par catégorie', work: { dev: 120, design: 30 }, value: { individuals: 7, pros: 5 }, core: true, blurb: 'Trouver une annonce par catégorie et par ville.' },
+    { id: 'listings', name: 'Publication d’annonces', work: { dev: 210, design: 50 }, value: { individuals: 8, pros: 6 }, core: true, blurb: 'Déposer une annonce avec texte et prix.' },
+    { id: 'search', name: 'Recherche par catégorie', work: { dev: 155, design: 40 }, value: { individuals: 7, pros: 5 }, core: true, blurb: 'Trouver une annonce par catégorie et par ville.' },
     { id: 'accounts', name: 'Comptes membres', work: { dev: 90, design: 20 }, value: { individuals: 4, pros: 7 }, blurb: 'Gérer ses annonces depuis un espace personnel.' },
     { id: 'photos', name: 'Photos dans les annonces', work: { dev: 70, design: 30 }, value: { individuals: 7, pros: 6 }, requires: ['listings'], blurb: 'Ajouter jusqu’à trois photos par annonce.' },
     { id: 'messaging', name: 'Messagerie entre membres', work: { dev: 130, design: 30 }, value: { individuals: 6, pros: 5 }, requires: ['accounts'], blurb: 'Contacter un vendeur sans donner son adresse.' },
@@ -47,9 +49,9 @@ export const ecommerce: ProductTypeDef = {
     { id: 'gifts', name: 'Acheteurs de cadeaux', share: 0.15, wants: { price: 0.3, quality: 0.8, features: 0.6 } },
   ],
   features: [
-    { id: 'catalog', name: 'Catalogue produits', work: { dev: 110, design: 50 }, value: { bargain: 7, regulars: 7, gifts: 7 }, core: true, blurb: 'Des fiches produits avec photo, description et prix, classées par rayon.' },
-    { id: 'cart', name: 'Panier et commande', work: { dev: 110, design: 20 }, value: { bargain: 7, regulars: 8, gifts: 7 }, core: true, requires: ['catalog'], blurb: 'Remplir un panier, choisir la livraison, valider la commande.' },
-    { id: 'payment', name: 'Paiement sécurisé par carte', work: { dev: 90, sales: 20 }, value: { bargain: 6, regulars: 8, gifts: 8 }, core: true, requires: ['cart'], blurb: 'Le paiement passe par la banque : sans lui, les clients hésitent à commander.' },
+    { id: 'catalog', name: 'Catalogue produits', work: { dev: 145, design: 65 }, value: { bargain: 7, regulars: 7, gifts: 7 }, core: true, blurb: 'Des fiches produits avec photo, description et prix, classées par rayon.' },
+    { id: 'cart', name: 'Panier et commande', work: { dev: 145, design: 25 }, value: { bargain: 7, regulars: 8, gifts: 7 }, core: true, requires: ['catalog'], blurb: 'Remplir un panier, choisir la livraison, valider la commande.' },
+    { id: 'payment', name: 'Paiement sécurisé par carte', work: { dev: 115, sales: 25 }, value: { bargain: 6, regulars: 8, gifts: 8 }, core: true, requires: ['cart'], blurb: 'Le paiement passe par la banque : sans lui, les clients hésitent à commander.' },
     { id: 'accounts', name: 'Comptes clients', work: { dev: 70, design: 20 }, value: { bargain: 3, regulars: 7, gifts: 3 }, blurb: 'Retrouver ses adresses et ses anciennes commandes.' },
     { id: 'tracking', name: 'Suivi de commande', work: { dev: 70, design: 10 }, value: { bargain: 4, regulars: 6, gifts: 7 }, requires: ['cart'], blurb: 'Savoir où en est son colis sans appeler le service client.' },
     { id: 'search', name: 'Recherche dans le catalogue', work: { dev: 80, design: 15 }, value: { bargain: 6, regulars: 6, gifts: 4 }, requires: ['catalog'], blurb: 'Trouver un produit par son nom ou sa marque.' },
@@ -77,9 +79,9 @@ export const portal: ProductTypeDef = {
     { id: 'regulars', name: 'Internautes habitués', share: 0.4, wants: { price: 0.4, quality: 0.6, features: 0.8 } },
   ],
   features: [
-    { id: 'home', name: 'Page d’accueil et rubriques', work: { dev: 90, design: 60 }, value: { newbies: 8, regulars: 5 }, core: true, blurb: 'Une page claire qui renvoie vers tout le reste.' },
-    { id: 'news', name: 'Actualités en continu', work: { dev: 90, design: 20, sales: 20 }, value: { newbies: 7, regulars: 7 }, core: true, blurb: 'Les dépêches du jour, achetées à une agence de presse.' },
-    { id: 'weather', name: 'Météo et horoscope', work: { dev: 50, design: 20 }, value: { newbies: 6, regulars: 3 }, core: true, blurb: 'Les rubriques que tout le monde consulte le matin.' },
+    { id: 'home', name: 'Page d’accueil et rubriques', work: { dev: 115, design: 80 }, value: { newbies: 8, regulars: 5 }, core: true, blurb: 'Une page claire qui renvoie vers tout le reste.' },
+    { id: 'news', name: 'Actualités en continu', work: { dev: 115, design: 25, sales: 25 }, value: { newbies: 7, regulars: 7 }, core: true, blurb: 'Les dépêches du jour, achetées à une agence de presse.' },
+    { id: 'weather', name: 'Météo et horoscope', work: { dev: 65, design: 25 }, value: { newbies: 6, regulars: 3 }, core: true, blurb: 'Les rubriques que tout le monde consulte le matin.' },
     { id: 'directory', name: 'Annuaire de sites', work: { dev: 90, design: 20, management: 20 }, value: { newbies: 7, regulars: 3 }, blurb: 'Une sélection de sites classés par thème.' },
     { id: 'webmail', name: 'Messagerie gratuite', work: { dev: 220, design: 30 }, value: { newbies: 8, regulars: 7 }, blurb: 'Une adresse e-mail gratuite : les internautes reviennent chaque jour.' },
     { id: 'chat', name: 'Salons de discussion', work: { dev: 130, design: 20 }, value: { newbies: 5, regulars: 6 }, blurb: 'Discuter en direct avec d’autres internautes.' },
@@ -106,8 +108,8 @@ export const forum: ProductTypeDef = {
     { id: 'posters', name: 'Contributeurs', share: 0.25, wants: { price: 0.5, quality: 0.6, features: 0.8 } },
   ],
   features: [
-    { id: 'boards', name: 'Forums thématiques', work: { dev: 150, design: 40 }, value: { lurkers: 8, posters: 8 }, core: true, blurb: 'Des sujets, des réponses, rangés par thème.' },
-    { id: 'profiles', name: 'Profils membres', work: { dev: 90, design: 40 }, value: { lurkers: 2, posters: 7 }, core: true, blurb: 'Un pseudo, une présentation, la liste de ses messages.' },
+    { id: 'boards', name: 'Forums thématiques', work: { dev: 195, design: 50 }, value: { lurkers: 8, posters: 8 }, core: true, blurb: 'Des sujets, des réponses, rangés par thème.' },
+    { id: 'profiles', name: 'Profils membres', work: { dev: 115, design: 50 }, value: { lurkers: 2, posters: 7 }, core: true, blurb: 'Un pseudo, une présentation, la liste de ses messages.' },
     { id: 'moderation', name: 'Outils de modération', work: { dev: 70, management: 20 }, value: { lurkers: 5, posters: 6 }, requires: ['boards'], blurb: 'Fermer un sujet, avertir ou bannir un membre.' },
     { id: 'private-messages', name: 'Messages privés', work: { dev: 80, design: 15 }, value: { lurkers: 1, posters: 7 }, requires: ['profiles'], blurb: 'Écrire à un membre sans passer par le forum.' },
     { id: 'avatars', name: 'Avatars et signatures', work: { dev: 40, design: 40 }, value: { lurkers: 2, posters: 6 }, requires: ['profiles'], blurb: 'Une image et une petite phrase sous chaque message.' },
@@ -135,8 +137,8 @@ export const search: ProductTypeDef = {
     { id: 'webmasters', name: 'Webmasters et annonceurs', share: 0.2, wants: { price: 0.4, quality: 0.6, features: 0.8 } },
   ],
   features: [
-    { id: 'directory', name: 'Annuaire classé à la main', work: { dev: 100, design: 30, management: 30 }, value: { general: 7, webmasters: 6 }, core: true, blurb: 'Des éditeurs classent les sites par thème.' },
-    { id: 'keywords', name: 'Recherche par mots-clés', work: { dev: 180, design: 30 }, value: { general: 8, webmasters: 4 }, core: true, blurb: 'Taper quelques mots et obtenir une liste de sites.' },
+    { id: 'directory', name: 'Annuaire classé à la main', work: { dev: 130, design: 40, management: 40 }, value: { general: 7, webmasters: 6 }, core: true, blurb: 'Des éditeurs classent les sites par thème.' },
+    { id: 'keywords', name: 'Recherche par mots-clés', work: { dev: 235, design: 40 }, value: { general: 8, webmasters: 4 }, core: true, blurb: 'Taper quelques mots et obtenir une liste de sites.' },
     { id: 'crawler', name: 'Robot d’indexation', work: { dev: 280 }, value: { general: 7, webmasters: 5 }, requires: ['keywords'], blurb: 'Un programme parcourt le web tout seul : des millions de pages au lieu de quelques milliers.' },
     { id: 'ranking', name: 'Classement par popularité des liens', work: { dev: 260 }, value: { general: 9, webmasters: 4 }, requires: ['crawler'], blurb: 'Les pages les plus citées remontent : les résultats deviennent enfin pertinents.' },
     { id: 'paid-listing', name: 'Inscription express payante', work: { dev: 40, sales: 40 }, value: { general: 0, webmasters: 7 }, requires: ['directory'], blurb: 'Les webmasters paient pour être classés en quelques jours.' },
@@ -164,8 +166,8 @@ export const comparator: ProductTypeDef = {
     { id: 'merchants', name: 'Marchands', share: 0.25, wants: { price: 0.8, quality: 0.5, features: 0.6 } },
   ],
   features: [
-    { id: 'catalog', name: 'Fiches produits', work: { dev: 120, design: 50 }, value: { bargain: 7, merchants: 4 }, core: true, blurb: 'Une fiche par produit avec les prix de chaque boutique.' },
-    { id: 'merchant-feeds', name: 'Flux de prix des marchands', work: { dev: 150, sales: 40 }, value: { bargain: 8, merchants: 7 }, core: true, blurb: 'Les boutiques envoient leurs prix chaque nuit.' },
+    { id: 'catalog', name: 'Fiches produits', work: { dev: 155, design: 65 }, value: { bargain: 7, merchants: 4 }, core: true, blurb: 'Une fiche par produit avec les prix de chaque boutique.' },
+    { id: 'merchant-feeds', name: 'Flux de prix des marchands', work: { dev: 195, sales: 50 }, value: { bargain: 8, merchants: 7 }, core: true, blurb: 'Les boutiques envoient leurs prix chaque nuit.' },
     { id: 'search', name: 'Recherche de produits', work: { dev: 70, design: 15 }, value: { bargain: 7, merchants: 3 }, requires: ['catalog'], blurb: 'Retrouver un produit précis parmi des milliers.' },
     { id: 'price-alerts', name: 'Alertes de baisse de prix', work: { dev: 70, design: 10 }, value: { bargain: 7, merchants: 2 }, requires: ['merchant-feeds'], blurb: 'Être prévenu quand le prix tombe sous un seuil.' },
     { id: 'reviews', name: 'Avis de consommateurs', work: { dev: 80, design: 20 }, value: { bargain: 7, merchants: 3 }, requires: ['catalog'], blurb: 'Des tests et des notes écrits par les acheteurs.' },

@@ -4,9 +4,10 @@ import type { GameState, Person, Product, SkillMap, Task } from '../../core/type
 import { dateToDay, isWeekend } from '../../core/util';
 import { DATA } from '../../data';
 import { dispatch, newGame, simulateDays, step } from '../../game';
-import { hourlyPoints, freeDesks, marketSalary, founderManagementShare, randomLook, moraleTarget } from '.';
+import { hourlyPoints, freeDesks, marketSalary, founderManagementShare, randomLook, moraleTarget, personFactor } from '.';
 
-// Stand-in for the products system: work points accumulate on the feature, which goes live when complete.
+// Stand-in for the products system, with its contract: the hour goes to the needed skill the person produces most in
+// (hourlyPoints gives alternatives, not amounts to add up); the feature goes live when complete.
 vi.mock('../products', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../products')>();
   return {
@@ -15,7 +16,9 @@ vi.mock('../products', async (importOriginal) => {
       if (task.kind !== 'feature') return;
       const f = s.products.find((p) => p.id === task.productId)?.features.find((x) => x.id === task.featureId);
       if (!f) return;
-      for (const [k, v] of Object.entries(points) as [keyof SkillMap, number][]) f.done[k] = (f.done[k] ?? 0) + v;
+      const needed = (Object.entries(points) as [keyof SkillMap, number][]).filter(([k]) => (f.done[k] ?? 0) < (f.total[k] ?? 0));
+      const best = needed.sort((a, b) => b[1] - a[1])[0];
+      if (best) f.done[best[0]] = Math.min(f.total[best[0]] ?? 0, (f.done[best[0]] ?? 0) + best[1]);
       if ((Object.entries(f.total) as [keyof SkillMap, number][]).every(([k, v]) => (f.done[k] ?? 0) >= v)) f.status = 'live';
     }),
   };
@@ -128,10 +131,14 @@ describe('production', () => {
     dev.tech = { php4: 6, mysql: 6 };
     dev.traits = ['fast'];
     expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 1.15, 5);
-    // a feature splits the hour between the skills still needed, weighted by the person's level
-    const pts = hourlyPoints(s, DATA, founder(s), { kind: 'feature', productId: 'pr1', featureId: 'listings' });
-    expect(pts.dev!).toBeGreaterThan(pts.design! * 4);
+    // on a feature: what a full hour gives in each skill still needed (the products system spends it on one of them)
+    const f = founder(s);
+    const pts = hourlyPoints(s, DATA, f, { kind: 'feature', productId: 'pr1', featureId: 'listings' });
+    expect(pts.design).toBeCloseTo((3 / 5) * personFactor(s, DATA, f), 5);
+    expect(pts.dev!).toBeGreaterThan(pts.design! * 2);
     expect(pts.sales).toBeUndefined();
+    s.products[0].features[0].done = { dev: 1000 };
+    expect(Object.keys(hourlyPoints(s, DATA, f, { kind: 'feature', productId: 'pr1', featureId: 'listings' }))).toEqual(['design']);
   });
 
   it('lets a lone founder (dev 6) build the core features in 2 to 3 months', () => {
@@ -146,8 +153,8 @@ describe('production', () => {
       if (!next() && !doneDay) doneDay = st.clock.day;
     });
     const days = doneDay - dateToDay(2000, 1, 3);
-    expect(days).toBeGreaterThan(50);
-    expect(days).toBeLessThan(95);
+    expect(days).toBeGreaterThanOrEqual(60);
+    expect(days).toBeLessThanOrEqual(92);
   });
 
   it('takes the founder’s time for management as the team grows', () => {
@@ -309,8 +316,11 @@ describe('recruiting', () => {
     simulateDays(busy, 10);
     expect(lazy.candidates).toHaveLength(0);
     expect(busy.candidates.length).toBeGreaterThan(0);
+    simulateDays(lazy, 15);
     simulateDays(busy, 15);
-    expect(busy.candidates.length + 0).toBeGreaterThan(2);
+    // and more of them: count what the post received (the first ones may already have taken another job)
+    expect(busy.jobs[0].received).toBeGreaterThan(2);
+    expect(busy.jobs[0].received).toBeGreaterThan(lazy.jobs[0].received ?? 0);
   });
 
   it('fires with severance, moves office within the desks, and generates varied looks', () => {

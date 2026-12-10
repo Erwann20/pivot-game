@@ -5,7 +5,10 @@ import type { GameData, GameState, Task } from '../core/types';
 import { FOUNDER_ID } from '../core/util';
 import { DATA } from '../data';
 import { dispatch, newGame, simulateDays, type NewGameSetup } from '../game';
-import { fortune, runwayMonths } from '../systems/finance';
+import { fortune, monthlyCosts, monthlyRevenue, runwayMonths } from '../systems/finance';
+
+/** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
+const HIRE_SALARY = 2700;
 
 export type Strategy = 'passive' | 'prudent' | 'aggressive';
 
@@ -59,10 +62,12 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
     const budget = strategy === 'aggressive' ? 3000 : 800;
     if (p.marketing !== budget && s.company.cash > budget * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget }, data);
   }
-  // work: everyone on features, bugs when there are many
+  // work: everyone on features, bugs when there are many (the founder fixes them while there is no developer)
+  const hasDeveloper = s.people.some((x) => x.role === 'developer');
   for (const person of s.people) {
     const skill = person.skills.design > person.skills.dev ? 'design' : 'dev';
-    let task: Task | null = p.bugs > 25 && person.role === 'developer' ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev');
+    const fixer = person.role === 'developer' || (person.founder && !hasDeveloper);
+    let task: Task | null = p.bugs > 25 && fixer ? { kind: 'bugs', productId: p.id } : nextFeatureTask(s, skill) ?? nextFeatureTask(s, skill === 'dev' ? 'design' : 'dev');
     if (!task && p.stage === 'live') task = person.founder ? { kind: 'sales' } : { kind: 'bugs', productId: p.id };
     if (person.energy < 15) task = { kind: 'rest' };
     if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
@@ -70,22 +75,33 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA):
   // hiring
   const runway = runwayMonths(s, data);
   const maxTeam = strategy === 'aggressive' ? 12 : p.stage === 'live' ? Math.max(2, Math.floor(p.monthRevenue / 1500) + 2) : 1;
-  const wanted = s.people.length < maxTeam && (strategy === 'aggressive' || runway > 9);
-  if (wanted && !s.jobs.length && !s.candidates.length) {
-    run(s, { type: 'team/postJob', role: s.people.length % 3 === 2 ? 'designer' : 'developer', seniority: 'confirmed', techId: 'php4', salaryMax: 2700, channel: 'press' }, data);
+  // checked again after each hire (hiring every interviewed candidate of a post at once is not prudent);
+  // the prudent player only hires when 9 months of runway remain with the new salary
+  const affordable = () => {
+    const burn = monthlyCosts(s, data) + HIRE_SALARY - monthlyRevenue(s);
+    return burn <= 0 || s.company.cash / burn > 9;
+  };
+  const wanted = () => s.people.length < maxTeam && (strategy === 'aggressive' || affordable());
+  if (wanted() && !s.jobs.length && !s.candidates.length) {
+    run(s, { type: 'team/postJob', role: s.people.length % 3 === 2 ? 'designer' : 'developer', seniority: 'confirmed', techId: 'php4', salaryMax: HIRE_SALARY, channel: 'press' }, data);
   }
-  for (const c of s.candidates) {
-    if (!wanted) break;
+  for (const c of [...s.candidates]) {
+    if (!wanted()) break;
     if (!c.interviewed && c.interviewDay === null) run(s, { type: 'team/interview', candidateId: c.id }, data);
     else if (c.interviewed) run(s, { type: 'team/hire', candidateId: c.id, salary: c.ask }, data);
   }
   if (s.people.length >= 4 && s.company.office === 'garage' && s.company.cash > 20000) run(s, { type: 'team/moveOffice', officeId: 'small-office' }, data);
-  // money
-  if (runway < 4 && !s.company.requests.length) {
+  // money (not while an offer waits for an answer)
+  const pendingOffer = s.company.offers.some((o) => o.status === 'pending');
+  // the prudent player borrows once the product is live, to afford its first hire
+  const growthLoan = strategy === 'prudent' && p.stage === 'live' && s.people.length < maxTeam && !s.company.loans.length;
+  if ((runway < 4 || growthLoan) && !s.company.requests.length && !pendingOffer) {
     if (!s.company.loans.length) run(s, { type: 'finance/requestLoan', amount: 40000, months: 48 }, data);
     else run(s, { type: 'finance/requestAngels', amount: 150000, preMoney: 450000 }, data);
   }
   for (const o of s.company.offers) if (o.status === 'pending') run(s, { type: 'finance/acceptOffer', offerId: o.id }, data);
+  // last resort before a negative close: the founder's own savings
+  if (strategy === 'prudent' && runwayMonths(s, data) < 1 && s.founder.cash >= 1000) run(s, { type: 'finance/invest', amount: Math.min(s.founder.cash, 10000) }, data);
 }
 
 export interface BotReport {
