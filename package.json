@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "sim": "vitest run src/engine/balance"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",
@@ -23,6 +25,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "~6.0.3",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "^5.1.2"
   }
 }

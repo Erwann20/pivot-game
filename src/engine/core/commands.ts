@@ -1,0 +1,51 @@
+// Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
+// Each command family is handled by one system (see the router in game.ts).
+import type { Id, Role, Seniority, Task, TechCategory } from './types';
+
+export type TeamCommand =
+  | { type: 'team/assign'; personId: Id; task: Task | null }
+  | { type: 'team/postJob'; role: Role; seniority: Seniority; techId: Id | null; salaryMax: number; channel: Id }
+  | { type: 'team/cancelJob'; jobId: Id }
+  /** plans the interview (the candidate comes to the office) or reveals the skills right away */
+  | { type: 'team/interview'; candidateId: Id }
+  | { type: 'team/hire'; candidateId: Id; salary: number }
+  | { type: 'team/reject'; candidateId: Id }
+  | { type: 'team/setSalary'; personId: Id; salary: number }
+  | { type: 'team/fire'; personId: Id }
+  | { type: 'team/moveOffice'; officeId: Id };
+
+export type ProductCommand =
+  | { type: 'product/create'; name: string; typeId: Id; stack: Record<TechCategory, Id>; featureIds: Id[]; revenueModel: Id }
+  | { type: 'product/addFeature'; productId: Id; featureId: Id; mode: 'careful' | 'fast' }
+  | { type: 'product/removeFeature'; productId: Id; featureId: Id }
+  | { type: 'product/launch'; productId: Id }
+  | { type: 'product/setPrice'; productId: Id; price: number }
+  | { type: 'product/setRevenueModel'; productId: Id; revenueModel: Id }
+  | { type: 'product/setMarketing'; productId: Id; budget: number }
+  | { type: 'product/addServer'; productId: Id }
+  | { type: 'product/removeServer'; productId: Id }
+  | { type: 'product/close'; productId: Id };
+
+export type FinanceCommand =
+  /** founder moves personal money into the company (amount > 0) */
+  | { type: 'finance/invest'; amount: number }
+  | { type: 'finance/requestLoan'; amount: number; months: number }
+  | { type: 'finance/requestAngels'; amount: number; preMoney: number }
+  | { type: 'finance/acceptOffer'; offerId: Id }
+  | { type: 'finance/rejectOffer'; offerId: Id }
+  | { type: 'finance/repayLoan'; loanId: Id }
+  | { type: 'finance/setFounderSalary'; amount: number }
+  /** normal difficulty, after a bankruptcy: start a new company with what is left of the personal money */
+  | { type: 'finance/restart'; companyName: string; investment: number };
+
+export type WorldCommand =
+  | { type: 'world/choose'; eventId: Id; choiceId: Id }
+  | { type: 'world/readNotices'; ids?: Id[] }
+  | { type: 'world/setAutoPause'; on: boolean };
+
+export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand;
+
+export type CommandResult = { ok: true; id?: Id } | { ok: false; reason: string };
+
+export const ok = (id?: Id): CommandResult => ({ ok: true, id });
+export const fail = (reason: string): CommandResult => ({ ok: false, reason });

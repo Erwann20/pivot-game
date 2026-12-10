@@ -1,0 +1,534 @@
+// Shared shapes of the game: the saved state (GameState) and the static content (GameData).
+// The whole game state is plain JSON (no classes, Maps, functions or Dates) so it can be saved as is.
+// Money is in euros (numbers, rounded only for display). Days count from 1 January 2000 (day 0, a Saturday).
+
+export type Id = string;
+
+export type Skill = 'dev' | 'design' | 'sales' | 'management';
+export const SKILLS: Skill[] = ['dev', 'design', 'sales', 'management'];
+export type SkillMap = Record<Skill, number>;
+
+export type Role = 'founder' | 'developer' | 'designer' | 'sales' | 'marketing' | 'support' | 'manager';
+export type Seniority = 'junior' | 'confirmed' | 'senior';
+export type Difficulty = 'normal' | 'hard';
+
+/** Appearance of a 3D figurine (see src/scene). Colours are CSS hex strings. */
+export interface Look {
+  skin: string;
+  hair: string;
+  hairKind: 'short' | 'long' | 'beard' | 'bun';
+  outfit: 'hoodie' | 'tee' | 'shirt';
+  top: string;
+  pants: string;
+  shoes: string;
+  glasses?: boolean;
+}
+
+/** In-game time. hour runs from 8 to 20 (the day shown on screen); work happens 9-18 on weekdays. */
+export interface Clock {
+  day: number;
+  hour: number;
+}
+
+// ——— team ———
+
+export type Task =
+  | { kind: 'feature'; productId: Id; featureId: Id }
+  | { kind: 'bugs'; productId: Id }
+  | { kind: 'debt'; productId: Id }
+  | { kind: 'support'; productId: Id }
+  | { kind: 'sales' }
+  | { kind: 'recruiting' }
+  | { kind: 'training'; techId: Id }
+  | { kind: 'rest' };
+
+export interface Person {
+  id: Id;
+  name: string;
+  role: Role;
+  seniority: Seniority;
+  founder: boolean;
+  look: Look;
+  /** 0..10 */
+  skills: SkillMap;
+  /** tech id -> mastery 0..10 */
+  tech: Record<Id, number>;
+  traits: Id[];
+  /** monthly cost to the company, € (for the founder: the salary he pays himself, 0 at start) */
+  salary: number;
+  /** 0..100 */
+  energy: number;
+  /** 0..100 */
+  morale: number;
+  task: Task | null;
+  /** desk index in the office, -1 when no desk */
+  desk: number;
+  hiredDay: number;
+  /** training in progress: points gained so far toward the next level, per tech */
+  training?: Record<Id, number>;
+}
+
+export interface Candidate {
+  id: Id;
+  name: string;
+  role: Role;
+  seniority: Seniority;
+  look: Look;
+  /** true values, hidden from the player until the interview */
+  skills: SkillMap;
+  /** what the player sees: rough estimate before the interview, true values after */
+  shown: SkillMap;
+  tech: Record<Id, number>;
+  traits: Id[];
+  /** salary asked, € per month */
+  ask: number;
+  /** first day the candidate can start */
+  availableDay: number;
+  /** the candidate drops out after this day */
+  expiresDay: number;
+  jobId: Id | null;
+  interviewed: boolean;
+  /** day of the planned interview (the candidate then stands in the office), null if none */
+  interviewDay: number | null;
+}
+
+export interface JobPost {
+  id: Id;
+  role: Role;
+  seniority: Seniority;
+  techId: Id | null;
+  /** maximum monthly salary offered */
+  salaryMax: number;
+  /** JobChannelDef id */
+  channel: Id;
+  createdDay: number;
+  endsDay: number;
+}
+
+// ——— products and market ———
+
+export type TechCategory = 'lang' | 'db' | 'hosting';
+
+export interface FeatureState {
+  /** FeatureDef id */
+  id: Id;
+  status: 'planned' | 'building' | 'live';
+  mode: 'careful' | 'fast';
+  /** work points needed per skill */
+  total: Partial<SkillMap>;
+  /** work points done per skill */
+  done: Partial<SkillMap>;
+}
+
+export interface ProductMonth {
+  month: number;
+  users: number;
+  revenue: number;
+  quality: number;
+}
+
+export interface Product {
+  id: Id;
+  name: string;
+  /** ProductTypeDef id */
+  typeId: Id;
+  stage: 'building' | 'live' | 'closed';
+  createdDay: number;
+  launchDay: number | null;
+  stack: Record<TechCategory, Id>;
+  features: FeatureState[];
+  /** 0..100 */
+  quality: number;
+  bugs: number;
+  /** technical debt 0..100 */
+  debt: number;
+  users: number;
+  /** RevenueModelDef id */
+  revenueModel: Id;
+  /** meaning depends on the revenue model (price of an option, subscription, commission %...) */
+  price: number;
+  /** marketing budget, € per month */
+  marketing: number;
+  servers: number;
+  /** demand / capacity of the infrastructure (above 1 = outages) */
+  load: number;
+  /** revenue earned since the start of the running month */
+  monthRevenue: number;
+  history: ProductMonth[];
+}
+
+export interface Competitor {
+  id: Id;
+  name: string;
+  typeId: Id;
+  color: string;
+  users: number;
+  /** 0..100 */
+  quality: number;
+  /** 0..1, 0.5 = market price */
+  priceLevel: number;
+  /** € per month */
+  marketing: number;
+  cash: number;
+  techId: Id;
+  foundedDay: number;
+  alive: boolean;
+  /** last notable move, shown to the player */
+  lastMove: string | null;
+}
+
+// ——— money ———
+
+/** One month of accounts. Keys: revenue (positive) and costs (positive amounts): salaries, rent, servers,
+ *  marketing, recruiting, training, interest, other; cash movements outside the P&L: equity, loanIn, loanRepay. */
+export interface Ledger {
+  /** months since January 2000 (0 = January 2000) */
+  month: number;
+  lines: Record<string, number>;
+}
+
+export interface Loan {
+  id: Id;
+  lender: string;
+  principal: number;
+  remaining: number;
+  /** annual rate, 0.07 = 7 % */
+  rate: number;
+  monthly: number;
+  startDay: number;
+  months: number;
+}
+
+export interface Shareholder {
+  id: Id;
+  name: string;
+  kind: 'founder' | 'angel' | 'fund' | 'employees' | 'public';
+  shares: number;
+}
+
+export interface FundingOffer {
+  id: Id;
+  investor: string;
+  kind: 'loan' | 'angel';
+  amount: number;
+  /** equity offers: valuation before the money */
+  preMoney: number | null;
+  /** loans */
+  rate: number | null;
+  months: number | null;
+  conditions: string[];
+  expiresDay: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
+}
+
+/** A funding request being examined by a bank or investors; becomes an offer (or a refusal) on readyDay. */
+export interface FundingRequest {
+  id: Id;
+  kind: 'loan' | 'angel';
+  amount: number;
+  preMoney: number | null;
+  startedDay: number;
+  readyDay: number;
+}
+
+export interface Company {
+  name: string;
+  foundedDay: number;
+  cash: number;
+  /** OfficeDef id */
+  office: Id;
+  capTable: Shareholder[];
+  loans: Loan[];
+  offers: FundingOffer[];
+  requests: FundingRequest[];
+  /** closed months, oldest first */
+  months: Ledger[];
+  /** the running month */
+  current: Ledger;
+  /** post-money of the last round, null before any */
+  lastPostMoney: number | null;
+  /** consecutive month closes with negative cash */
+  negativeMonths: number;
+}
+
+export interface Founder {
+  personId: Id;
+  name: string;
+  /** personal money, € */
+  cash: number;
+  /** 0..100 */
+  reputation: number;
+  /** companies liquidated so far (normal difficulty) */
+  bankruptcies: number;
+}
+
+// ——— world, messages ———
+
+export type Tab = 'bureau' | 'produits' | 'equipe' | 'finances' | 'marche' | 'moi' | 'actus' | 'plus';
+
+export interface UiTarget {
+  tab: Tab;
+  id?: Id;
+}
+
+export interface NewsItem {
+  id: Id;
+  day: number;
+  title: string;
+  body: string;
+  /** what it changes in the game, in one sentence */
+  effect?: string;
+  tag: 'tech' | 'market' | 'economy' | 'competitor' | 'company';
+}
+
+export interface Notice {
+  id: Id;
+  day: number;
+  hour: number;
+  text: string;
+  kind: 'team' | 'product' | 'money' | 'world';
+  read: boolean;
+  target?: UiTarget;
+}
+
+export interface Choice {
+  id: Id;
+  label: string;
+  /** announced consequences */
+  detail: string;
+}
+
+/** A decision that pauses the game until the player picks a choice. */
+export interface PendingEvent {
+  id: Id;
+  /** EventDef id */
+  defId: Id;
+  day: number;
+  title: string;
+  body: string;
+  choices: Choice[];
+  data?: Record<string, string | number>;
+}
+
+export interface LogEntry {
+  day: number;
+  text: string;
+  kind: 'team' | 'product' | 'money' | 'world' | 'milestone';
+}
+
+export interface MonthSnapshot {
+  month: number;
+  cash: number;
+  fortune: number;
+  users: number;
+  revenue: number;
+  costs: number;
+  headcount: number;
+}
+
+export interface GameState {
+  version: 1;
+  seed: number;
+  /** state of the seeded random generator */
+  rng: number;
+  /** counter used to make ids */
+  seq: number;
+  difficulty: Difficulty;
+  /** CountryDef id */
+  country: Id;
+  region: Id;
+  clock: Clock;
+  status: 'playing' | 'bankrupt' | 'over';
+  founder: Founder;
+  company: Company;
+  people: Person[];
+  candidates: Candidate[];
+  jobs: JobPost[];
+  products: Product[];
+  competitors: Competitor[];
+  /** per-game variation of each technology's life cycle (so knowing history is not enough) */
+  techs: Record<Id, { shift: number; scale: number }>;
+  news: NewsItem[];
+  notices: Notice[];
+  log: LogEntry[];
+  event: PendingEvent | null;
+  /** EventDef id -> last day it fired */
+  fired: Record<Id, number>;
+  history: MonthSnapshot[];
+  settings: { autoPause: boolean };
+}
+
+// ——— static content (src/engine/data) ———
+
+/** Piecewise-linear curve: [year, value] points, years may be fractional (2000.5 = early July 2000). */
+export type Curve = [number, number][];
+
+export interface TechDef {
+  id: Id;
+  name: string;
+  category: TechCategory;
+  /** popularity 0..1 by year: shapes the life cycle (emerging, trendy, dominant, declining, obsolete) */
+  curve: Curve;
+  /** how much the curve may move from one game to another (0 = fixed by history) */
+  uncertainty: number;
+  /** development speed multiplier (1 = reference) */
+  devSpeed: number;
+  /** users one server (or one plan for hosted offers) handles, in thousands */
+  capacity: number;
+  /** one-off cost of a server / setup, € */
+  setupCost: number;
+  /** monthly cost per server or plan, € */
+  monthlyCost: number;
+  blurb: string;
+}
+
+export interface SegmentDef {
+  id: Id;
+  name: string;
+  /** share of the product type's potential users */
+  share: number;
+  /** sensitivity 0..1 to price, quality and features */
+  wants: { price: number; quality: number; features: number };
+}
+
+export interface FeatureDef {
+  id: Id;
+  name: string;
+  /** work points per skill (1 point = 1 hour of a skill-5 person) */
+  work: Partial<SkillMap>;
+  /** value 0..10 for each segment id */
+  value: Record<Id, number>;
+  requires?: Id[];
+  /** part of the minimum to launch the product */
+  core?: boolean;
+  fromYear?: number;
+  blurb: string;
+}
+
+export interface RevenueModelDef {
+  id: Id;
+  name: string;
+  blurb: string;
+  /** label of the price setting, e.g. « Prix de l'option » */
+  priceLabel: string;
+  priceUnit: string;
+  defaultPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  /** revenue per user per month at the default price in 2000, € */
+  arpu: number;
+}
+
+export interface CompetitorSeed {
+  name: string;
+  color: string;
+  /** users at the start of the game */
+  users: number;
+  quality: number;
+  priceLevel: number;
+  marketing: number;
+  cash: number;
+  techId: Id;
+  /** year it appears (default: present at start) */
+  fromYear?: number;
+}
+
+export interface ProductTypeDef {
+  id: Id;
+  name: string;
+  blurb: string;
+  fromYear: number;
+  /** share of internet users who could use this kind of product, by year */
+  reach: Curve;
+  segments: SegmentDef[];
+  features: FeatureDef[];
+  revenueModels: Id[];
+  competitors: CompetitorSeed[];
+}
+
+export interface RegionDef {
+  id: Id;
+  name: string;
+  /** multiplier on salaries and rents (1 = national average) */
+  costIndex: number;
+  /** 0..1, how easy it is to meet investors */
+  investors: number;
+}
+
+export interface CountryDef {
+  id: Id;
+  name: string;
+  code: string;
+  /** founder's savings at the start, € */
+  savings: number;
+  /** multiplier on salaries (France = 1) */
+  salaryIndex: number;
+  /** multiplier on rents (France = 1) */
+  rentIndex: number;
+  /** internet users in the country, millions, by year */
+  internetUsers: Curve;
+  regions: RegionDef[];
+}
+
+export interface OfficeDef {
+  id: Id;
+  name: string;
+  desks: number;
+  /** € per month in France in 2000 */
+  rent: number;
+  /** one-off moving cost, € */
+  moveCost: number;
+  /** morale bonus per day spent there (can be negative) */
+  comfort: number;
+  blurb: string;
+}
+
+export interface RoleDef {
+  id: Role;
+  name: string;
+  mainSkill: Skill;
+  /** monthly employer cost in France in 2000, € */
+  salary: Record<Seniority, number>;
+}
+
+export interface TraitDef {
+  id: Id;
+  name: string;
+  blurb: string;
+  /** multipliers / offsets read by the team system */
+  effects: Partial<Record<'output' | 'energyDrain' | 'morale' | 'learning' | 'bugs' | 'salaryAsk', number>>;
+}
+
+export interface JobChannelDef {
+  id: Id;
+  name: string;
+  blurb: string;
+  cost: number;
+  /** days before the first candidates */
+  days: number;
+  candidates: [number, number];
+  /** quality bias of candidates (-1..1) */
+  quality: number;
+}
+
+export interface InvestorDef {
+  id: Id;
+  name: string;
+  kind: 'bank' | 'angel' | 'fund';
+  /** € range they deal in */
+  ticket: [number, number];
+  blurb: string;
+}
+
+export interface GameData {
+  techs: TechDef[];
+  productTypes: ProductTypeDef[];
+  revenueModels: RevenueModelDef[];
+  countries: CountryDef[];
+  offices: OfficeDef[];
+  roles: RoleDef[];
+  traits: TraitDef[];
+  jobChannels: JobChannelDef[];
+  investors: InvestorDef[];
+  names: { first: string[]; last: string[] };
+}
