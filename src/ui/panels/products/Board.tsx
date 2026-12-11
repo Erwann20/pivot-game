@@ -45,7 +45,7 @@ import './board.css';
 type Col = 'ideas' | 'todo' | 'doing' | 'live';
 type Run = ReturnType<typeof useCommand>['run'];
 
-export const KIND_LABEL: Record<CardKind, string> = { feature: 'Nouveauté', improve: 'Amélioration', bugs: 'Bugs', debt: 'Refonte', perf: 'Performances' };
+export const KIND_LABEL: Record<CardKind, string> = { feature: 'Nouveauté', improve: 'Amélioration', bugs: 'Bugs', debt: 'Refonte du code', perf: 'Performances', design: 'Refonte visuelle' };
 
 /** chip of a card: « Nouveauté », or « Invention », « Recherche », « Innovation » for an invented feature */
 export function kindLabel(p: Product, c: Pick<BoardCard, 'kind' | 'featureId'>): string {

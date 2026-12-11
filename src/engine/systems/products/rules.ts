@@ -1,8 +1,9 @@
 // Rules of a product read by the simulation, the finance and the interface: infrastructure, revenue, quality.
 import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, ProductTypeDef, Task, TechCategory, TechDef } from '../../core/types';
 import { clamp, dayToDate, formatMonth, yearOf } from '../../core/util';
-import { adsClimate, arpuTrend, featureAudience, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
+import { adsClimate, arpuTrend, BASIC_MARKETING, featureAudience, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
 import { inventedDef, inventionEffects } from './invent-rules';
+import { opsCoverage } from './ops';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -84,10 +85,15 @@ export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s
   return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu);
 }
 
-/** expected revenue of a month at the current users and price, € */
+/** monthly revenue of the signed contracts running on a day, € (sales pipeline, see deals.ts) */
+export function contractRevenue(p: Product, day: number): number {
+  return (p.deals ?? []).reduce((a, d) => (d.status === 'won' && (d.endDay ?? 0) >= day ? a + d.value : a), 0);
+}
+
+/** expected revenue of a month at the current users and price, plus the signed contracts, € */
 export function monthlyRevenueRate(s: GameState, data: GameData, p: Product): number {
   if (p.stage !== 'live') return 0;
-  return p.users * revenuePerUser(s, data, p) * (1 - (p.downtime ?? 0));
+  return p.users * revenuePerUser(s, data, p) * (1 - (p.downtime ?? 0)) + contractRevenue(p, s.clock.day);
 }
 
 export function daysInMonth(day: number): number {
@@ -97,10 +103,34 @@ export function daysInMonth(day: number): number {
 
 // ——— quality ———
 
-/** support coverage 0..1: one support person full time covers about 8 000 users */
+/** support coverage 0..1: how fast the users get an answer (older saves without operations: the support work stock) */
 export function supportCoverage(p: Product): number {
+  if (p.ops) return opsCoverage(p);
   return clamp((p.support ?? 0) / (5 + p.users / 150), 0, 1);
 }
+
+/** share 0..1 of the design work of the live features done by designers (absent design work counts as done) */
+export function designShare(p: Product): number {
+  let total = 0;
+  let byDesigner = 0;
+  for (const f of p.features) {
+    if (f.status !== 'live') continue;
+    const d = f.total.design ?? 0;
+    total += d;
+    byDesigner += Math.min(d, f.byDesigner ?? 0);
+  }
+  return total > 0 ? byDesigner / total : 0;
+}
+
+/** a live feature whose design was done mostly by a designer: more attractive */
+export function isPolished(f: FeatureState): boolean {
+  const d = f.total.design ?? 0;
+  return d > 0 && (f.byDesigner ?? 0) >= d * 0.5;
+}
+
+/** quality points the design brings: without a designer the quality stays capped well below what a team reaches */
+export const DESIGN_QUALITY = 18;
+export const REDESIGN_QUALITY = 3;
 
 /** average feature level 0..1 over the segments, weighted by their size */
 export function featureScore(data: GameData, p: Product, day: number): number {
@@ -116,7 +146,7 @@ export function featureScore(data: GameData, p: Product, day: number): number {
   return w ? r / w : 0;
 }
 
-/** quality the product tends to, 0..100: polish of its features, bugs, debt, outages, support */
+/** quality the product tends to, 0..100: polish of its features, design, bugs, debt, outages, support */
 export function qualityTarget(s: GameState, data: GameData, p: Product): number {
   const built = p.features.filter((f) => f.status === 'live');
   const careful = built.length ? built.filter((f) => f.mode === 'careful').length / built.length : 1;
@@ -126,8 +156,12 @@ export function qualityTarget(s: GameState, data: GameData, p: Product): number 
   // users left without any support see a worse product; good support lifts it a little
   const support = p.stage === 'live' ? 10 * supportCoverage(p) - 6 : 0;
   const invented = inventionEffects(data, p, s.lab).quality;
-  return clamp(60 + 10 * careful + 8 * featureScore(data, p, s.clock.day) - bugPenalty - debtPenalty - downPenalty + support + invented, 5, 100);
+  const design = DESIGN_QUALITY * designShare(p) + REDESIGN_QUALITY * (p.redesign ?? 0);
+  return clamp(57 + 10 * careful + 8 * featureScore(data, p, s.clock.day) + design - bugPenalty - debtPenalty - downPenalty + support + invented, 5, 100);
 }
+
+/** new users won: +8 % per level of visual redesign */
+export const REDESIGN_CONVERSION = 0.08;
 
 export function productActor(s: GameState, data: GameData, p: Product): Actor {
   const type = typeOf(data, p);
@@ -146,6 +180,10 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     downtime: p.downtime ?? 0,
     support: supportCoverage(p),
     audience: type ? featureAudience(type, p) : 0,
+    satisfaction: p.ops?.satisfaction,
+    awareness: p.ops?.awareness ?? 0,
+    conversion: 1 + REDESIGN_CONVERSION * (p.redesign ?? 0),
+    marketingReturn: BASIC_MARKETING,
   };
 }
 

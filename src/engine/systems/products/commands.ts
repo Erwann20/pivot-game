@@ -22,6 +22,8 @@ import { ensureBoard, handleBoardCommand, isBoardCommand } from './board';
 import { pilotPass } from './pilot';
 import { handleInvent, revealInventions } from './invent';
 import { handleResearch, typeUnlocked } from './innovations';
+import { handleCampaign } from './campaigns';
+import { dropDeal } from './deals';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -50,6 +52,8 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (isBoardCommand(cmd)) return handleBoardCommand(s, ctx, p, cmd, (x) => void pilotPass(s, ctx, x));
   if (cmd.type === 'product/invent') return handleInvent(s, ctx, p, cmd);
   if (cmd.type === 'product/research' || cmd.type === 'product/patent') return handleResearch(s, ctx, p, cmd);
+  if (cmd.type === 'product/launchCampaign' || cmd.type === 'product/stopCampaign') return handleCampaign(s, ctx, p, cmd);
+  if (cmd.type === 'product/dropDeal') return dropDeal(p, cmd.dealId);
 
   switch (cmd.type) {
     case 'product/addFeature': {
@@ -155,6 +159,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
       p.marketing = 0;
       p.load = 0;
       p.gain = 0;
+      for (const c of p.campaigns ?? []) if (c.status === 'prep' || c.status === 'running') c.status = 'stopped';
       ctx.log(users > 0 ? `Fermeture de ${p.name} (${formatNumber(users)} utilisateurs)` : `Abandon de ${p.name}`, 'milestone');
       return ok(p.id);
     }

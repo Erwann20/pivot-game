@@ -48,7 +48,11 @@ export type Task =
   /** products system (board): one card of the board (improvement, bug fixing, refactoring, performance) */
   | { kind: 'card'; productId: Id; cardId: Id }
   /** products system (board): a product manager runs the boards of the products they lead */
-  | { kind: 'pm' };
+  | { kind: 'pm' }
+  /** products system (campaigns): prepares and steers the marketing campaigns of a product */
+  | { kind: 'marketing'; productId: Id }
+  /** team system (roles): the founder leads the company (investors, partners, press, senior hires); founder only */
+  | { kind: 'lead' };
 
 export interface Person {
   id: Id;
@@ -74,6 +78,22 @@ export interface Person {
   hiredDay: number;
   /** training in progress: points gained so far toward the next level, per tech */
   training?: Record<Id, number>;
+  /** added by the team system (roles): what the person did in the running month (see systems/team/output.ts) */
+  output?: PersonOutput;
+  /** added by the team system (roles): what the person did in the last closed month */
+  lastOutput?: PersonOutput;
+}
+
+/** what keys a person's output counts: features delivered, cards done, bugs fixed, incidents solved, tickets answered,
+ *  users brought by campaigns, campaigns run, deals signed and their monthly value, people managed, design points */
+export type OutputKey =
+  | 'features' | 'cards' | 'bugs' | 'incidents' | 'tickets' | 'campaignUsers' | 'campaigns' | 'deals' | 'dealValue'
+  | 'managed' | 'designed' | 'devPts' | 'designPts' | 'reputation';
+
+export interface PersonOutput {
+  /** month index (0 = January 2000) */
+  month: number;
+  v: Partial<Record<OutputKey, number>>;
 }
 
 export interface Candidate {
@@ -134,11 +154,15 @@ export interface FeatureState {
   done: Partial<SkillMap>;
   /** added by the products system (board): level of the live feature, 1 to 3, raised by improvements (absent = 1) */
   level?: number;
+  /** added by the products system (roles): design points done by designers (a feature designed by a designer is more attractive) */
+  byDesigner?: number;
 }
 
 // ——— product board (products system, see systems/products/board.ts) ———
 
-export type CardKind = 'feature' | 'improve' | 'bugs' | 'debt' | 'perf';
+export type CardKind = 'feature' | 'improve' | 'bugs' | 'debt' | 'perf'
+  /** roles: visual redesign and ergonomics (design work), raises conversion and quality */
+  | 'design';
 export type IdeaSource = 'users' | 'reports' | 'competitor' | 'team' | 'player';
 /** what a product manager on autopilot aims for */
 export type Heading = 'growth' | 'revenue' | 'quality' | 'debt';
@@ -255,6 +279,86 @@ export interface Product {
   /** added by the products system (inventions): features invented for this product, research projects included
    *  (their FeatureState uses the same id); absent in older saves */
   inventions?: InventedFeature[];
+  /** added by the products system (ops): the work success brings (support tickets, incidents), satisfaction and
+   *  notoriety; absent in older saves (see systems/products/ops.ts) */
+  ops?: ProductOps;
+  /** added by the products system (campaigns): marketing campaigns, newest first */
+  campaigns?: Campaign[];
+  /** added by the products system (deals): prospects being worked and contracts signed, newest first */
+  deals?: Deal[];
+  /** added by the products system (board): visual redesign level 0 to 3 (designers), raises conversion */
+  redesign?: number;
+}
+
+/** what the users of a live product ask of the team, and how they feel (products system, ops.ts) */
+export interface ProductOps {
+  /** support requests waiting for an answer */
+  tickets: number;
+  /** server incidents open: dev points left on each */
+  incidents: number[];
+  /** 0..100: how happy the users are (support waits, outages, quality) */
+  satisfaction: number;
+  /** 0..100: notoriety (campaigns, press, the founder), fades slowly; raises the organic growth */
+  awareness: number;
+  /** smoothed daily arrivals: support tickets, bugs reported */
+  ticketsIn: number;
+  bugsIn: number;
+  /** incidents opened over about the last 30 days (fading count) */
+  incidentsRecent: number;
+  /** running month: tickets answered, tickets abandoned, users who left because of it, incidents, bugs reported */
+  month?: { answered: number; abandoned: number; lostUsers: number; incidents: number; bugsIn: number };
+}
+
+/** a marketing campaign: prepared by marketing work, then run for some days with a budget (campaigns.ts) */
+export interface Campaign {
+  id: Id;
+  /** CampaignChannelDef id */
+  channel: Id;
+  /** total budget, € */
+  budget: number;
+  days: number;
+  status: 'prep' | 'running' | 'done' | 'stopped';
+  /** marketing work points needed to prepare it, and done */
+  prep: number;
+  prepDone: number;
+  createdDay: number;
+  startDay: number | null;
+  endDay?: number;
+  /** € spent, users won, notoriety added so far */
+  spent: number;
+  users: number;
+  awareness: number;
+  /** steering work done today (marketing points) */
+  steer?: number;
+  /** average steering quality 0..1 over the running days */
+  craft?: number;
+  /** running days counted in craft */
+  runDays?: number;
+  /** Person id of who prepared or steered it last (credited with its users) */
+  by?: Id;
+}
+
+/** a business deal of the sales pipeline (deals.ts) */
+export interface Deal {
+  id: Id;
+  /** advertiser (ads), partner, business client, key account */
+  kind: 'advertiser' | 'partner' | 'business' | 'key';
+  name: string;
+  /** € per month once signed */
+  value: number;
+  /** sales work points to close it, and done */
+  work: number;
+  done: number;
+  status: 'lead' | 'won' | 'lost' | 'ended';
+  day: number;
+  /** a lead nobody works on goes away after this day */
+  expiresDay: number;
+  /** signed: the contract runs until this day */
+  endDay?: number;
+  /** partners: users brought when signed */
+  users?: number;
+  /** Person id of who worked on it last */
+  by?: Id;
 }
 
 export interface Competitor {
@@ -466,6 +570,13 @@ export interface GameState {
   salesPush?: number;
   /** added by the products system (inventions): where each breakthrough innovation stands in this game; absent in older saves */
   lab?: InnovationLab;
+  /** added by the team system (roles): what each role brought in the last closed month (one line per role) */
+  teamReport?: TeamReport;
+}
+
+export interface TeamReport {
+  month: number;
+  lines: { role: Role; people: number; text: string }[];
 }
 
 // ——— static content (src/engine/data) ———
@@ -677,6 +788,27 @@ export interface GameData {
   innovations?: InnovationDef[];
   /** optional (inventions): technologies of the world that make innovations possible */
   enablers?: EnablerDef[];
+  /** optional (campaigns): marketing channels of each era */
+  campaignChannels?: CampaignChannelDef[];
+}
+
+/** a marketing channel (directories, press, banners, paid search, social networks...) */
+export interface CampaignChannelDef {
+  id: Id;
+  name: string;
+  blurb: string;
+  fromYear: number;
+  toYear?: number;
+  /** cost per user won compared with the era's (1 = the era's cost) */
+  cpa: number;
+  /** notoriety points added per 1 000 € spent */
+  awareness: number;
+  /** marketing work points to prepare it */
+  prep: number;
+  /** budget range, € (2000 prices) */
+  budget: [number, number];
+  /** usual duration, days */
+  days: number;
 }
 
 // ——— inventions (products system, see systems/products/invent*.ts and innovations.ts) ———

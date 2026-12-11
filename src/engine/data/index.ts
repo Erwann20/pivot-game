@@ -2,7 +2,7 @@
 import type { GameData } from '../core/types';
 import { COUNTRIES, DEFAULT_NAMES } from './countries';
 import { MORE_COUNTRIES, MORE_INVESTORS } from './countries-more';
-import { INVESTORS, JOB_CHANNELS, OFFICES, REVENUE_MODELS, ROLES, TRAITS } from './economy';
+import { CAMPAIGN_CHANNELS, INVESTORS, JOB_CHANNELS, OFFICES, REVENUE_MODELS, ROLES, TRAITS } from './economy';
 import { PRODUCT_CATEGORIES } from './categories';
 import { withCommonFeatures } from './features-common';
 import { EARLY_TYPES } from './products-early';
@@ -27,6 +27,7 @@ export const DATA: GameData = {
   productCategories: PRODUCT_CATEGORIES,
   innovations: INNOVATIONS,
   enablers: ENABLERS,
+  campaignChannels: CAMPAIGN_CHANNELS,
 };
 
 export { COMMON_FEATURES, type CommonFeatureDef } from './features-common';

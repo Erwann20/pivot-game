@@ -1,5 +1,5 @@
 // Revenue models, offices, roles, traits, recruiting channels and investors.
-import type { InvestorDef, JobChannelDef, OfficeDef, RevenueModelDef, RoleDef, TraitDef } from '../core/types';
+import type { CampaignChannelDef, InvestorDef, JobChannelDef, OfficeDef, RevenueModelDef, RoleDef, TraitDef } from '../core/types';
 
 export const REVENUE_MODELS: RevenueModelDef[] = [
   { id: 'ads', name: 'Publicité', blurb: 'Des bannières sur les pages : gratuit pour les visiteurs, rapporte selon l’audience.', priceLabel: 'Bannières par page', priceUnit: 'bannières', defaultPrice: 2, minPrice: 0, maxPrice: 5, arpu: 0.12 },
@@ -83,4 +83,18 @@ export const INVESTORS: InvestorDef[] = [
   // Everywhere
   { id: 'sillon', name: 'Sillon Capital', kind: 'fund', ticket: [1000000, 10000000], blurb: 'Un fonds de capital-risque européen, pour plus tard.' },
   { id: 'atlas-angels', name: 'Réseau Atlas', kind: 'angel', ticket: [20000, 250000], blurb: 'Un réseau d’anges qui investit à distance, dans plusieurs pays.' },
+];
+
+/** Marketing channels of each era (campaigns, see systems/products/campaigns.ts). cpa: cost per user won compared with the
+ *  era's; awareness: notoriety points per 1 000 € spent; prep: marketing work points to prepare the campaign. */
+export const CAMPAIGN_CHANNELS: CampaignChannelDef[] = [
+  { id: 'directories', name: 'Référencement', blurb: 'Inscrire le site dans les annuaires et les moteurs de recherche, soigner les mots-clés : peu cher, ça dure.', fromYear: 1995, toYear: 2008, cpa: 0.75, awareness: 3, prep: 14, budget: [300, 3000], days: 60 },
+  { id: 'press', name: 'Relations presse', blurb: 'Communiqués, rendez-vous avec les journalistes, démonstrations : beaucoup de travail, peu d’argent, une vraie notoriété.', fromYear: 1995, cpa: 0.6, awareness: 14, prep: 30, budget: [500, 4000], days: 30 },
+  { id: 'partners', name: 'Partenariats', blurb: 'Échanges de liens et opérations communes avec des sites voisins : des visiteurs déjà intéressés.', fromYear: 1995, cpa: 0.8, awareness: 4, prep: 22, budget: [1000, 8000], days: 45 },
+  { id: 'fair', name: 'Salon professionnel', blurb: 'Un stand sur un salon : cher, mais on y rencontre la presse, des partenaires et des milliers de curieux.', fromYear: 1995, cpa: 1.4, awareness: 9, prep: 30, budget: [4000, 20000], days: 14 },
+  { id: 'banners', name: 'Bannières', blurb: 'Acheter de l’espace publicitaire sur les grands portails : rapide et simple, vite oublié.', fromYear: 1995, toYear: 2012, cpa: 1, awareness: 1.5, prep: 8, budget: [1000, 30000], days: 30 },
+  { id: 'paid-search', name: 'Mots-clés payants', blurb: 'Des annonces à côté des résultats de recherche, payées au clic : précis, mesurable, mais les enchères montent.', fromYear: 2002, cpa: 0.7, awareness: 1, prep: 10, budget: [500, 40000], days: 30 },
+  { id: 'social', name: 'Réseaux sociaux', blurb: 'Une page, des publications et de la publicité ciblée sur les réseaux sociaux.', fromYear: 2007, cpa: 0.65, awareness: 3, prep: 16, budget: [500, 40000], days: 30 },
+  { id: 'mobile-ads', name: 'Publicité mobile', blurb: 'Des annonces dans les applications et les boutiques d’applications.', fromYear: 2010, cpa: 0.85, awareness: 1.5, prep: 10, budget: [1000, 60000], days: 30 },
+  { id: 'influencers', name: 'Influenceurs', blurb: 'Des créateurs suivis par des milliers de gens présentent ton produit : notoriété forte, résultats inégaux.', fromYear: 2012, cpa: 0.9, awareness: 6, prep: 24, budget: [2000, 50000], days: 30 },
 ];

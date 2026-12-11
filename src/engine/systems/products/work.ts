@@ -8,6 +8,11 @@ import { finishCard } from './board';
 import { inventionLive, noteCraft } from './invent';
 import { inventionOf } from './invent-rules';
 import { researchDone } from './innovations';
+import { craftMul, debtMul, roleBugMul } from './crafts';
+import { answerTickets } from './ops';
+import { workDeals } from './deals';
+import { workCampaign } from './campaigns';
+import { recordOutput } from '../team/output';
 
 /** fast mode: progress multiplier */
 export const FAST_SPEED = 1.35;
@@ -55,7 +60,9 @@ export function debtSlowdown(p: Product): number {
 export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, points: Partial<SkillMap>): void {
   if (task.kind === 'sales') {
     if (!s.products.some((p) => p.stage === 'live')) return;
-    s.salesPush = (s.salesPush ?? 0) + usable(points, ['sales']).amount;
+    // the sales pipeline first (deals.ts); what is left goes to prospecting users
+    const left = workDeals(s, ctx, person, usable(points, ['sales']).amount);
+    s.salesPush = (s.salesPush ?? 0) + left;
     return;
   }
   if (!('productId' in task)) return;
@@ -67,8 +74,9 @@ export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, po
       return workFeature(s, ctx, person, p, task.featureId, points);
     case 'bugs': {
       if (p.bugs <= 0) return;
-      const fixed = (usable(points, ['dev']).amount / POINTS_PER_BUG) * debtSlowdown(p);
+      const fixed = Math.min(p.bugs, (usable(points, ['dev']).amount / POINTS_PER_BUG) * debtSlowdown(p));
       p.bugs = Math.max(0, p.bugs - fixed);
+      recordOutput(s, person, 'bugs', fixed);
       if (p.bugs < 0.5 && fixed > 0) {
         p.bugs = 0;
         ctx.notify(`Plus aucun bug connu sur ${p.name}.`, 'product', { tab: 'produits', id: p.id });
@@ -86,9 +94,12 @@ export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, po
     }
     case 'support': {
       if (p.stage !== 'live') return;
-      p.support = (p.support ?? 0) + usable(points, ['sales']).amount;
+      // the support work answers the users' tickets (ops.ts); the old support stock is kept for older saves
+      answerTickets(s, person, p, usable(points, ['sales']).amount);
       return;
     }
+    case 'marketing':
+      return workCampaign(s, ctx, person, p, usable(points, ['sales']).amount);
     case 'card':
       return workCard(s, ctx, person, p, task.cardId, points);
   }
@@ -110,21 +121,29 @@ function workCard(s: GameState, ctx: Ctx, person: Person, p: Product, cardId: st
   let progress = pick.amount;
   if (c.kind === 'bugs') {
     progress *= debtSlowdown(p);
-    p.bugs = Math.max(0, p.bugs - progress / POINTS_PER_BUG);
+    const fixed = Math.min(p.bugs, progress / POINTS_PER_BUG);
+    p.bugs = Math.max(0, p.bugs - fixed);
+    recordOutput(s, person, 'bugs', fixed);
   } else if (c.kind === 'debt') {
     p.debt = Math.max(0, p.debt - progress * DEBT_PER_POINT);
+  } else if (c.kind === 'design') {
+    // a visual redesign: a designer's job (crafts.ts), no bug, no debt
+    progress *= craftMul(person, 'redesign');
+    recordOutput(s, person, 'designPts', progress);
   } else {
     const mode = c.mode ?? 'careful';
     progress *= (mode === 'fast' ? FAST_SPEED : 1) * debtSlowdown(p);
     const polish = c.kind === 'improve' ? IMPROVE_BUGS : 1;
-    p.bugs += progress * BUG_RATE * polish * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
-    p.debt = Math.min(100, p.debt + progress * DEBT_RATE[mode]);
+    p.bugs += progress * BUG_RATE * polish * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * (1 + p.debt / 60);
+    p.debt = Math.min(100, p.debt + progress * DEBT_RATE[mode] * debtMul(person));
+    recordOutput(s, person, k === 'design' ? 'designPts' : 'devPts', progress);
   }
   done[k] = Math.min(total[k] ?? 0, (done[k] ?? 0) + progress);
   const finished = (Object.keys(total) as Skill[]).every((x) => (done[x] ?? 0) >= (total[x] ?? 0));
   if (finished || (c.kind === 'bugs' && p.bugs < 0.5) || (c.kind === 'debt' && p.debt < 0.5)) {
     if (c.kind === 'bugs' && p.bugs < 0.5) p.bugs = 0;
     if (c.kind === 'debt' && p.debt < 0.5) p.debt = 0;
+    recordOutput(s, person, c.kind === 'design' ? 'designed' : 'cards', 1);
     finishCard(s, ctx, p, c);
   }
 }
@@ -146,13 +165,20 @@ function workFeature(s: GameState, ctx: Ctx, person: Person, p: Product, feature
   const fast = f.mode === 'fast';
   const progress = pick.amount * (fast ? FAST_SPEED : 1) * debtSlowdown(p);
   const k = pick.skill;
+  const room = Math.max(0, (f.total[k] ?? 0) - (f.done[k] ?? 0));
   f.done[k] = Math.min(f.total[k] ?? 0, (f.done[k] ?? 0) + progress);
   f.status = 'building';
+  // design done by a designer gives the feature its polish (more attractive, see POLISH_VALUE)
+  if (k === 'design' && person.role === 'designer') f.byDesigner = (f.byDesigner ?? 0) + Math.min(room, progress);
   noteCraft(p, featureId, person, k, progress);
-  p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
-  p.debt = Math.min(100, p.debt + progress * DEBT_RATE[f.mode]);
+  p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * (1 + p.debt / 60);
+  p.debt = Math.min(100, p.debt + progress * DEBT_RATE[f.mode] * debtMul(person));
+  recordOutput(s, person, k === 'design' ? 'designPts' : 'devPts', Math.min(room, progress));
 
-  if ((Object.keys(f.total) as Skill[]).every((x) => (f.done[x] ?? 0) >= (f.total[x] ?? 0))) finishFeature(s, ctx, p, featureId);
+  if ((Object.keys(f.total) as Skill[]).every((x) => (f.done[x] ?? 0) >= (f.total[x] ?? 0))) {
+    recordOutput(s, person, 'features', 1);
+    finishFeature(s, ctx, p, featureId);
+  }
 }
 
 function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): void {

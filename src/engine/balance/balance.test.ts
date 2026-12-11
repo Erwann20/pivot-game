@@ -18,8 +18,8 @@ describe('balance', () => {
       const reports = [1, 2, 3].map((seed) => playBot(strategy, seed, 5));
       for (const r of reports) {
         out(`\n${strategy} · graine ${r.seed} · ${r.status} au ${formatDate(r.endDay)} · lancement ${r.launchDay === null ? 'jamais' : formatDate(r.launchDay)}`);
-        out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune');
-        for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune].map((v) => String(v).padStart(11)).join(' '));
+        out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune     qualité  satisf.  contrats  métiers');
+        for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune, row.quality, row.satisfaction, row.contracts].map((v) => String(v).padStart(11)).join(' ') + '  ' + row.roles);
         if (r.inventions || r.innovations.length) out(`inventions en ligne : ${r.inventions} · innovations : ${r.innovations.join(', ') || 'aucune'}`);
       }
       if (strategy !== 'passive') {

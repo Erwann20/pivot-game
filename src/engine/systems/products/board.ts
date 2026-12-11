@@ -23,7 +23,7 @@ import type {
 } from '../../core/types';
 import { SKILLS } from '../../core/types';
 import { clamp, formatNumber, weekday, yearOf } from '../../core/util';
-import { featureBlock, featureDef, PERF_CAPACITY, typeOf } from './rules';
+import { featureBlock, featureDef, PERF_CAPACITY, REDESIGN_CONVERSION, typeOf } from './rules';
 import { featureOpen, LEVEL_VALUE } from '../market/model';
 
 // ——— tuning ———
@@ -36,6 +36,9 @@ export const IMPROVE_WORK: Record<number, number> = { 2: 0.5, 3: 0.8 };
 /** dev points of each performance level (index = level reached) */
 export const PERF_WORK = [0, 60, 100, 160];
 export const MAX_PERF = 3;
+/** design points of each visual redesign level (index = level reached); designers do it far better (crafts.ts) */
+export const REDESIGN_WORK = [0, 70, 110, 160];
+export const MAX_REDESIGN = 3;
 /** cards in « À faire » and « En cours » together */
 export const MAX_CARDS = 12;
 export const MAX_IDEAS = 8;
@@ -217,6 +220,8 @@ export function cardTitle(data: GameData, p: Product, c: Pick<BoardCard, 'kind' 
       return c.amount ? `Refonte (dette ${formatNumber(c.amount)})` : 'Refonte du code';
     case 'perf':
       return `Performances, niveau ${c.level ?? 1}`;
+    case 'design':
+      return `Refonte visuelle, niveau ${c.level ?? 1}`;
   }
 }
 
@@ -256,6 +261,10 @@ export function cardRefusal(s: GameState, data: GameData, p: Product, kind: Card
     case 'perf':
       if ((p.perf ?? 0) >= MAX_PERF) return `Les performances de ${p.name} sont déjà au plus haut.`;
       if (cards.some((c) => c.kind === 'perf')) return 'Un travail de performance est déjà prévu.';
+      return null;
+    case 'design':
+      if ((p.redesign ?? 0) >= MAX_REDESIGN) return `${p.name} a déjà eu toutes ses refontes visuelles.`;
+      if (cards.some((c) => c.kind === 'design')) return 'Une refonte visuelle est déjà prévue.';
       return null;
   }
 }
@@ -310,6 +319,12 @@ export function addCard(
       const level = (p.perf ?? 0) + 1;
       const keep = from?.kind === 'perf' && from.level === level ? from.done : undefined;
       card = { id: ctx.id('c'), kind, level, mode, total: { dev: PERF_WORK[level] }, done: { ...(keep ?? {}) }, by: opts.by, addedDay: day, ...extra };
+      break;
+    }
+    case 'design': {
+      const level = (p.redesign ?? 0) + 1;
+      const keep = from?.kind === 'design' && from.level === level ? from.done : undefined;
+      card = { id: ctx.id('c'), kind, level, total: { design: REDESIGN_WORK[level] }, done: { ...(keep ?? {}) }, by: opts.by, addedDay: day, ...extra };
       break;
     }
   }
@@ -381,6 +396,8 @@ export function ideaStale(p: Product, i: BoardIdea): boolean {
       return p.debt < 1;
     case 'perf':
       return (p.perf ?? 0) >= MAX_PERF;
+    case 'design':
+      return (p.redesign ?? 0) >= MAX_REDESIGN;
   }
 }
 
@@ -575,6 +592,11 @@ export function finishCard(s: GameState, ctx: Ctx, p: Product, c: BoardCard): vo
     case 'debt':
       ctx.log(`${p.name} : refonte terminée`, 'product');
       ctx.notify(`La refonte de ${p.name} est terminée : dette ${Math.round(p.debt)} sur 100.`, 'product', target);
+      break;
+    case 'design':
+      p.redesign = Math.max(p.redesign ?? 0, c.level ?? 1);
+      ctx.notify(`${p.name} a un nouveau visage : refonte visuelle niveau ${p.redesign}, ${Math.round(REDESIGN_CONVERSION * 100 * p.redesign)} % de nouveaux utilisateurs en plus.`, 'product', target);
+      ctx.log(`${p.name} : refonte visuelle terminée (niveau ${p.redesign})`, 'product');
       break;
   }
 }

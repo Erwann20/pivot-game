@@ -20,6 +20,10 @@ export const MARKETING_KNEE = 20000;
 export const ARPU_TREND: Curve = [[2000, 1], [2002, 1.4], [2004, 2.2], [2006, 3.2], [2010, 4.5], [2020, 6]];
 /** users brought by one point of sales work (prospecting) */
 export const SALES_USERS = 5;
+/** return of the basic advertising budget (no marketer, no campaign) compared with a steered campaign at the era's cost */
+export const BASIC_MARKETING = 0.6;
+/** organic discovery multiplier at full notoriety: 1 + AWARENESS_GAIN */
+export const AWARENESS_GAIN = 1.8;
 
 // ——— lookups ———
 
@@ -89,6 +93,14 @@ export interface Actor {
   churn?: number;
   /** extra audience (new languages...): share of new users won on top, 0 by default */
   audience?: number;
+  /** player products (ops): users' satisfaction 0..100; when set it drives churn and word of mouth instead of support */
+  satisfaction?: number;
+  /** notoriety 0..100: raises the organic discovery */
+  awareness?: number;
+  /** multiplier on the new users won (visual redesign) */
+  conversion?: number;
+  /** return of the advertising budget (the player's basic budget: BASIC_MARKETING), 1 by default */
+  marketingReturn?: number;
 }
 
 // ——— features ———
@@ -128,7 +140,9 @@ export function featureWeight(f: FeatureDef, year: number): number {
 /** feature level of each segment for a product, 0..MAX_FEATURE_LEVEL (diminishing returns, see FEATURE_CURVE) */
 export function featureLevels(type: ProductTypeDef, product: Product, year: number): Record<Id, number> {
   // live feature id -> value multiplier of its level (product board improvements: 1, 1.07, 1.12)
-  const live = new Map(product.features.filter((f) => f.status === 'live').map((f) => [f.id, LEVEL_VALUE[f.level ?? 1] ?? 1]));
+  // (a feature designed by a designer is more attractive: POLISH_VALUE)
+  const polished = (f: Product['features'][number]) => (f.total.design ?? 0) > 0 && (f.byDesigner ?? 0) >= (f.total.design ?? 0) * 0.5;
+  const live = new Map(product.features.filter((f) => f.status === 'live').map((f) => [f.id, (LEVEL_VALUE[f.level ?? 1] ?? 1) * (polished(f) ? POLISH_VALUE : 1)]));
   const out: Record<Id, number> = {};
   for (const seg of type.segments) {
     let all = 0;
@@ -151,6 +165,8 @@ export function featureAudience(type: ProductTypeDef, product: Product): number 
   return Math.min(MAX_AUDIENCE, a);
 }
 
+/** value multiplier of a live feature whose design was done by a designer */
+export const POLISH_VALUE = 1.12;
 /** value multiplier of a live feature by level (index = level), see the product board */
 export const LEVEL_VALUE = [0, 1, 1.07, 1.12];
 /** improvements can lift a segment's feature level above 1 (everything built), up to this */
@@ -260,11 +276,23 @@ export function relativeAttraction(a: Actor, m: MarketContext): number {
 }
 
 /** users per day bought by a monthly marketing budget (diminishing returns past MARKETING_KNEE).
- *  money: what money is worth in the country compared with France (users cost less where they bring less). */
-export function marketingUsersPerDay(budget: number, year: number, money = 1): number {
+ *  money: what money is worth in the country compared with France (users cost less where they bring less).
+ *  basic: the player's basic advertising budget, without a marketer (poorer return, see BASIC_MARKETING). */
+export function marketingUsersPerDay(budget: number, year: number, money = 1, ret = 1): number {
   if (budget <= 0) return 0;
   const b = budget / money;
-  return b / curveAt(CPA_TREND, year) / 30 / Math.sqrt(1 + b / MARKETING_KNEE);
+  return (b / curveAt(CPA_TREND, year) / 30 / Math.sqrt(1 + b / MARKETING_KNEE)) * ret;
+}
+
+/** churn multiplier of the users' satisfaction: 0.77 at 70 (well served), 0.6 when delighted, x1.8 at 35, x2.2 at 25 */
+export function satisfactionChurn(sat: number): number {
+  const x = 1 - clamp(sat, 0, 100) / 100;
+  return 0.5 + 3 * x * x;
+}
+
+/** word of mouth multiplier of the users' satisfaction (reviews): 1 at 70, 0.2 at 35, nothing when fed up */
+export function satisfactionWord(sat: number): number {
+  return clamp((sat - 25) / 45, 0, 1.5);
 }
 
 /** how the player's country compares with France: market size (internet users) and money (revenue per user, costs) */
@@ -282,7 +310,7 @@ export function churnRate(a: Actor, rel: number): number {
     BASE_CHURN *
     (1 + Math.max(0, 60 - a.quality) / 20) *
     (1 + 4 * a.downtime) *
-    (1.3 - 0.5 * a.support) *
+    (a.satisfaction !== undefined ? satisfactionChurn(a.satisfaction) : 1.3 - 0.5 * a.support) *
     (1 + Math.max(0, a.priceLevel - 0.5) * 1.2) *
     Math.sqrt(clamp(1 / rel, 0.6, 2)) *
     (a.churn ?? 1)
@@ -293,21 +321,27 @@ export interface Flow {
   gain: number;
   lost: number;
   rel: number;
+  /** part of the gain that came from the campaigns */
+  campaign: number;
 }
 
-/** users won and lost in one day. extra: users brought directly (sales work) before the market filter. */
-export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0): Flow {
+/** users won and lost in one day. extra: users brought directly (sales work) before the market filter; campaign: users a
+ *  day the player's campaigns bring before the market filter. */
+export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0, campaign = 0): Flow {
   const rel = relativeAttraction(a, m);
   // an actor that reaches further (inventions) finds more newcomers and more room
   const reach = a.reach ?? 1;
   const room = reach > 1 && m.potential > 0 ? clamp(1 - m.totalUsers / (m.potential * reach), 0, 1) : m.room;
-  const organic = m.potential * ORGANIC_RATE * reach;
-  const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5);
-  const mkt = marketingUsersPerDay(a.marketing, m.year, m.money ?? 1);
+  const organic = m.potential * ORGANIC_RATE * reach * (1 + (AWARENESS_GAIN * (a.awareness ?? 0)) / 100);
+  const word = a.satisfaction !== undefined ? satisfactionWord(a.satisfaction) : 1;
+  const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5) * word;
+  const mkt = marketingUsersPerDay(a.marketing, m.year, m.money ?? 1, a.marketingReturn ?? 1);
   const noise = rng ? clamp(1 + 0.15 * rng.gauss(), 0.5, 1.5) : 1;
-  const up = (1 - 0.7 * a.downtime) * (1 + (a.audience ?? 0));
+  const up = (1 - 0.7 * a.downtime) * (1 + (a.audience ?? 0)) * (a.conversion ?? 1);
   // newcomers who compare offers follow the attraction; friends' advice and sales visits a bit less
-  const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * room * up * noise;
+  const k = room * up * noise;
+  const fromCampaign = campaign * rel * k;
+  const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * k + fromCampaign;
   const lost = a.users * churnRate(a, rel);
-  return { gain: Math.max(0, gain), lost, rel };
+  return { gain: Math.max(0, gain), lost, rel, campaign: fromCampaign };
 }
