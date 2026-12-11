@@ -110,7 +110,14 @@ export type InfraCommand =
   /** moves a product to a site, to the cloud ('cloud') or back to its hosting offer (null) */
   | { type: 'infra/host'; productId: Id; host: Id | null };
 
-export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand;
+/** crises (systems/crises), routed with the world's prefix */
+export type CrisisCommand =
+  /** answers an open crisis */
+  | { type: 'world/respond'; crisisId: Id; responseId: Id }
+  /** closes the card of a grave crisis without answering: time goes on, the deadline still runs */
+  | { type: 'world/crisisLater'; crisisId: Id };
+
+export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand;
 
 export type CommandResult = { ok: true; id?: Id } | { ok: false; reason: string };
 
