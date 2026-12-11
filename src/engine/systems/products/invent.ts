@@ -34,7 +34,9 @@ export const AMBITION_NAME: Record<Ambition, string> = { small: 'Petite', medium
 /** invented ideas waiting in « Idées » at most, per product */
 const MAX_INVENTED_IDEAS = 2;
 /** days between two inventions of a product manager on autopilot */
-const PM_INVENT_DAYS = 5;
+const PM_INVENT_DAYS = 20;
+/** a team doesn't bother inventing for an angle that would bring less than this share of a first invention */
+const MIN_RETURN = 0.25;
 const MAX_NAME = 60;
 
 // ——— names ———
@@ -236,7 +238,16 @@ function pickWeighted<T>(ctx: Ctx, items: { item: T; w: number }[]): T | null {
 }
 
 /** angles the product needs now, weighted (a heading of a product manager leans them) */
-function angleWeights(p: Product, heading?: Heading): { item: InventionAngle; w: number }[] {
+function angleWeights(data: GameData, p: Product, heading?: Heading): { item: InventionAngle; w: number }[] {
+  // a team aims where the returns are best, and leaves exhausted angles alone
+  const ret = (a: InventionAngle) => {
+    const r = nextReturn(data, p, a, []);
+    return r < MIN_RETURN ? 0 : r;
+  };
+  return angleLean(p, heading).map((x) => ({ item: x.item, w: x.w * ret(x.item) }));
+}
+
+function angleLean(p: Product, heading?: Heading): { item: InventionAngle; w: number }[] {
   const lean: Record<Heading, Partial<Record<InventionAngle, number>>> = {
     growth: { attract: 2, segment: 1.6 },
     revenue: { monetize: 2.5, retain: 1.3 },
@@ -256,7 +267,7 @@ function angleWeights(p: Product, heading?: Heading): { item: InventionAngle; w:
 function draftInvention(s: GameState, ctx: Ctx, p: Product, author: Person | undefined, heading?: Heading): InventedFeature | null {
   const type = typeOf(ctx.data, p);
   if (!type) return null;
-  const angle = pickWeighted(ctx, angleWeights(p, heading));
+  const angle = pickWeighted(ctx, angleWeights(ctx.data, p, heading));
   if (!angle) return null;
   const senior = author?.role === 'product' && author.seniority === 'senior';
   const ambition = pickWeighted<Ambition>(ctx, [

@@ -46,6 +46,10 @@ export const PATENT_DAYS = 180;
 export const PATENT_COST = 9000;
 /** an arrival announced more than this late (years) goes in silently (start of a game, older saves) */
 const SILENT_AFTER = 0.25;
+/** users the competitor who brings an innovation to market wins at once (the others a quarter of it), and when the
+ *  competitors copy the player's: a flavour, the market model was balanced without them */
+const ARRIVAL_BOOST = 1.06;
+const COPY_BOOST = 1.05;
 
 const DAYS_PER_MONTH = 30.4;
 
@@ -352,10 +356,10 @@ function boost(s: GameState, data: GameData, def: InnovationDef, lead: number): 
   const list = adopters(s, data, def);
   const first = list[0];
   for (const c of list) {
-    const k = c === first ? lead : 1.04;
+    const k = c === first ? lead : 1 + (lead - 1) / 4;
     c.users = Math.round(c.users * k);
     if (c === first) {
-      c.quality = clamp(c.quality + 3, 25, 85);
+      c.quality = clamp(c.quality + 1, 25, 85);
       c.lastMove = `lance ${lower(def.name)}`;
       c.lastMoveDay = s.clock.day;
     }
@@ -375,7 +379,7 @@ export function innovationsDay(s: GameState, ctx: Ctx): void {
       if (def.year > year) continue;
       lab.states[def.id] = { by: 'world', day: s.clock.day };
       if (year - def.year > SILENT_AFTER) continue;
-      const who = boost(s, data, def, 1.2);
+      const who = boost(s, data, def, ARRIVAL_BOOST);
       ctx.news({
         title: who ? `Nouveauté chez ${who} : ${lower(def.name)}` : `Nouveauté sur le web : ${lower(def.name)}`,
         body: `${def.blurb} ${who ? `${who} en fait son argument et les utilisateurs affluent.` : 'Une jeune société étrangère le lance, et tout le secteur regarde.'}`,
@@ -388,7 +392,7 @@ export function innovationsDay(s: GameState, ctx: Ctx): void {
     }
     if (st.by === 'player' && !st.copied && st.copyDay !== undefined && s.clock.day >= st.copyDay) {
       st.copied = true;
-      const who = boost(s, data, def, 1.12);
+      const who = boost(s, data, def, COPY_BOOST);
       const p = s.products.find((x) => x.id === st.productId);
       ctx.news({
         title: who ? `${who} copie ${s.company.name} : ${lower(def.name)}` : `${lower(def.name)} : les concurrents s’y mettent`,

@@ -42,14 +42,16 @@ export const ERA_WORK = 0.04;
 /** each segment aimed at beyond the first adds this share of work */
 export const EXTRA_SEGMENT_WORK = 0.15;
 /** diminishing returns: the n-th live invention of an angle (on a segment) brings DECAY^(n-1) of the first */
-export const DECAY = 0.6;
+export const DECAY = 0.5;
 /** share of the effect each outcome brings */
 export const OUTCOME_POWER: Record<InventionOutcome, number> = { flop: 0.1, fair: 0.55, hit: 1 };
-/** effect of one power unit: feature level per segment (attract), churn cut, revenue per user, extra reach,
- *  quality points and server capacity (reliability) */
-export const UNIT = { attract: 0.06, retain: 0.06, monetize: 0.05, segment: 0.045, segmentAttract: 0.025, quality: 2.5, capacity: 0.06 } as const;
+/** effect of one power unit: feature level per segment (attract; a segment's level is 0..1 for the whole catalogue),
+ *  churn cut, revenue per user, extra reach, quality points and server capacity (reliability) */
+export const UNIT = { attract: 0.025, retain: 0.03, monetize: 0.03, segment: 0.03, segmentAttract: 0.012, quality: 1.2, capacity: 0.05 } as const;
+/** ceilings of what the invented features alone add (many small inventions never make a breakthrough) */
+export const INVENTED_CAPS = { attract: 0.08, churn: 0.1, arpu: 0.12, reach: 0.1, quality: 4, capacity: 0.3 } as const;
 /** ceilings of everything inventions and innovations add to a product */
-export const CAPS = { attract: 0.6, churn: 0.6, arpu: 1.2, reach: 1.5, quality: 15, capacity: 0.6 } as const;
+export const CAPS = { attract: 0.4, churn: 0.45, arpu: 1, reach: 1.5, quality: 15, capacity: 0.6 } as const;
 /** an innovation the competitors copied keeps this share of its effect for the inventor */
 export const COPIED_STRENGTH = 0.6;
 
@@ -163,7 +165,9 @@ export function inventionEffects(data: GameData, p: Product, lab?: InnovationLab
   if (!list.length) return NO_EFFECTS;
   list.sort((a, z) => (a.liveDay ?? 0) - (z.liveDay ?? 0) || a.day - z.day);
   const segs = productType(data, p.typeId)?.segments.map((x) => x.id) ?? [];
+  // invented features (capped on their own), then the innovations on top
   const out: ProductEffects = { attract: {}, reach: 0, churn: 0, arpu: 0, quality: 0, capacity: 1 };
+  const big: ProductEffects = { attract: {}, reach: 0, churn: 0, arpu: 0, quality: 0, capacity: 1 };
   let load = 1;
   let capacity = 0;
   const ranks = new Map<string, number>();
@@ -180,11 +184,11 @@ export function inventionEffects(data: GameData, p: Product, lab?: InnovationLab
       if (!def) continue;
       const k = innovationStrength(inv, lab) * level;
       const e = def.effect;
-      if (e.attract) for (const seg of segs) addAttract(seg, e.attract * k);
-      out.reach += (e.reach ?? 0) * k;
-      out.churn += (e.churn ?? 0) * k;
-      out.arpu += (e.arpu ?? 0) * k;
-      out.quality += (e.quality ?? 0) * k;
+      if (e.attract) for (const seg of segs) big.attract[seg] = (big.attract[seg] ?? 0) + e.attract * k;
+      big.reach += (e.reach ?? 0) * k;
+      big.churn += (e.churn ?? 0) * k;
+      big.arpu += (e.arpu ?? 0) * k;
+      big.quality += (e.quality ?? 0) * k;
       // the load of a heavy innovation doesn't fade with copies
       if (e.servers) load *= 1 + (e.servers - 1) * Math.min(1, (inv.strength ?? 1) * level);
       continue;
@@ -219,12 +223,14 @@ export function inventionEffects(data: GameData, p: Product, lab?: InnovationLab
       }
     }
   }
-  for (const seg of Object.keys(out.attract)) out.attract[seg] = Math.min(CAPS.attract, out.attract[seg]);
-  out.reach = Math.min(CAPS.reach, out.reach);
-  out.churn = Math.min(CAPS.churn, out.churn);
-  out.arpu = Math.min(CAPS.arpu, out.arpu);
-  out.quality = Math.min(CAPS.quality, out.quality);
-  out.capacity = (1 + Math.min(CAPS.capacity, capacity)) / load;
+  for (const seg of new Set([...Object.keys(out.attract), ...Object.keys(big.attract)])) {
+    out.attract[seg] = Math.min(CAPS.attract, Math.min(INVENTED_CAPS.attract, out.attract[seg] ?? 0) + (big.attract[seg] ?? 0));
+  }
+  out.reach = Math.min(CAPS.reach, Math.min(INVENTED_CAPS.reach, out.reach) + big.reach);
+  out.churn = Math.min(CAPS.churn, Math.min(INVENTED_CAPS.churn, out.churn) + big.churn);
+  out.arpu = Math.min(CAPS.arpu, Math.min(INVENTED_CAPS.arpu, out.arpu) + big.arpu);
+  out.quality = Math.min(CAPS.quality, Math.min(INVENTED_CAPS.quality, out.quality) + big.quality);
+  out.capacity = (1 + Math.min(INVENTED_CAPS.capacity, capacity)) / load;
   return out;
 }
 

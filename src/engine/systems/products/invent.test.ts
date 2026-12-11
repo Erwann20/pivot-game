@@ -9,7 +9,7 @@ import { dispatch, simulateDays, step } from '../../game';
 import { potentialAt } from '../market/model';
 import { boardCards, boardTaskFor, cardTitle } from './board';
 import { createInvention, inventionOdds, teamIdeas } from './invent';
-import { AMBITION_POWER, DECAY, inventionEffects, inventionWork, nextReturn, OUTCOME_POWER, outcomeOdds, outcomeOf, UNIT } from './invent-rules';
+import { AMBITION_POWER, DECAY, INVENTED_CAPS, inventionEffects, inventionWork, nextReturn, OUTCOME_POWER, outcomeOdds, outcomeOf, UNIT } from './invent-rules';
 import { advanceOf, ensureLab, innovationView, innovationsDay, researchChance, researchDone, researchWork } from './innovations';
 import { productActor, revenuePerUser } from './rules';
 import { game, HOURS_PER_DAY, play, run } from './testkit';
@@ -56,11 +56,11 @@ describe('invented features: cost and diminishing returns', () => {
   it('the fifth « attract » invention on a segment brings far less than the first', () => {
     const s = game();
     const p = liveProduct(s);
-    const per = UNIT.attract * AMBITION_POWER.medium * OUTCOME_POWER.hit;
+    const per = UNIT.attract * AMBITION_POWER.small * OUTCOME_POWER.hit;
     const values: number[] = [];
     for (let k = 0; k < 5; k++) {
       const before = inventionEffects(DATA, p).attract.individuals ?? 0;
-      liveInvention(s, p, { angle: 'attract', segments: ['individuals'], outcome: 'hit' }, 100 + k);
+      liveInvention(s, p, { angle: 'attract', ambition: 'small', segments: ['individuals'], outcome: 'hit' }, 100 + k);
       values.push((inventionEffects(DATA, p).attract.individuals ?? 0) - before);
     }
     expect(values[0]).toBeCloseTo(per, 5);
@@ -73,6 +73,9 @@ describe('invented features: cost and diminishing returns', () => {
     // other angles have their own returns
     liveInvention(s, p, { angle: 'monetize', outcome: 'hit' }, 200);
     expect(inventionEffects(DATA, p).arpu).toBeCloseTo(UNIT.monetize * AMBITION_POWER.medium, 5);
+    // however many, invented features alone never go beyond their ceiling
+    for (let k = 0; k < 4; k++) liveInvention(s, p, { angle: 'attract', ambition: 'large', segments: ['pros'], outcome: 'hit' }, 220 + k);
+    expect(inventionEffects(DATA, p).attract.pros).toBeCloseTo(INVENTED_CAPS.attract, 5);
   });
 
   it('invented features reach the market: attraction, churn, revenue per user, servers', () => {
@@ -303,7 +306,7 @@ describe('breakthrough innovations', () => {
     s.clock.day = dateToDay(2000, 4, 25);
     delete ensureLab(s).states['link-ranking'];
     innovationsDay(s, makeCtx(s, DATA));
-    expect(Math.max(...search.map((c) => c.users))).toBeGreaterThan(before * 1.1);
+    expect(Math.max(...search.map((c) => c.users))).toBeGreaterThan(before * 1.03);
   });
 
   it('advance is never negative, and an innovation of its time is a short, safe research', () => {

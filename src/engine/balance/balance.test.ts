@@ -6,7 +6,7 @@ import { formatDate } from '../core/util';
 import { DATA } from '../data';
 import { bestRevenueModel, playBot, type Strategy } from './bot';
 
-const STRATEGIES: Strategy[] = ['passive', 'prudent', 'aggressive'];
+const STRATEGIES: Strategy[] = ['passive', 'prudent', 'aggressive', 'inventor'];
 /** the report is written to a file (vitest hides console output of passing tests); path from BALANCE_OUT */
 const OUT = process.env.BALANCE_OUT ?? 'balance-report.txt';
 writeFileSync(OUT, '');
@@ -20,6 +20,7 @@ describe('balance', () => {
         out(`\n${strategy} · graine ${r.seed} · ${r.status} au ${formatDate(r.endDay)} · lancement ${r.launchDay === null ? 'jamais' : formatDate(r.launchDay)}`);
         out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune');
         for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune].map((v) => String(v).padStart(11)).join(' '));
+        if (r.inventions || r.innovations.length) out(`inventions en ligne : ${r.inventions} · innovations : ${r.innovations.join(', ') || 'aucune'}`);
       }
       if (strategy !== 'passive') {
         // a player who works ships a product in the first months
