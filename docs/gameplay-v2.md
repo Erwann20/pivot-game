@@ -16,6 +16,14 @@ Statut : direction validée par le propriétaire le 11 décembre 2026 (« Startu
 4. **Une progression longue** : chaque époque ouvre de nouveaux objets (cloud, mobile, programmatique, IA) qui changent la façon de jouer.
 5. **Original** : genre « tycoon de startup », mais avec nos propres mécaniques, noms et apparence.
 
+## 0. Audience : utilisateurs, visites, pages vues
+
+- **Mesures par produit** : on ne compte plus seulement des utilisateurs. On suit aussi les **visiteurs uniques**, les **visites**, les **pages vues**, les **pages par visite** et la **durée de visite**, par jour et par mois, avec courbes et records.
+- **Engagement** : les fonctionnalités, la qualité, la vitesse du site et la fréquence d’usage du type de produit (un webmail tous les jours, un comparateur de voyages de temps en temps) déterminent les visites par utilisateur et les pages par visite.
+- **Revenus publicitaires** : ils découlent des pages vues : pages vues × emplacements par page × taux de remplissage × CPM.
+- **Charge serveur** : elle découle des pages vues et des requêtes, avec des pics (soirée, week-end, passage à la télé).
+- **Pics d’audience** : les campagnes, la presse et les sorties de fonctionnalités font des pics visibles sur la courbe.
+
 ## 1. Infrastructure tangible
 
 - **Paliers** : hébergement mutualisé → serveur loué → baie chez un hébergeur → **salle serveur dans tes locaux** → datacenter. Le cloud arrive vers 2006 : on peut louer à la demande ou garder ses machines, avec des coûts différents.
@@ -68,7 +76,7 @@ Les briques se débloquent par époque et par technologie, et se branchent aux p
 
 1. Métiers (en cours).
 2. En parallèle, une fois les métiers fusionnés :
-   - infrastructure ;
+   - audience (pages vues) et infrastructure ;
    - fonctionnalités vivantes et monétisation ;
    - briques et écosystème.
 3. Vie du jeu : crises, objectifs et étapes, décisions engageantes.
