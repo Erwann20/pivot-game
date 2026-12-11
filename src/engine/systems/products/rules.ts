@@ -1,7 +1,7 @@
 // Rules of a product read by the simulation, the finance and the interface: infrastructure, revenue, quality.
 import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, ProductTypeDef, Task, TechCategory, TechDef } from '../../core/types';
-import { clamp, dayToDate, yearOf } from '../../core/util';
-import { adsClimate, arpuTrend, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
+import { clamp, dayToDate, formatMonth, yearOf } from '../../core/util';
+import { adsClimate, arpuTrend, featureAudience, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -137,6 +137,7 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     marketing: p.marketing,
     downtime: p.downtime ?? 0,
     support: supportCoverage(p),
+    audience: type ? featureAudience(type, p) : 0,
   };
 }
 
@@ -167,19 +168,20 @@ export interface FeatureOption {
   blocked: string | null;
 }
 
-/** features of the type that are not in the product yet, with why they can't be added (year, prerequisites) */
+/** features of the type that are not in the product yet (and whose era is not over), with why they can’t be added (year, prerequisites) */
 export function featureOptions(s: GameState, data: GameData, p: Product): FeatureOption[] {
   const type = typeOf(data, p);
   if (!type) return [];
   const year = yearOf(s.clock.day);
   return type.features
-    .filter((d) => !p.features.some((f) => f.id === d.id))
+    .filter((d) => !p.features.some((f) => f.id === d.id) && (d.toYear === undefined || year < d.toYear))
     .map((def) => ({ def, blocked: featureBlock(type, def, p.features.map((f) => f.id), year) }));
 }
 
 /** why a feature can't join a product that has (or plans) these features, null if it can */
 export function featureBlock(type: ProductTypeDef, def: FeatureDef, have: Id[], year: number): string | null {
-  if ((def.fromYear ?? 0) > year) return `« ${def.name} » ne sera possible qu’à partir de ${def.fromYear}.`;
+  if ((def.fromYear ?? 0) > year) return `« ${def.name} » ne sera possible qu’à partir de ${formatMonth(Math.ceil((def.fromYear! - 2000) * 12 - 1e-6))}.`;
+  if (def.toYear !== undefined && year >= def.toYear) return `« ${def.name} » n’intéresse plus personne aujourd’hui.`;
   const missing = (def.requires ?? []).filter((r) => !have.includes(r));
   if (missing.length) {
     const names = missing.map((r) => `« ${type.features.find((f) => f.id === r)?.name ?? r} »`).join(' et ');

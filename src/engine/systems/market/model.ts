@@ -1,6 +1,6 @@
 // Market model shared by the player's products and the competitors: potential, attractiveness per segment,
 // daily acquisition and churn. Pure functions (randomness comes in through the rng argument).
-import type { Competitor, Curve, GameData, GameState, Id, Product, ProductTypeDef, RevenueModelDef, SegmentDef } from '../../core/types';
+import type { Competitor, Curve, FeatureDef, GameData, GameState, Id, Product, ProductTypeDef, RevenueModelDef, SegmentDef } from '../../core/types';
 import { clamp, curveAt, yearOf, type Rng } from '../../core/util';
 import { worldFactor } from '../world';
 
@@ -79,31 +79,92 @@ export interface Actor {
   downtime: number;
   /** support coverage 0..1 */
   support: number;
+  /** extra audience (new languages...): share of new users won on top, 0 by default */
+  audience?: number;
 }
 
-/** share of the useful features (weighted by their value for the segment) a product offers, per segment */
+// ——— features ———
+// A product's feature level for a segment is the share x of the useful features it offers (each weighted by its value
+// for the segment), with diminishing returns: level = x ^ FEATURE_CURVE. The first features matter most; the
+// thirtieth adds a little. Features of a new wave weigh more for a few years after they appear (FRESH_*), and the
+// competitors adopt them with a lag (RIVAL_LAG): building them early gives a real boost.
+
+/** exponent of the diminishing returns of features (1 = linear) */
+export const FEATURE_CURVE = 0.5;
+/** years during which a feature of a new wave counts more in the market's eyes */
+export const FRESH_YEARS = 4;
+/** extra weight of a feature that has just appeared (fading over FRESH_YEARS) */
+export const FRESH_BONUS = 1;
+/** share of the competitors still missing a feature that has just appeared (fading over FRESH_YEARS) */
+export const RIVAL_LAG = 0.8;
+/** extra audience of the features (languages...) is capped at this */
+export const MAX_AUDIENCE = 0.15;
+
+/** can a feature be offered that year (its era has begun and is not over)? */
+export function featureOpen(f: FeatureDef, year: number): boolean {
+  return (f.fromYear ?? 0) <= year && (f.toYear === undefined || year < f.toYear);
+}
+
+/** 0..1: 1 when the feature has just appeared, 0 after FRESH_YEARS (and for the features of the first web) */
+export function freshness(f: FeatureDef, year: number): number {
+  const from = f.fromYear ?? 0;
+  if (from <= 2000 || year < from) return 0;
+  return clamp(1 - (year - from) / FRESH_YEARS, 0, 1);
+}
+
+/** weight of a feature in the market's eyes that year */
+export function featureWeight(f: FeatureDef, year: number): number {
+  return 1 + FRESH_BONUS * freshness(f, year);
+}
+
+/** feature level of each segment for a product, 0..MAX_FEATURE_LEVEL (diminishing returns, see FEATURE_CURVE) */
 export function featureLevels(type: ProductTypeDef, product: Product, year: number): Record<Id, number> {
-  // live feature id -> value multiplier of its level (product board improvements: 1, 1.25, 1.45)
+  // live feature id -> value multiplier of its level (product board improvements: 1, 1.07, 1.12)
   const live = new Map(product.features.filter((f) => f.status === 'live').map((f) => [f.id, LEVEL_VALUE[f.level ?? 1] ?? 1]));
   const out: Record<Id, number> = {};
   for (const seg of type.segments) {
     let all = 0;
     let have = 0;
     for (const f of type.features) {
-      if ((f.fromYear ?? 0) > year && !live.has(f.id)) continue;
-      const v = f.value[seg.id] ?? 0;
+      if (!featureOpen(f, year) && !live.has(f.id)) continue;
+      const v = (f.value[seg.id] ?? 0) * featureWeight(f, year);
       all += v;
       have += v * (live.get(f.id) ?? 0);
     }
-    out[seg.id] = all > 0 ? Math.min(MAX_FEATURE_LEVEL, have / all) : 0;
+    out[seg.id] = all > 0 ? Math.min(MAX_FEATURE_LEVEL, Math.pow(have / all, FEATURE_CURVE)) : 0;
   }
   return out;
+}
+
+/** extra audience a product's live features open (new languages...), 0..MAX_AUDIENCE */
+export function featureAudience(type: ProductTypeDef, product: Product): number {
+  let a = 0;
+  for (const f of product.features) if (f.status === 'live') a += type.features.find((d) => d.id === f.id)?.audience ?? 0;
+  return Math.min(MAX_AUDIENCE, a);
 }
 
 /** value multiplier of a live feature by level (index = level), see the product board */
 export const LEVEL_VALUE = [0, 1, 1.07, 1.12];
 /** improvements can lift a segment's feature level above 1 (everything built), up to this */
 export const MAX_FEATURE_LEVEL = 1.08;
+
+/** per segment, share of the market's feature value competitors already offer: they adopt a new wave with a lag */
+export function rivalAdoption(type: ProductTypeDef, year: number): Record<Id, number> {
+  const out: Record<Id, number> = {};
+  for (const seg of type.segments) {
+    let all = 0;
+    let missing = 0;
+    for (const f of type.features) {
+      if (!featureOpen(f, year)) continue;
+      const fresh = freshness(f, year);
+      const v = (f.value[seg.id] ?? 0) * (1 + FRESH_BONUS * fresh);
+      all += v;
+      missing += v * RIVAL_LAG * fresh;
+    }
+    out[seg.id] = all > 0 ? 1 - missing / all : 1;
+  }
+  return out;
+}
 
 /** competitors' feature level: the market raises the bar every year, better teams keep up */
 export function competitorFeatureLevel(c: Competitor, year: number): number {
@@ -112,8 +173,9 @@ export function competitorFeatureLevel(c: Competitor, year: number): number {
 
 export function competitorActor(c: Competitor, type: ProductTypeDef, year: number): Actor {
   const f = competitorFeatureLevel(c, year);
+  const adopted = rivalAdoption(type, year);
   const features: Record<Id, number> = {};
-  for (const seg of type.segments) features[seg.id] = f;
+  for (const seg of type.segments) features[seg.id] = f * (adopted[seg.id] ?? 1);
   return { users: c.users, quality: c.quality, features, priceLevel: c.priceLevel, marketing: c.marketing, downtime: 0, support: 0.5 };
 }
 
@@ -231,7 +293,7 @@ export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0
   const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5);
   const mkt = marketingUsersPerDay(a.marketing, m.year, m.money ?? 1);
   const noise = rng ? clamp(1 + 0.15 * rng.gauss(), 0.5, 1.5) : 1;
-  const up = 1 - 0.7 * a.downtime;
+  const up = (1 - 0.7 * a.downtime) * (1 + (a.audience ?? 0));
   // newcomers who compare offers follow the attraction; friends' advice and sales visits a bit less
   const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * m.room * up * noise;
   const lost = a.users * churnRate(a, rel);

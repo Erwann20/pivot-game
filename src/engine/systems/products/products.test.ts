@@ -3,7 +3,7 @@ import { makeCtx } from '../../core/ctx';
 import type { GameState, Person, Product } from '../../core/types';
 import { DATA } from '../../data';
 import { dispatch, simulateDays } from '../../game';
-import { applyWork, capacity, featureProgress, monthlyMarketing, monthlyServerCost, revenuePerUser, supportCoverage, taskIsOpen } from '.';
+import { applyWork, capacity, featureOptions, featureProgress, monthlyMarketing, monthlyServerCost, revenuePerUser, supportCoverage, taskIsOpen } from '.';
 import { churnRate } from '../market/model';
 import { productActor } from './rules';
 import { game, HOURS_PER_DAY, nextFeature, play, run } from './testkit';
@@ -348,5 +348,25 @@ describe('a product online', () => {
     const s = game(3);
     simulateDays(s, 365 * 3);
     expect(s.status).toBe('playing');
+  });
+});
+
+describe('common features', () => {
+  it('can be added, planned and built like the features of the type', () => {
+    const s = game();
+    const p = create(s, { featureIds: ['listings', 'search', 'x-english'] });
+    expect(p.features.map((f) => f.id)).toContain('x-english');
+    // the common feature on accounts points to the type's own accounts
+    expect(DATA.productTypes.find((t) => t.id === 'classifieds')!.features.find((f) => f.id === 'x-social-login')?.requires).toEqual(['accounts']);
+    const ids = featureOptions(s, DATA, p).map((o) => o.def.id);
+    expect(ids).toContain('x-referral');
+    expect(ids).not.toContain('x-accounts');
+    // later waves are listed but blocked until their date; a feature whose era is over is no longer offered
+    expect(featureOptions(s, DATA, p).find((o) => o.def.id === 'x-mobile-app')?.blocked).toBe('« Application mobile » ne sera possible qu’à partir de septembre 2008.');
+    expect(ids).toContain('x-rss');
+    s.clock.day += 365 * 17;
+    expect(featureOptions(s, DATA, p).map((o) => o.def.id)).not.toContain('x-rss');
+    expect(dispatch(s, { type: 'product/addFeature', productId: p.id, featureId: 'x-rss', mode: 'careful' }).ok).toBe(false);
+    expect(dispatch(s, { type: 'product/addFeature', productId: p.id, featureId: 'x-mobile-app', mode: 'careful' }).ok).toBe(true);
   });
 });
