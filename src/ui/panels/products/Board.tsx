@@ -28,6 +28,9 @@ import {
   managerOnDuty,
   MAX_LEVEL,
   MAX_PERF,
+  MAX_REDESIGN,
+  REDESIGN_CONVERSION,
+  REDESIGN_WORK,
   OUTCOME_NAME,
   PERF_CAPACITY,
   PERF_WORK,
@@ -375,6 +378,7 @@ function AddCards({ g, product: p, run }: { g: GameState; product: Product; run:
     { kind: 'bugs', label: p.bugs >= 1 ? `Corriger les bugs (${formatNumber(Math.round(p.bugs))})` : 'Corriger les bugs', hint: 'Remonte la qualité perçue.' },
     { kind: 'debt', label: p.debt >= 1 ? `Refonte du code (dette ${Math.round(p.debt)})` : 'Refonte du code', hint: 'Rembourse la dette qui ralentit l’équipe.' },
     { kind: 'perf', label: (p.perf ?? 0) >= MAX_PERF ? 'Performances au plus haut' : `Performances, niveau ${(p.perf ?? 0) + 1}`, hint: `Chaque serveur tient ${pct(Math.round(PERF_CAPACITY * 100))} d’utilisateurs de plus.` },
+    { kind: 'design', label: (p.redesign ?? 0) >= MAX_REDESIGN ? 'Refontes visuelles faites' : `Refonte visuelle, niveau ${(p.redesign ?? 0) + 1}`, hint: `+${Math.round(REDESIGN_CONVERSION * 100)} % de nouveaux utilisateurs. Un designer la fait 2,5 fois plus vite que les autres.` },
   ];
   return (
     <div className="pb-add">
@@ -400,7 +404,7 @@ function AddCards({ g, product: p, run }: { g: GameState; product: Product; run:
           {p.stage === 'live' &&
             extra.map((x) => {
               const refusal = cardRefusal(g, DATA, p, x.kind);
-              const work = x.kind === 'perf' && (p.perf ?? 0) < MAX_PERF ? { dev: PERF_WORK[(p.perf ?? 0) + 1] } : null;
+              const work = x.kind === 'perf' && (p.perf ?? 0) < MAX_PERF ? { dev: PERF_WORK[(p.perf ?? 0) + 1] } : x.kind === 'design' && (p.redesign ?? 0) < MAX_REDESIGN ? { design: REDESIGN_WORK[(p.redesign ?? 0) + 1] } : null;
               return (
                 <div key={x.kind} className="pb-addrow">
                   <div className="pn-col pn-min0">

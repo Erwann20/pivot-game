@@ -25,8 +25,8 @@ function screens(g: GameState): [string, () => string][] {
   const offer = g.company.offers[0]?.id;
   const competitor = g.competitors[0]?.id;
   return [
-    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y'], ProductsView),
-    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'hire', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
+    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y', `${product ?? 'x'}:campaigns`, `${product ?? 'x'}:deals`], ProductsView),
+    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
     ...subs([null, 'funding', 'loan', 'angels', 'captable', `offer:${offer ?? 'x'}`], FinancesView),
     ...subs([null, `competitor:${competitor ?? 'x'}`], MarketView),
     ['moi', r(<MeView g={g} />)],
@@ -54,6 +54,12 @@ describe('panels render', () => {
     expect(renderToStaticMarkup(<FinancesView g={g} sub="offer:o1" />)).toContain('23,1');
     expect(renderToStaticMarkup(<MarketView g={g} sub={null} />)).toContain('Bazardo');
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain('Effet : ');
+    // the roles: the product's queues with the role that handles them, the job post with what it would change
+    const sheet = renderToStaticMarkup(<ProductsView g={g} sub="p1" />);
+    expect(sheet).toContain('Demandes de support');
+    expect(sheet).toContain('Campagnes et contrats');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="hire:support" />)).toContain('Répond aux demandes');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="task:founder" />)).toContain('Diriger la société');
   });
 
   it('gives useful empty states', () => {

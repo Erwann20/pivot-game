@@ -1,5 +1,5 @@
-// Panel « equipe »: list · person:<id> · task:<id> · hire · candidate:<id> · office (docs/v1.md section 6).
-import type { GameState } from '../../engine/core/types';
+// Panel « equipe »: list · person:<id> · task:<id> · hire · hire:<role> · candidate:<id> · office (docs/v1.md section 6).
+import type { GameState, Role } from '../../engine/core/types';
 import { useStore } from '../../game/store';
 import { CandidateSheet } from './team/CandidateSheet';
 import { HireForm } from './team/HireForm';
@@ -19,6 +19,7 @@ export function TeamView({ g, sub }: { g: GameState; sub: string | null }) {
       const person = g.people.find((p) => p.id === id);
       if (person) return kind === 'person' ? <PersonSheet g={g} person={person} /> : <TaskPicker g={g} person={person} />;
     }
+    if (kind === 'hire') return <HireForm g={g} initialRole={id as Role} />;
     if (kind === 'candidate') {
       const c = g.candidates.find((x) => x.id === id);
       if (c) return <CandidateSheet g={g} candidate={c} />;

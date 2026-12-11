@@ -23,6 +23,18 @@ export const ROLE_LABEL: Record<Role, string> = {
   product: 'Chef de produit',
 };
 
+/** « Recruter un support », for the buttons that lead to a job post */
+export const ROLE_HIRE: Record<Role, string> = {
+  founder: '',
+  developer: 'Recruter un développeur',
+  designer: 'Recruter un designer',
+  sales: 'Recruter un commercial',
+  marketing: 'Recruter quelqu’un du marketing',
+  support: 'Recruter un support',
+  manager: 'Recruter un manager',
+  product: 'Recruter un chef de produit',
+};
+
 export const SENIORITY_LABEL: Record<Seniority, string> = { junior: 'Junior', confirmed: 'Confirmé', senior: 'Senior' };
 
 export const TECH_CATEGORY_LABEL: Record<TechCategory, string> = { lang: 'Langage', db: 'Base de données', hosting: 'Hébergement' };

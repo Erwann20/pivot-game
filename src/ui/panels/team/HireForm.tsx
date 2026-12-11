@@ -1,10 +1,10 @@
-// Job post: role, seniority, technology, maximum salary and channel.
+// Job post: role (with what it would change today), seniority, technology, maximum salary and channel.
 import { useState } from 'react';
 import { availableTechs } from '../../../engine/core/techs';
 import type { GameState, Id, Role, Seniority } from '../../../engine/core/types';
 import { formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { freeDesks } from '../../../engine/systems/team';
+import { freeDesks, hireOutlook, ROLE_INFO } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Btn, Seg } from '../../kit';
 import { usualSalary } from '../common/derive';
@@ -13,11 +13,12 @@ import { Alert, Header, Option, Screen, Section, Stepper, useCommand } from '../
 
 const ROLES = DATA.roles.filter((r) => r.id !== 'founder');
 
-export function HireForm({ g }: { g: GameState }) {
-  const [role, setRole] = useState<Role>('developer');
+export function HireForm({ g, initialRole }: { g: GameState; initialRole?: Role }) {
+  const first: Role = initialRole && ROLES.some((r) => r.id === initialRole) ? initialRole : 'developer';
+  const [role, setRole] = useState<Role>(first);
   const [seniority, setSeniority] = useState<Seniority>('confirmed');
   const [techId, setTechId] = useState<Id | null>(null);
-  const [salaryMax, setSalaryMax] = useState(() => usualSalary(g, 'developer', 'confirmed'));
+  const [salaryMax, setSalaryMax] = useState(() => usualSalary(g, first, 'confirmed'));
   const [channel, setChannel] = useState<Id>(DATA.jobChannels[0]?.id ?? 'word');
   const { run, error } = useCommand();
   const usual = usualSalary(g, role, seniority);
@@ -47,6 +48,7 @@ export function HireForm({ g }: { g: GameState }) {
             ))}
           </select>
         </div>
+        <RoleOutlook g={g} role={role} />
         <div className="pn-field">
           <span className="pn-label">Séniorité</span>
           <Seg options={[{ id: 'junior', label: 'Junior' }, { id: 'confirmed', label: 'Confirmé' }, { id: 'senior', label: 'Senior' }]} value={seniority} onChange={pickSeniority} />
@@ -84,5 +86,20 @@ export function HireForm({ g }: { g: GameState }) {
         Publier l’annonce{ch?.cost ? ` (${formatMoney(ch.cost)})` : ''}
       </Btn>
     </Screen>
+  );
+}
+
+/** what the role does, what happens without it, and what it would change today with the company's figures */
+function RoleOutlook({ g, role }: { g: GameState; role: Role }) {
+  const info = ROLE_INFO[role];
+  const lines = hireOutlook(g, DATA, role);
+  return (
+    <div className="pn-col" style={{ gap: 6, padding: '10px 12px', borderRadius: 16, background: 'var(--soft)' }}>
+      <span className="pn-text">{info.does}</span>
+      {lines.map((l, i) => (
+        <span key={i} className="pn-text"><b>{l}</b></span>
+      ))}
+      {info.without && <span className="k-muted">Sans : {info.without.charAt(0).toLowerCase() + info.without.slice(1)}</span>}
+    </div>
   );
 }

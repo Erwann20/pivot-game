@@ -187,7 +187,8 @@ export function hasRole(s: GameState, role: Role): boolean {
 
 /** the four queues of a live product, as gauges */
 export function queues(p: Product, leads: { count: number; perDay: number; value: number }): QueueView[] {
-  const o = ensureOps(p);
+  // read only (the panels call it while rendering)
+  const o: ProductOps = p.ops ?? { tickets: 0, incidents: [], satisfaction: 70, awareness: 4, ticketsIn: 0, bugsIn: 0, incidentsRecent: 0 };
   const wait = waitDays(p);
   const incidents = openIncidents(p);
   return [

@@ -1,8 +1,8 @@
-// Team overview: people with their task, energy and morale; candidates; job posts; office.
+// Team overview: people with their task, energy and morale; last month's report by role; candidates; job posts; office.
 import type { Candidate, GameState } from '../../../engine/core/types';
-import { formatDate, formatMoney } from '../../../engine/core/util';
+import { formatDate, formatMoney, formatMonth } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { freeDesks, officeOf } from '../../../engine/systems/team';
+import { freeDesks, officeOf, ROLE_PLURAL } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Bar, Btn, Tile } from '../../kit';
 import { initial, officeRent, payroll, personColor, shortName, taskLabel, taskProgress } from '../common/derive';
@@ -49,6 +49,7 @@ export function TeamList({ g }: { g: GameState }) {
           })}
         </div>
       </Section>
+      <Report g={g} />
       <Candidates g={g} />
       <Jobs g={g} />
       <Section>
@@ -64,6 +65,22 @@ export function TeamList({ g }: { g: GameState }) {
         {free === 0 && <Alert>Plus aucun poste libre : déménage avant d’embaucher.</Alert>}
       </Section>
     </Screen>
+  );
+}
+
+/** last month, one line per role: what the team produced */
+function Report({ g }: { g: GameState }) {
+  const r = g.teamReport;
+  if (!r || !r.lines.length || g.people.length < 2) return null;
+  return (
+    <Section title={`Bilan de ${formatMonth(r.month)}`}>
+      {r.lines.map((l) => (
+        <div key={l.role} className="pn-col" style={{ gap: 0 }}>
+          <span className="pn-name">{ROLE_PLURAL[l.role]}{l.role !== 'founder' && l.people > 1 ? ` (${l.people})` : ''}</span>
+          <span className="k-muted">{l.text.charAt(0).toUpperCase() + l.text.slice(1)}</span>
+        </div>
+      ))}
+    </Section>
   );
 }
 
