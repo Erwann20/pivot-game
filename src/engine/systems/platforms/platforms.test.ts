@@ -314,7 +314,8 @@ describe('business clients', () => {
     expect(won.length).toBeGreaterThan(0);
     expect(b.history.some((m) => m.revenue > 0)).toBe(true);
     // a competitor client pays the player out of its own cash
-    const c = s.competitors.find((x) => x.alive && x.users > 5000 && !x.typeId.startsWith('pf-'))!;
+    // (a competitor without a contract yet: otherwise it pays its other contracts in the same month)
+    const c = s.competitors.find((x) => x.alive && x.users > 5000 && !x.typeId.startsWith('pf-') && !(b.deals ?? []).some((y) => y.client === x.id && y.status === 'won'))!;
     const d = wonDeal(s, b, { client: c.id, name: c.name, volume: c.users });
     const cash = c.cash;
     clientsMonth(s, makeCtx(s, DATA), b);

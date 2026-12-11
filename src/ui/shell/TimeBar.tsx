@@ -23,7 +23,7 @@ export const TimeBar = forwardRef<HTMLElement, { phone: boolean }>(function Time
   const ui = useStore();
   const g = ui.game!;
   const running = ui.speed > 0;
-  const blocked = !!g.event || g.status !== 'playing';
+  const blocked = !!g.event || !!g.crises?.focus || g.status !== 'playing';
   const unread = g.notices.reduce((n, x) => n + (x.read ? 0 : 1), 0);
   const runway = runwayMonths(g, DATA);
   const cash = g.company.cash;

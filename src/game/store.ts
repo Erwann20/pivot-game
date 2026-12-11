@@ -124,6 +124,13 @@ function frame(t: number) {
     step(g, DATA);
     changed = true;
     if (g.clock.day !== day || g.status !== status) autosave();
+    // a grave crisis (opened with the automatic pause on) stops the clock until it is answered or put off
+    if (g.crises?.focus && g.status === 'playing') {
+      state.autoPaused = true;
+      state.speed = 0;
+      acc = 0;
+      break;
+    }
     if (g.event || g.status !== 'playing') {
       // without automatic pause the clock keeps its speed and resumes as soon as the decision is taken
       if (g.event && g.status === 'playing' && !g.settings.autoPause) {
@@ -206,7 +213,7 @@ export const store = {
   setSpeed(speed: Speed) {
     const g = state.game;
     if (!g) return;
-    if (speed > 0 && (g.event || g.status !== 'playing')) return;
+    if (speed > 0 && (g.event || g.crises?.focus || g.status !== 'playing')) return;
     state.speed = speed;
     state.autoPaused = false;
     if (speed !== 0) state.lastSpeed = speed;
@@ -224,7 +231,8 @@ export const store = {
     const r = engineDispatch(g, cmd, DATA);
     if (g.status !== status) autosave();
     // a decision that stopped the clock is answered: time goes on at the speed it had
-    if (r.ok && cmd.type === 'world/choose' && state.autoPaused && !g.event && g.status === 'playing') {
+    const answered = cmd.type === 'world/choose' || cmd.type === 'world/respond' || cmd.type === 'world/crisisLater';
+    if (r.ok && answered && state.autoPaused && !g.event && !g.crises?.focus && g.status === 'playing') {
       state.autoPaused = false;
       state.speed = state.lastSpeed;
     }

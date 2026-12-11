@@ -402,6 +402,8 @@ describe('pace and journal', () => {
     expect(eligibleCrises(old, DATA).length).toBeGreaterThan(0);
     simulateDays(old, 120);
     expect(old.status).toBe('playing');
+    // the state of the crises is created on the first one
+    expect(open(old, 'trend').status).toBe('open');
     expect(old.crises).toBeDefined();
   });
 

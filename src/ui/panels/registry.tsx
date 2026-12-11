@@ -1,10 +1,10 @@
 // Which component renders each tab's panel. The shell shows the panel of the current tab (except « bureau »).
 import type { ComponentType } from 'react';
 import type { Tab } from '../../engine/core/types';
+import ActusPanel from './crises/ActusPanel';
 import FinancesPanel from './FinancesPanel';
 import MarketPanel from './MarketPanel';
 import MePanel from './MePanel';
-import NewsPanel from './NewsPanel';
 import ProductsPanel from './ProductsPanel';
 import TeamPanel from './TeamPanel';
 
@@ -14,5 +14,6 @@ export const PANELS: Partial<Record<Tab, { title: string; Component: ComponentTy
   finances: { title: 'Finances', Component: FinancesPanel },
   marche: { title: 'Marché', Component: MarketPanel },
   moi: { title: 'Moi', Component: MePanel },
-  actus: { title: 'Actualités', Component: NewsPanel },
+  // the news, with the crises on top (crises/ActusPanel.tsx wraps NewsPanel)
+  actus: { title: 'Actualités', Component: ActusPanel },
 };

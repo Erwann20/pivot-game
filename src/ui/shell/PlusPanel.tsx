@@ -9,6 +9,7 @@ import { readPrefs, writePrefs } from '../../save/prefs';
 import { listSaves } from '../../save/storage';
 import { act, Btn, Card, Chip, confirmDialog, Empty, IconTile, Kicker, ListRow, plural, Switch, toast, type IconName } from '../kit';
 import { SavesList, savedWhen } from '../start/SavesList';
+import { openCrises } from '../../engine/systems/crises';
 
 export const PLUS_TITLES: Record<string, string> = { saves: 'Sauvegardes', settings: 'Paramètres', notices: 'Notifications', journal: 'Journal' };
 
@@ -39,6 +40,7 @@ function PlusMenu() {
   const ui = useStore();
   const unread = g.notices.filter((n) => !n.read).length;
   const fresh = g.news.filter((n) => g.clock.day - n.day < 7).length;
+  const waiting = openCrises(g).length;
   const rivals = g.competitors.filter((c) => c.alive).length;
   const save = listSaves().find((s) => s.slot === ui.slot);
   return (
@@ -48,6 +50,7 @@ function PlusMenu() {
         <Kicker>Le monde autour de toi</Kicker>
         <ListRow lead={<IconTile icon="marche" />} title="Marché" detail="Tes clients, tes parts de marché, tes concurrents" trail={rivals ? plural(rivals, 'concurrent', 'concurrents') : undefined} onClick={() => store.open('marche')} />
         <ListRow lead={<IconTile icon="actus" />} title="Actualités" detail="Ce qui se passe et ce que ça change pour toi" trail={fresh ? <Chip tone="accent">{plural(fresh, 'nouvelle', 'nouvelles')}</Chip> : undefined} onClick={() => store.open('actus')} />
+        <ListRow lead={<IconTile icon="alert" tone={waiting ? 'bad' : undefined} />} title="Crises" detail="Les décisions à prendre et le journal de ce qu’elles ont donné" trail={waiting ? <Chip tone="bad">{plural(waiting, 'en attente', 'en attente')}</Chip> : undefined} onClick={() => store.open('actus', 'crises')} />
       </Card>
       <Card>
         <Kicker>Toi et ta société</Kicker>
@@ -110,7 +113,7 @@ function Notices() {
                 detail={
                   <>
                     {KIND_LABEL[n.kind]}
-                    {n.target && <> · <span className="g-link">{TARGET_LABEL[n.target.tab] ?? 'Voir'}</span></>}
+                    {n.target && <> · <span className="g-link">{n.target.id?.startsWith('crise:') ? 'Voir la crise' : (TARGET_LABEL[n.target.tab] ?? 'Voir')}</span></>}
                   </>
                 }
                 trail={n.day === today ? formatHour(n.hour) : formatDay(n.day).split(' ').slice(0, 2).join(' ')}

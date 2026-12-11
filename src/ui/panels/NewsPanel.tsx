@@ -1,5 +1,5 @@
 // Panel « actus »: the dated news feed, grouped by month, with what each piece of news changes in the game.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { GameState, NewsItem } from '../../engine/core/types';
 import { dayToDate, formatDate, monthIndex } from '../../engine/core/util';
 import { useStore } from '../../game/store';
@@ -11,7 +11,7 @@ import { Empty, Header, Pills, Screen, Section } from './common/ui';
 type Filter = 'all' | NewsItem['tag'];
 const TAGS: NewsItem['tag'][] = ['tech', 'market', 'economy', 'competitor', 'company'];
 
-export function NewsView({ g }: { g: GameState }) {
+export function NewsView({ g, top }: { g: GameState; top?: ReactNode }) {
   const [filter, setFilter] = useState<Filter>('all');
   const present = TAGS.filter((t) => g.news.some((n) => n.tag === t));
   const items = [...g.news].filter((n) => filter === 'all' || n.tag === filter).sort((a, b) => b.day - a.day);
@@ -25,6 +25,7 @@ export function NewsView({ g }: { g: GameState }) {
   return (
     <Screen>
       <Header title="Actualités" sub={g.news.length ? `${g.news.length} nouvelle${g.news.length > 1 ? 's' : ''} depuis le début` : undefined} />
+      {top}
       {present.length > 1 && <Pills label="Filtrer" options={[{ id: 'all' as Filter, label: 'Tout' }, ...present.map((t) => ({ id: t as Filter, label: NEWS_TAG_LABEL[t] }))]} value={filter} onChange={setFilter} />}
       {!g.news.length && (
         <Section>
