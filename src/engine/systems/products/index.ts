@@ -58,6 +58,8 @@ export {
   workOf,
 } from './board';
 export { judgement, workScore } from './pilot';
+export { cardEta, boardRates, inDaysText, paceView, pickPace, PACE_NAME, setPace, steerPaces, RACE_LOSS_USERS, RACE_WIN_USERS, type PaceView } from './pace';
+export { headCapacity, pilotOf, productHeadFor } from './board';
 export { boardIdle, MAX_REDESIGN, REDESIGN_WORK } from './board';
 
 // roles: the work success brings (ops), campaigns, the sales pipeline, the crafts of each role

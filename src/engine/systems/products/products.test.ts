@@ -293,8 +293,10 @@ describe('a product online', () => {
       expect(after(365)).toBeGreaterThan(5000);
       expect(after(365)).toBeLessThan(40000);
       // the tickets, the bugs and the incidents take all his time: the second half of the year barely grows
-      expect(after(365)).toBeLessThan(after(270) * 1.4);
-      expect(p.quality).toBeGreaterThan(55);
+      // (a race lost to a competitor around the 9th month can make the 270-day point dip: hence the margin)
+      expect(after(365)).toBeLessThan(after(270) * 1.45);
+      // alone, part of his day goes to the users and the servers (team/load.ts): the quality slips a little
+      expect(p.quality).toBeGreaterThan(50);
       expect(p.quality).toBeLessThan(90);
     }
   });

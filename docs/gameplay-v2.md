@@ -64,6 +64,15 @@ Exemples :
 
 Les briques se débloquent par époque et par technologie, et se branchent aux produits sur un écran « Écosystème » où l’on voit les liens et les gains.
 
+## 5. Organisation : de solo à entrepreneur
+
+Seul, on lance un produit ; on ne fait pas grandir une société. Le temps du fondateur est la ressource rare.
+
+- **Charge du fondateur** (`team/load.ts`) : gérer la société, encadrer ses équipiers directs, décider des priorités des produits non pilotés, répondre aux utilisateurs, veiller sur les serveurs, suivre prospects et contrats, faire tourner les campagnes. Chaque poste se chiffre en part de sa journée et se soulage par un métier (support, administrateur système, commercial, marketing, chef de produit). Ce qui reste est son temps de production. Au-delà de 50 % il s’épuise plus vite, au-delà de 65 % il travaille dans l’urgence (plus de bugs). Jauge dans l’onglet Équipe, notifications à 50, 75 et 100 %, et un message qui explique pourquoi les revenus plafonnent (seul, ou trop chargé).
+- **Organigramme** (`team/org.ts`) : chacun remonte au fondateur ou à un responsable d’équipe. N’importe qui peut devenir responsable, même un développeur : il perd du temps de production (par personne suivie, moins avec du management) et ses équipiers vont plus vite, font moins de bugs, apprennent plus et gardent le moral. Chacun suit bien 2 personnes plus environ 0,6 par point de management (le fondateur une de plus) ; au-delà, toute l’équipe perd en vitesse et en moral. Écran `equipe/org` : arbre sur grand écran, liste repliable sur téléphone, chaque déplacement chiffré.
+- **Responsables par domaine** (`team/heads.ts`) : technique, produit, marketing, ventes. Ils décident à la place du joueur, avec un jugement qui dépend de leur management et de leur métier : cartes de bugs, de dette et de performances, cadence des courses ; pilotage automatique des tableaux sans chef de produit ; campagnes dans une enveloppe mensuelle ; support et commerciaux répartis. 12 % de leur temps par domaine.
+- **Cadence** (`products/pace.ts`, remplace « soigné / rapide ») : « normal » ou « au plus vite ». Aller vite ne paie jamais seul (dette, bugs, pannes plus fréquentes). Ça paie quand un concurrent prépare la même fonctionnalité : la course a une date, le tableau montre les deux dates de livraison, et qui sort le premier prend des utilisateurs à l’autre. Le choix dépend de la file devant la carte et de qui travaille sur le tableau.
+
 ## Ordre de développement
 
 1. Métiers (en cours).

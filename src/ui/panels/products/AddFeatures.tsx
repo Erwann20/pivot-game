@@ -1,11 +1,11 @@
-// Adding features to a product's board (« À faire »), built carefully or fast. The features are sorted by family
+// Adding features to a product's board (« À faire »); the pace (normal or as fast as possible) is chosen on the card. The features are sorted by family
 // (essential, growth, revenue, technical): a product can have fifty of them over the years.
 import { useState } from 'react';
 import type { FeatureDef, FeatureGroup, GameState, Product } from '../../../engine/core/types';
 import { yearOf } from '../../../engine/core/util';
 import { featureOpen } from '../../../engine/systems/market/model';
 import { store } from '../../../game/store';
-import { Btn, Chip, Seg } from '../../kit';
+import { Btn, Chip } from '../../kit';
 import { productType, referenceDays, sumWork } from '../common/derive';
 import { workDuration } from '../common/labels';
 import { Alert, CategoryPills, Empty, Header, Screen, Section, useCommand } from '../common/ui';
@@ -13,7 +13,6 @@ import { workText } from './CreateProduct';
 import { bestValue, FEATURE_GROUPS, groupOf, isNew } from './featureGroups';
 
 export function AddFeatures({ g, product: p }: { g: GameState; product: Product }) {
-  const [mode, setMode] = useState<'careful' | 'fast'>('careful');
   const [added, setAdded] = useState<string | null>(null);
   const [picked, setGroup] = useState<FeatureGroup | null>(null);
   const { run, error } = useCommand();
@@ -36,11 +35,7 @@ export function AddFeatures({ g, product: p }: { g: GameState; product: Product 
   return (
     <Screen>
       <Header title="Ajouter des fonctionnalités" sub={p.name} onBack={() => store.open('produits', `${p.id}:board`)} />
-      <Section title="Façon de travailler">
-        <Seg options={[{ id: 'careful', label: 'Soigné' }, { id: 'fast', label: 'Rapide' }]} value={mode} onChange={setMode} />
-        <span className="pn-text">{mode === 'careful' ? 'Prend le temps qu’il faut : peu de bugs et pas de dette.' : 'Moins de travail, mais plus de bugs et de la dette technique qui ralentira la suite.'}</span>
-      </Section>
-      {added && <Alert tone="ok">{added} est ajoutée en bas de la colonne « À faire » du tableau. L’équipe du tableau la prendra à son tour.</Alert>}
+      {added && <Alert tone="ok">{added} est ajoutée en bas de la colonne « À faire » du tableau. L’équipe du tableau la prendra à son tour ; si un concurrent prépare la même, tu pourras la passer au plus vite sur sa carte.</Alert>}
       {error && <Alert>{error}</Alert>}
       {!options.length && <Section><Empty>Tu as déjà toutes les fonctionnalités possibles pour ce type de produit aujourd’hui.</Empty></Section>}
       {options.length > 0 && (
@@ -67,7 +62,7 @@ export function AddFeatures({ g, product: p }: { g: GameState; product: Product 
                   </span>
                 )}
               </div>
-              <Btn disabled={missing.length > 0} onClick={() => run({ type: 'product/addFeature', productId: p.id, featureId: f.id, mode }, () => setAdded(f.name))} label={`Ajouter « ${f.name} » ${mode === 'fast' ? 'en rapide' : 'en soigné'}`}>
+              <Btn disabled={missing.length > 0} onClick={() => run({ type: 'product/addFeature', productId: p.id, featureId: f.id, mode: 'careful' }, () => setAdded(f.name))} label={`Ajouter « ${f.name} »`}>
                 Ajouter
               </Btn>
             </div>

@@ -1,16 +1,18 @@
 // Full card of a person: task, what they produced this month and the last, energy, morale, skills, technologies, traits,
-// salary, parting ways.
+// place in the org chart (the founder: his load), salary, parting ways.
 import { useState } from 'react';
 import { techDef, techStage } from '../../../engine/core/techs';
 import { SKILLS, type GameState, type Person } from '../../../engine/core/types';
 import { formatDate, formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { describeOutput, lastMonthOutput, ROLE_INFO, thisMonthOutput } from '../../../engine/systems/team';
+import { describeOutput, DOMAIN_NAME, headedBy, isLead, lastMonthOutput, leadEffect, leadOf, reportsOf, ROLE_INFO, spanOf, thisMonthOutput } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Tile } from '../../kit';
 import { firstName, initial, personColor, shortName, taskLabel, taskProgress, techName, usualSalary } from '../common/derive';
 import { pct, ROLE_LABEL, SENIORITY_LABEL, SKILL_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stepper, useCommand } from '../common/ui';
+import { LoadCard } from './LoadCard';
+import { effectText } from './OrgScreen';
 
 export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) {
   const prog = taskProgress(g, p.task);
@@ -26,6 +28,7 @@ export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) 
         <Btn kind="primary" onClick={() => store.open('equipe', `task:${p.id}`)}>Changer de tâche</Btn>
       </Section>
       <OutputCard g={g} person={p} />
+      {p.founder ? <LoadCard g={g} compact /> : <OrgCard g={g} person={p} />}
       <div className="pn-stats">
         <Gauge label="Énergie" value={p.energy} hint={p.energy < 30 ? 'À bout : du repos s’impose' : p.energy < 50 ? 'Fatigue' : 'En forme'} />
         <Gauge label="Moral" value={p.morale} hint={p.morale < 30 ? 'Risque de départ' : p.morale < 50 ? 'Moral en berne' : 'Bon moral'} />
@@ -98,6 +101,21 @@ function OutputCard({ g, person: p }: { g: GameState; person: Person }) {
           <span className="pn-text">{last.join(' · ')}</span>
         </div>
       )}
+    </Section>
+  );
+}
+
+/** where the person sits in the org chart, and what their lead brings them */
+function OrgCard({ g, person: p }: { g: GameState; person: Person }) {
+  const up = leadOf(g, p);
+  const mine = reportsOf(g, p);
+  const heads = headedBy(g, p);
+  return (
+    <Section title="Organisation">
+      {up && <span className="pn-text">Remonte à {up.founder ? 'toi' : shortName(up)}{p.hiredDay <= g.clock.day ? ` : ${effectText(leadEffect(g, p))}.` : '.'}</span>}
+      {isLead(p) && <span className="pn-text">Responsable d’équipe : encadre {mine.length} personne{mine.length > 1 ? 's' : ''}, en suit bien {spanOf(p)}.</span>}
+      {heads.length > 0 && <span className="k-muted">Responsable {heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(' et ')}.</span>}
+      <Btn onClick={() => store.open('equipe', `org:${p.id}`)}>Placer dans l’organigramme</Btn>
     </Section>
   );
 }

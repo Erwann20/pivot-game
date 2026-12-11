@@ -72,11 +72,17 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
       const def = featureDef(data, p, cmd.featureId);
       if (!def) return fail('Cette fonctionnalité n’existe pas pour ce type de produit.');
       if (p.features.some((f) => f.id === def.id)) return fail(`« ${def.name} » est déjà prévue dans ${p.name}.`);
-      if (cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis un mode : soigné ou rapide.');
+      if (cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis une cadence : normale ou au plus vite.');
       const block = featureBlock(type, def, p.features.map((f) => f.id), yearOf(s.clock.day));
       if (block) return fail(block);
       p.features.push(newFeature(def, cmd.mode));
-      ctx.log(`${p.name} : « ${def.name} » ajoutée au programme (${cmd.mode === 'fast' ? 'rapide' : 'soigné'})`, 'product');
+      // the idea of a competitor's feature: the race goes on with the card (pace.ts)
+      const idea = p.board?.ideas.find((i) => i.kind === 'feature' && i.featureId === def.id && i.race);
+      if (idea?.race) {
+        const card = ensureBoard(p).cards.find((c) => c.kind === 'feature' && c.featureId === def.id);
+        if (card) card.race = { ...idea.race };
+      }
+      ctx.log(`${p.name} : « ${def.name} » ajoutée au programme${cmd.mode === 'fast' ? ' (au plus vite)' : ''}`, 'product');
       return ok(def.id);
     }
 

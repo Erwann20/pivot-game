@@ -5,7 +5,9 @@ import type { FeatureState, GameData, GameState, Person, Product, Skill, SkillMa
 import { SKILLS } from '../../core/types';
 import { clamp, isWorkHour } from '../../core/util';
 import { addAwareness, applyWork, boardIdle, boardTaskFor, workIncident, workOf } from '../products';
-import { coordinationFactor, FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
+import { hasArrived, traitMul } from './rules';
+import { leadEffect, orgShare } from './org';
+import { founderLoad, founderStrain } from './load';
 import { recordOutput } from './output';
 import { interviewHour, revealCandidate } from './recruiting';
 import { infraWork } from '../infra/life';
@@ -50,15 +52,16 @@ export function stackSpeed(data: GameData, product: Product): number {
   return Object.values(product.stack).reduce((m, id) => m * (data.techs.find((t) => t.id === id)?.devSpeed ?? 1), 1);
 }
 
-/** share of an hour that goes to the person's own work (the founder loses time leading the team) */
+/** share of an hour that goes to the person's own work: the founder loses what his load takes (load.ts), a team lead
+ *  the time spent on their people, a head of domain the time spent deciding (org.ts) */
 export function availableShare(s: GameState, p: Person): number {
-  return p.founder ? 1 - founderManagementShare(s) : 1;
+  return p.founder ? founderLoad(s).production : 1 - orgShare(s, p);
 }
 
-/** multiplier common to every skill: energy x morale x traits x available time x coordination (a big team without a
- *  manager loses time) */
+/** multiplier common to every skill: energy x morale x traits x available time x their lead (a good lead speeds their
+ *  people up, a lead with too many people slows them down, org.ts) */
 export function personFactor(s: GameState, data: GameData, p: Person): number {
-  return energyFactor(p.energy) * moraleFactor(p.morale) * traitMul(data, p, 'output') * availableShare(s, p) * (p.founder ? 1 : coordinationFactor(s));
+  return energyFactor(p.energy) * moraleFactor(p.morale) * traitMul(data, p, 'output') * availableShare(s, p) * leadEffect(s, p).speed;
 }
 
 export function productOf(s: GameState, task: Task): Product | undefined {
@@ -172,7 +175,8 @@ export function addTechProgress(p: Person, techId: string, points: number, cap =
 
 /** spends energy; returns true when the person just fell under the exhaustion threshold */
 function drain(s: GameState, data: GameData, p: Person, amount: number): boolean {
-  const extra = p.founder ? 1 + Math.max(0, founderManagementShare(s) - FOUNDER_ADMIN) * 0.5 : 1;
+  // the founder's days overflow: he works late (load.ts)
+  const extra = p.founder ? founderStrain(s) : 1;
   const low = p.morale < 40 ? 1.15 : 1;
   const before = p.energy;
   p.energy = clamp(p.energy - amount * traitMul(data, p, 'energyDrain') * extra * low, 0, 100);
@@ -220,7 +224,8 @@ export function workHour(s: GameState, ctx: Ctx): void {
       const product = productOf(s, t);
       if (product && (points.dev ?? 0) > 0) {
         // practice: working with a stack slowly raises its mastery
-        const learn = 0.15 * traitMul(data, p, 'learning');
+        // practice: a good lead makes their people learn faster (org.ts)
+        const learn = 0.15 * traitMul(data, p, 'learning') * leadEffect(s, p).learning;
         addTechProgress(p, product.stack.lang, learn, PRACTICE_CAP);
         addTechProgress(p, product.stack.db, learn * 0.6, PRACTICE_CAP);
       }
@@ -277,7 +282,7 @@ export function workHour(s: GameState, ctx: Ctx): void {
       }
       case 'training': {
         const tech = data.techs.find((t) => t.id === task.techId);
-        const pts = traitMul(data, p, 'learning') * energyFactor(p.energy) * (0.8 + p.skills.dev / 25);
+        const pts = traitMul(data, p, 'learning') * energyFactor(p.energy) * (0.8 + p.skills.dev / 25) * leadEffect(s, p).learning;
         ctx.book('training', TRAINING_COST_PER_HOUR);
         const level = addTechProgress(p, task.techId, pts);
         if (level !== null && tech) {

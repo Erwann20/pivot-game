@@ -19,9 +19,11 @@ import {
   nextReturn,
   openChannels,
   openLeads,
+  pickPace,
   suggestName,
   waitDays,
 } from '../systems/products';
+import { founderLoad, isLead, reportsOf, spanOf } from '../systems/team';
 import { yearOf } from '../core/util';
 import type { InventionAngle } from '../core/types';
 import { platformBotDay, platformTask, playerBrick } from './platform-bot';
@@ -232,6 +234,43 @@ function founderTask(s: GameState, data: GameData, strategy: Strategy, p: Produc
   return strategy === 'devs' || !has('sales') ? { kind: 'sales' } : { kind: 'lead' };
 }
 
+/** the races against the competitors: an idea seen at a competitor goes to the top of « À faire » while there is time,
+ *  at the normal pace unless only going fast ships it first; the paces of the race cards are checked again every day */
+const rushed = new WeakMap<GameState, Set<string>>();
+function botRaces(s: GameState, data: GameData, p: Product): void {
+  for (const i of [...(p.board?.ideas ?? [])]) {
+    if (!i.race || i.race.day - s.clock.day < 10 || i.kind !== 'feature') continue;
+    if (cardRefusal(s, data, p, 'feature', i.featureId)) continue;
+    const r = run(s, { type: 'product/promoteIdea', productId: p.id, ideaId: i.id }, data);
+    if (r.ok && r.id) run(s, { type: 'product/moveCard', productId: p.id, cardId: r.id, to: 'top' }, data);
+  }
+  for (const c of boardCards(p)) {
+    if (!c.race) continue;
+    const want = pickPace(s, data, p, c);
+    const now = c.kind === 'feature' ? p.features.find((f) => f.id === c.featureId)?.mode : c.mode;
+    if (now && now !== want && run(s, { type: 'product/setCardMode', productId: p.id, cardId: c.id, mode: want }, data).ok && want === 'fast') {
+      if (!rushed.has(s)) rushed.set(s, new Set());
+      rushed.get(s)!.add(`${p.id}:${c.featureId ?? c.id}`);
+    }
+  }
+}
+
+/** the organisation: once the founder has more people than he can follow, the one with the best management skill
+ *  becomes a team lead (a developer if need be) and the team is spread among the leads */
+function botOrg(s: GameState, data: GameData): void {
+  const f = s.people.find((x) => x.founder);
+  if (!f) return;
+  const direct = reportsOf(s, f).length;
+  if (direct <= spanOf(f)) return;
+  const leads = s.people.filter((x) => !x.founder && isLead(x) && x.hiredDay <= s.clock.day);
+  const room = leads.some((l) => reportsOf(s, l).length < spanOf(l));
+  if (!room) {
+    const best = s.people.filter((x) => !x.founder && !isLead(x) && x.hiredDay <= s.clock.day).sort((a, b) => b.skills.management - a.skills.management)[0];
+    if (best) run(s, { type: 'team/setLead', personId: best.id, on: true }, data);
+  }
+  run(s, { type: 'team/arrangeOrg' }, data);
+}
+
 /** one decision pass, called once per in-game day */
 export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): void {
   if (strategy === 'passive') return;
@@ -247,6 +286,8 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   const auto = !!p.board?.auto;
   const has = (r: Role) => s.people.some((x) => x.role === r && x.hiredDay <= s.clock.day);
   if (p.stage === 'live') {
+    // a competitor prepares a feature (a race): put it first, at the pace that wins the race if any (pace.ts)
+    if (!auto) botRaces(s, data, p);
     // keep a backlog on the board (the product manager does it on autopilot): the next feature, else an improvement
     if (!auto && !boardCards(p).some((c) => c.kind === 'feature' || c.kind === 'improve')) {
       const next = type.features.find((f) => !cardRefusal(s, data, p, 'feature', f.id) && (f.requires ?? []).every((r) => p.features.some((x) => x.id === r && x.status === 'live')));
@@ -380,6 +421,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
     if (!c.interviewed && c.interviewDay === null) run(s, { type: 'team/interview', candidateId: c.id }, data);
     else if (c.interviewed) run(s, { type: 'team/hire', candidateId: c.id, salary: c.ask }, data);
   }
+  botOrg(s, data);
   if (s.people.length >= 4 && s.company.office === 'garage' && s.company.cash > 20000) run(s, { type: 'team/moveOffice', officeId: 'small-office' }, data);
   if (s.people.length >= 8 && s.company.office === 'small-office' && s.company.cash > 60000 && plan > 8) run(s, { type: 'team/moveOffice', officeId: 'floor' }, data);
   // money (not while an offer waits for an answer)
@@ -412,6 +454,11 @@ export interface BotReport {
   innovations: string[];
   /** platform strategy: the brick, its launch, clients and contracts at the end, and its revenue over the last month */
   brick?: { launchDay: number | null; clients: number; contracts: number; revenue: number; leads: number; lost: number } | null;
+  /** pace (pace.ts): features online built at the normal pace and race cards the bot put at full speed (some go back
+   *  to normal once the race is lost), races won and lost */
+  paces: { careful: number; fast: number; won: number; lost: number };
+  /** the founder's load at the end of each year (0.5 = half of his day) */
+  loads: number[];
 }
 
 /** plays `years` years with a strategy and returns one line per year */
@@ -420,11 +467,21 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   const rows: BotReport['rows'] = [];
   const months: BotReport['months'] = [];
   let hireDay: number | null = null;
+  const paces = { careful: 0, fast: 0, won: 0, lost: 0 };
+  const loads: number[] = [];
+  let seen = s.notices[0]?.id;
   for (let y = 0; y < years && s.status === 'playing'; y++) {
     for (let d = 0; d < 365 && s.status === 'playing'; d++) {
       botDay(s, strategy, data, product, opts);
       const closed = s.company.months.length;
       simulateDays(s, 1, data);
+      // races won and lost (notices of the day)
+      for (const n of s.notices) {
+        if (n.id === seen) break;
+        if (n.text.startsWith('Tu sors « ')) paces.won++;
+        else if (/ sort « .* » avant toi/.test(n.text)) paces.lost++;
+      }
+      seen = s.notices[0]?.id;
       if (hireDay === null && opts.plus && s.people.some((x) => x.role === opts.plus && x.hiredDay <= s.clock.day)) hireDay = s.clock.day;
       if (s.company.months.length > closed) {
         const p = s.products[0];
@@ -436,13 +493,16 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
     const last = s.company.months[s.company.months.length - 1];
     const p = s.products[0];
     const roles = s.people.filter((x) => !x.founder).map((x) => x.role.slice(0, 3)).sort().join(',');
+    loads.push(Math.round(founderLoad(s).total * 100) / 100);
     rows.push({ year: 2000 + y, cash: Math.round(s.company.cash), users: Math.round(users), revenue: Math.round(last?.lines.revenue ?? 0), people: s.people.length, fortune: Math.round(fortune(s, data)), quality: Math.round(p?.quality ?? 0), satisfaction: Math.round(p?.ops?.satisfaction ?? 0), awareness: Math.round(p?.ops?.awareness ?? 0), contracts: Math.round(p ? contractRevenue(p, s.clock.day) : 0), roles });
   }
   const all = s.products.flatMap((p) => (p.inventions ?? []).filter((x) => p.features.some((f) => f.id === x.id && f.status === 'live')));
   const innovations = all.filter((x) => x.innovationId).map((x) => `${x.innovationId}${s.lab?.states[x.innovationId!]?.by === 'player' ? ' (inventée)' : ''}`);
   const b = playerBrick(s);
   const brick = b ? { launchDay: b.launchDay, clients: (b.deals ?? []).filter((d) => d.status === 'won').length, contracts: Math.round(contractRevenue(b, s.clock.day)), revenue: Math.round(b.history.at(-1)?.revenue ?? 0), leads: (b.deals ?? []).filter((d) => d.status === 'lead').length, lost: (b.deals ?? []).filter((d) => d.status === 'ended' && d.endDay !== undefined && !d.cutDay).length } : null;
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined };
+  for (const p of s.products) for (const f of p.features) if (f.status === 'live' && f.mode !== 'fast') paces.careful++;
+  paces.fast = rushed.get(s)?.size ?? 0;
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;

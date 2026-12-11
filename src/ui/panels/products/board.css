@@ -30,3 +30,10 @@
 /* in a narrow column, the add rows stack their button under the text */
 .pb-cols .pb-addrow { flex-direction: column; align-items: stretch; }
 .pb-cols .pb-card .pn-btns { flex-wrap: wrap; }
+
+/* pace of a card: normal or as fast as possible, both dates, the race */
+.pb-pace { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 14px; background: var(--soft); }
+.pb-pace .k-seg button { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+.pb-pace-line { gap: 8px; }
+.pb-pace-line > .k-btn { flex: none; }
+.pb-cols .pb-pace-line { flex-direction: column; align-items: stretch; }

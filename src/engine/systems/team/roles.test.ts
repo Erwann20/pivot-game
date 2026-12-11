@@ -7,7 +7,7 @@ import { DATA } from '../../data';
 import { simulateDays } from '../../game';
 import { applyWork, ensureOps } from '../products';
 import { game, run } from '../products/testkit';
-import { coordinationFactor, describeOutput, hireOutlook, incidentFor, moraleFactors, ROLE_INFO } from '.';
+import { coordinationFactor, describeOutput, hireOutlook, incidentFor, moraleFactors, OVER_LOSS, ROLE_INFO, spanOf } from '.';
 import { recordOutput } from './output';
 import { teamMonth } from './roles';
 
@@ -46,20 +46,23 @@ function launched(s: GameState): Product {
 }
 
 describe('managers', () => {
-  it('beyond a handful of employees without a manager, the team loses time and morale', () => {
+  it('beyond a handful of employees reporting to the founder, the team loses time and morale', () => {
     const s = game();
-    for (let i = 0; i < 4; i++) hire(s, 'developer');
+    const span = spanOf(s.people[0]);
+    for (let i = 0; i < span; i++) hire(s, 'developer');
     expect(coordinationFactor(s)).toBe(1);
     for (let i = 0; i < 5; i++) hire(s, 'developer');
-    expect(coordinationFactor(s)).toBeCloseTo(0.85, 5);
+    expect(coordinationFactor(s)).toBeCloseTo(1 - 5 * OVER_LOSS, 5);
     const dev = s.people[1];
-    const unmanaged = moraleFactors(s, DATA, dev).find((f) => f.label.includes('sans manager'));
-    expect(unmanaged?.value).toBeLessThan(0);
-    // a senior manager leads 8: the team works at full speed again and feels it
-    hire(s, 'manager', { seniority: 'senior' });
+    const crowded = moraleFactors(s, DATA, dev).find((f) => f.label.includes('trop de monde'));
+    expect(crowded?.value).toBeLessThan(0);
+    // a senior manager takes everyone under him: the team works at full speed again and feels it
+    const m = hire(s, 'manager', { seniority: 'senior', skills: { dev: 2, design: 1, sales: 3, management: 8 } });
+    run(s, { type: 'team/setReportsTo', personId: m.id, leadId: s.people[0].id });
+    for (const x of s.people.filter((p) => p.role === 'developer').slice(0, spanOf(m))) run(s, { type: 'team/setReportsTo', personId: x.id, leadId: m.id });
     expect(coordinationFactor(s)).toBe(1);
     const factors = moraleFactors(s, DATA, dev);
-    expect(factors.some((f) => f.label.includes('sans manager'))).toBe(false);
+    expect(factors.some((f) => f.label.includes('trop de monde'))).toBe(false);
     expect(factors.find((f) => f.label.includes('encadré'))?.value).toBeGreaterThan(0);
   });
 });

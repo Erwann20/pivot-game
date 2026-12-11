@@ -2,6 +2,11 @@
 // Pure helpers (no state change) also read by the finance system and the interface.
 import type { GameData, GameState, Id, OfficeDef, Person, Role, Seniority, TraitDef } from '../../core/types';
 import { yearOf } from '../../core/util';
+import { founderOf, reportsOf } from './org';
+import { founderLoad, LOAD_CAP } from './load';
+
+export { founderOf, coordinationFactor } from './org';
+export { FOUNDER_ADMIN } from './load';
 
 export function officeOf(s: GameState, data: GameData): OfficeDef {
   return data.offices.find((o) => o.id === s.company.office) ?? data.offices[0];
@@ -26,10 +31,6 @@ export function presentPeople(s: GameState): Person[] {
 /** employees in the office today (founder excluded) */
 export function staff(s: GameState): Person[] {
   return s.people.filter((p) => !p.founder && hasArrived(s, p));
-}
-
-export function founderOf(s: GameState): Person | undefined {
-  return s.people.find((p) => p.founder);
 }
 
 export function traitDefs(data: GameData, p: { traits: Id[] }): TraitDef[] {
@@ -59,50 +60,26 @@ export function marketSalary(s: GameState, data: GameData, role: Role, seniority
   return (def?.salary[seniority] ?? 0) * country.salaryIndex * (region?.costIndex ?? 1) * eraSalaryIndex(s.clock.day);
 }
 
-/** people one manager can lead without the founder (managers included in no one's count) */
-export const SPAN_PER_MANAGER = 6;
-/** people a manager leads, by seniority */
-export const MANAGER_SPAN: Record<Seniority, number> = { junior: 4, confirmed: 6, senior: 8 };
-/** employees the founder coordinates alone before the team slows down */
-export const FOUNDER_SPAN = 4;
-/** productivity lost per unmanaged employee beyond FOUNDER_SPAN, and the floor */
-export const COORDINATION_LOSS = 0.03;
-export const COORDINATION_FLOOR = 0.75;
+/** employees the founder follows well alone with no management skill (his span grows with management, org.ts) */
+export const FOUNDER_SPAN = 3;
+/** people a hired manager follows well, by seniority (about their usual management skill, see org.ts spanOf) */
+export const MANAGER_SPAN: Record<Seniority, number> = { junior: 4, confirmed: 6, senior: 7 };
 
-/** people the managers of the company can lead */
-export function managerSpan(s: GameState): number {
-  return staff(s).filter((p) => p.role === 'manager').reduce((a, p) => a + MANAGER_SPAN[p.seniority], 0);
-}
-
-/** employees nobody manages: beyond what the managers handle */
+/** employees who report to the founder directly (beyond his span, the team slows down) */
 export function unmanagedCount(s: GameState): number {
-  const st = staff(s);
-  const managers = st.filter((p) => p.role === 'manager').length;
-  return Math.max(0, st.length - managers - managerSpan(s));
-}
-
-/** employees led by a manager */
-export function managedCount(s: GameState): number {
-  const st = staff(s);
-  const managers = st.filter((p) => p.role === 'manager').length;
-  return Math.min(st.length - managers, managerSpan(s));
-}
-
-/** productivity of the employees: a team that grows beyond a handful without a manager loses time coordinating */
-export function coordinationFactor(s: GameState): number {
-  return Math.max(COORDINATION_FLOOR, 1 - COORDINATION_LOSS * Math.max(0, unmanagedCount(s) - FOUNDER_SPAN));
-}
-
-/** share of the founder's work hours that always goes to running the company (bank, accounts, partners) */
-export const FOUNDER_ADMIN = 0.1;
-
-/** share 0.1..0.75 of the founder's work hours not spent producing: running the company, plus leading the team
- *  (grows with unmanaged staff, shrinks with management skill) */
-export function founderManagementShare(s: GameState): number {
   const f = founderOf(s);
-  if (!f) return 0;
-  const n = unmanagedCount(s);
-  return Math.min(0.75, FOUNDER_ADMIN + n * 0.06 * (1.3 - (f.skills.management / 10) * 0.6));
+  return f ? reportsOf(s, f).length : 0;
+}
+
+/** employees led by someone else than the founder */
+export function managedCount(s: GameState): number {
+  return Math.max(0, staff(s).length - unmanagedCount(s));
+}
+
+/** share 0.1..0.85 of the founder's work hours not spent on his own work: running the company, the people who report
+ *  to him, and everything nobody else handles (load.ts) */
+export function founderManagementShare(s: GameState): number {
+  return Math.min(LOAD_CAP, founderLoad(s).total);
 }
 
 /** salary rounded the way the game shows it (to 50 €) */

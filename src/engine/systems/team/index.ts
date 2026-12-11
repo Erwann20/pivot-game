@@ -6,7 +6,7 @@ import { clamp, formatDay, formatMoney, isWeekend } from '../../core/util';
 import { techPopularity } from '../../core/techs';
 import { payLeaver } from '../finance/close';
 import { localCostIndex } from '../finance/selectors';
-import { moodDay } from './mood';
+import { leaveOrg, moodDay } from './mood';
 import {
   acceptChance,
   interviewText,
@@ -21,6 +21,10 @@ import {
 import { freeDesks, hasArrived, officeOf } from './rules';
 import { featureOf, firstName, productOf, workHour } from './work';
 import { teamMonth } from './roles';
+import { arrange, isAbove, isLead, orgChanged, placeNewcomers, releaseTeam } from './org';
+import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
+import { loadChanged } from './load';
+import { orgDay, orgMonth } from './orgLife';
 
 export { freeDesks, officeOf } from './rules';
 export {
@@ -39,6 +43,33 @@ export { lastMonthOutput, thisMonthOutput } from './output';
 export { coordinationFactor, FOUNDER_SPAN, MANAGER_SPAN, managedCount } from './rules';
 export { incidentFor, LEAD_AWARENESS, LEAD_REPUTATION } from './work';
 export { randomLook } from './looks';
+export {
+  bestLeadFor,
+  headedBy,
+  isAbove,
+  isLead,
+  leadEffect,
+  leadOf,
+  leadQuality,
+  leadsOf,
+  leadTime,
+  orgShare,
+  reportsOf,
+  spanOf,
+  teamEffect,
+  teamOf,
+  HEAD_TIME,
+  LEAD_BUGS,
+  LEAD_LEARNING,
+  LEAD_SPEED,
+  MAIN_SKILL,
+  OVER_LOSS,
+  type LeadEffect,
+} from './org';
+export { founderLoad, founderRush, founderStrain, loadText, LOAD_CAP, type FounderLoad, type LoadItem, type LoadKey } from './load';
+export { DEFAULT_MARKETING_BUDGET, DOMAIN_DOES, DOMAIN_NAME, DOMAINS, headJudgement, headOf } from './heads';
+export { loadCulprits, loadRelief, LOAD_LEVELS } from './orgLife';
+export { availableShare } from './work';
 
 /** how well the founder knows the languages and databases of the time at the start: around his development level
  *  for the most popular of each category, less for the others (popularity relative to the leader), give or take one */
@@ -75,11 +106,18 @@ export const teamSystem: System = {
   day(s, ctx) {
     recruitingDay(s, ctx);
     moodDay(s, ctx);
+    // organisation: newcomers placed, the heads' decisions, the founder's load (org.ts, heads.ts, orgLife.ts)
+    orgDay(s, ctx);
+    headsDay(s, ctx);
   },
   month(s, ctx) {
+    orgMonth(s, ctx);
     teamMonth(s, ctx);
   },
 };
+
+type OrgCommand = Extract<TeamCommand, { type: 'team/setLead' | 'team/setReportsTo' | 'team/arrangeOrg' | 'team/setHead' | 'team/setMarketingBudget' }>;
+const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget'].includes(cmd.type);
 
 function validTask(s: GameState, data: GameData, task: Task): string | null {
   if ('productId' in task) {
@@ -99,6 +137,7 @@ function validTask(s: GameState, data: GameData, task: Task): string | null {
 export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): CommandResult {
   const { data } = ctx;
   const today = s.clock.day;
+  if (isOrgCommand(cmd)) return orgCommand(s, ctx, cmd);
   switch (cmd.type) {
     case 'team/assign': {
       const p = s.people.find((x) => x.id === cmd.personId);
@@ -160,6 +199,8 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
       }
       const p = personFromCandidate(s, ctx, c, Math.round(cmd.salary), desks[0]);
       s.people.push(p);
+      // a place in the org chart: under a lead with room (the same craft first), else under the founder
+      placeNewcomers(s);
       s.candidates = s.candidates.filter((x) => x.id !== c.id);
       ctx.notify(hireText(p, today), 'team', { tab: 'equipe', id: `person:${p.id}` });
       ctx.log(`Embauche de ${p.name}, ${ROLE_NAMES[p.role]}, ${formatMoney(p.salary)} par mois`, 'team');
@@ -196,6 +237,7 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
       const severance = arrived ? severancePay(p, today) : 0;
       payLeaver(s, ctx, p);
       if (severance > 0) ctx.book('other', severance);
+      leaveOrg(s, p);
       s.people = s.people.filter((x) => x.id !== p.id);
       if (arrived) for (const o of s.people) if (!o.founder) o.morale = clamp(o.morale - 8, 0, 100);
       ctx.log(`Licenciement de ${p.name}${severance > 0 ? `, indemnité de ${formatMoney(severance)}` : ''}`, 'team');
@@ -220,6 +262,71 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
     }
   }
 }
+
+export { leaveOrg } from './mood';
+
+function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
+  const person = (id: string | null) => (id ? s.people.find((x) => x.id === id) : undefined);
+  switch (cmd.type) {
+    case 'team/setLead': {
+      const p = person(cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      if (p.founder) return fail('Tu es déjà en haut de l’organigramme.');
+      if (cmd.on === isLead(p)) return ok(p.id);
+      if (cmd.on) {
+        p.lead = true;
+        p.morale = clamp(p.morale + 5, 0, 100);
+        ctx.log(`${p.name} devient responsable d’équipe`, 'team');
+      } else {
+        const moved = releaseTeam(s, p);
+        p.lead = false;
+        ctx.log(`${p.name} n’encadre plus personne${moved.length ? ` : ${moved.length} personne${moved.length > 1 ? 's' : ''} remonte${moved.length > 1 ? 'nt' : ''} d’un cran` : ''}`, 'team');
+      }
+      orgChanged();
+      loadChanged(s);
+      return ok(p.id);
+    }
+    case 'team/setReportsTo': {
+      const p = person(cmd.personId);
+      const lead = person(cmd.leadId);
+      if (!p || !lead) return fail('Personne introuvable.');
+      if (p.founder) return fail('Tu es en haut de l’organigramme : tu ne remontes à personne.');
+      if (p === lead) return fail('Personne ne s’encadre soi-même.');
+      if (!isLead(lead)) return fail(`${firstName(lead)} n’encadre personne : nomme-le d’abord responsable d’équipe.`);
+      if (isAbove(s, p, lead)) return fail(`${firstName(lead)} est dans l’équipe de ${firstName(p)} : impossible de placer ${firstName(p)} sous lui.`);
+      p.reportsTo = lead.id;
+      orgChanged();
+      loadChanged(s);
+      ctx.log(`${p.name} passe ${lead.founder ? 'directement sous toi' : `dans l’équipe de ${lead.name}`}`, 'team');
+      return ok(p.id);
+    }
+    case 'team/arrangeOrg':
+      arrange(s);
+      loadChanged(s);
+      return ok('org');
+    case 'team/setHead': {
+      if (!DOMAINS.includes(cmd.domain)) return fail('Ce domaine n’existe pas.');
+      if (cmd.personId === null) {
+        setHead(s, cmd.domain, null);
+        ctx.log(`Domaine ${DOMAIN_NAME[cmd.domain].toLowerCase()} : tu reprends les décisions`, 'team');
+        return ok(cmd.domain);
+      }
+      const p = person(cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      if (p.founder) return fail('Sans responsable, c’est toi qui décides : choisis quelqu’un de ton équipe.');
+      setHead(s, cmd.domain, p);
+      ctx.log(`${p.name} devient responsable ${DOMAIN_LABEL[cmd.domain]}`, 'team');
+      return ok(cmd.domain);
+    }
+    case 'team/setMarketingBudget': {
+      if (!(cmd.amount >= 0) || !Number.isFinite(cmd.amount)) return fail('Indique un montant.');
+      ensureOrg(s).marketingBudget = Math.round(cmd.amount);
+      return ok('org');
+    }
+  }
+}
+
+const DOMAIN_LABEL = { tech: 'technique', product: 'produit', marketing: 'marketing', sales: 'des ventes' } as const;
 
 /** severance when firing: one month of salary, plus a quarter of a month per full year in the company */
 export function severancePay(p: Person, today: number): number {

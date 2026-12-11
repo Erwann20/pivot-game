@@ -25,6 +25,10 @@ export const LEAVE_PER_ABANDON = 0.4;
 export const BUGS_PER_K = 0.15;
 /** chance of a server incident per day for 1 000 users (more when the servers are loaded); square root of the users */
 export const INCIDENTS_PER_K = 0.02;
+/** debt above DEBT_FREE at which the incidents double */
+export const DEBT_INCIDENTS = 60;
+/** debt below this level does not cause outages */
+export const DEBT_FREE = 20;
 /** dev points to solve an incident */
 export const INCIDENT_WORK = 4;
 /** share of the day lost to each open incident */
@@ -66,7 +70,8 @@ export function bugRate(p: Product): number {
 export function incidentChance(p: Product): number {
   if (p.stage !== 'live') return 0;
   // hostState.risk: reliability of the infrastructure tier and redundancy (systems/infra)
-  return clamp((Math.sqrt(p.users / 1000) * INCIDENTS_PER_K * (1 + 2 * Math.max(0, p.load - 0.7)) * (p.hostState?.risk ?? 1)) / (1 + 0.3 * (p.perf ?? 0)), 0, 0.6);
+  // technical debt: code written in a hurry breaks more often (pace.ts)
+  return clamp((Math.sqrt(p.users / 1000) * INCIDENTS_PER_K * (1 + 2 * Math.max(0, p.load - 0.7)) * (p.hostState?.risk ?? 1) * (1 + Math.max(0, p.debt - DEBT_FREE) / DEBT_INCIDENTS)) / (1 + 0.3 * (p.perf ?? 0)), 0, 0.6);
 }
 
 /** days a user waits for an answer, at the current flow */

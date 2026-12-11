@@ -49,7 +49,6 @@ export function Invent({ g, product: p }: { g: GameState; product: Product }) {
   const [angle, setAngle] = useState<InventionAngle>('attract');
   const [segments, setSegments] = useState<string[]>(() => (segs[0] ? [segs[0].id] : []));
   const [ambition, setAmbition] = useState<Ambition>('medium');
-  const [mode, setMode] = useState<'careful' | 'fast'>('careful');
   const [n, setN] = useState(0);
   const [name, setName] = useState(() => suggestName(DATA, p, 'attract', year, seed));
   const [typed, setTyped] = useState(false);
@@ -57,7 +56,7 @@ export function Invent({ g, product: p }: { g: GameState; product: Product }) {
   const targeted = angle === 'attract' || angle === 'segment';
   const aimed = targeted ? segments : [];
   const work = inventionWork(angle, ambition, Math.max(1, aimed.length), year);
-  const odds = inventionOdds(g, DATA, p, { ambition, angle, segments: aimed }, mode === 'fast');
+  const odds = inventionOdds(g, DATA, p, { ambition, angle, segments: aimed }, false);
   const chance = oddsText(odds);
   const ret = nextReturn(DATA, p, angle, aimed);
   const closed = p.stage === 'closed';
@@ -74,7 +73,7 @@ export function Invent({ g, product: p }: { g: GameState; product: Product }) {
     setName(suggestName(DATA, p, angle, year, seed + n + 1));
   };
   const toggle = (id: string) => setSegments(segments.includes(id) ? segments.filter((x) => x !== id) : [...segments, id]);
-  const invent = () => run({ type: 'product/invent', productId: p.id, name, angle, ambition, segments: aimed, mode }, () => store.open('produits', `${p.id}:board`));
+  const invent = () => run({ type: 'product/invent', productId: p.id, name, angle, ambition, segments: aimed, mode: 'careful' }, () => store.open('produits', `${p.id}:board`));
 
   return (
     <Screen>
@@ -125,11 +124,6 @@ export function Invent({ g, product: p }: { g: GameState; product: Product }) {
         <span className="k-muted">{AMBITION_HINT[ambition]}</span>
       </Section>
 
-      <Section title="Façon de travailler">
-        <Seg options={[{ id: 'careful', label: 'Soigné' }, { id: 'fast', label: 'Rapide' }]} value={mode} onChange={setMode} />
-        <span className="k-muted">{mode === 'careful' ? 'Peu de bugs, meilleures chances de réussite.' : 'Plus vite, mais plus de bugs, de dette, et un résultat moins sûr.'}</span>
-      </Section>
-
       <Section title="Estimation">
         <span className="pn-text">{workText(work)}</span>
         <span className="k-muted">Environ {workDuration(referenceDays(sumWork(work)))} pour une personne de niveau moyen.</span>
@@ -139,7 +133,7 @@ export function Invent({ g, product: p }: { g: GameState; product: Product }) {
         </div>
         <span className="k-muted">
           Le résultat (raté, correct ou succès) se révèle quand les utilisateurs la découvrent. Il dépend du talent de ceux qui la construisent, {lead} et de la demande.
-          {ret < 0.99 ? ' Plusieurs inventions du même genre se marchent dessus : chacune rapporte moins que la précédente.' : ''}
+          {ret < 0.99 ? ' Plusieurs inventions du même genre se marchent dessus : chacune rapporte moins que la précédente.' : ''} Elle part au rythme normal : la passer au plus vite sur sa carte la rend moins sûre.
         </span>
       </Section>
 

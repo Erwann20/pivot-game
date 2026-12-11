@@ -4,7 +4,8 @@ import type { GameState, Person, Product, SkillMap, Task } from '../../core/type
 import { dateToDay, isWeekend } from '../../core/util';
 import { DATA } from '../../data';
 import { dispatch, newGame, simulateDays, step } from '../../game';
-import { hourlyPoints, freeDesks, marketSalary, founderManagementShare, randomLook, moraleTarget, personFactor } from '.';
+import { hourlyPoints, freeDesks, marketSalary, founderManagementShare, randomLook, moraleTarget, personFactor, leadEffect } from '.';
+import { FOUNDER_ADMIN } from './load';
 
 // Stand-in for the products system, with its contract: the hour goes to the needed skill the person produces most in
 // (hourlyPoints gives alternatives, not amounts to add up); the feature goes live when complete.
@@ -118,19 +119,23 @@ describe('production', () => {
     addProduct(s);
     const dev = addPerson(s, { morale: 60 });
     const task: Task = { kind: 'bugs', productId: 'pr1' };
-    // dev 6, mastery 6 on php4 / mysql, stack php4 x mysql x own-servers = 1.15 x 1.05 x 1
-    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05, 5);
+    // dev 6, mastery 6 on php4 / mysql, stack php4 x mysql x own-servers = 1.15 x 1.05 x 1, a little faster thanks to
+    // the founder who follows him (org.ts)
+    const lead = leadEffect(s, dev).speed;
+    expect(lead).toBeGreaterThan(1);
+    expect(lead).toBeLessThan(1.05);
+    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * lead, 5);
     dev.energy = 20;
-    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 0.7, 5);
+    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 0.7 * lead, 5);
     dev.energy = 100;
     dev.morale = 30;
     expect(hourlyPoints(s, DATA, dev, task).dev!).toBeLessThan((6 / 5) * 1.15 * 1.05 * 0.85);
     dev.morale = 60;
     dev.tech = {};
-    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 0.45, 5);
+    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 0.45 * lead, 5);
     dev.tech = { php4: 6, mysql: 6 };
     dev.traits = ['fast'];
-    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 1.15, 5);
+    expect(hourlyPoints(s, DATA, dev, task).dev).toBeCloseTo((6 / 5) * 1.15 * 1.05 * 1.15 * lead, 5);
     // on a feature: what a full hour gives in each skill still needed (the products system spends it on one of them)
     const f = founder(s);
     const pts = hourlyPoints(s, DATA, f, { kind: 'feature', productId: 'pr1', featureId: 'listings' });
@@ -159,16 +164,18 @@ describe('production', () => {
 
   it('takes the founder’s time for management as the team grows', () => {
     const s = newGame(setup);
-    expect(founderManagementShare(s)).toBe(0.1);
-    for (let i = 0; i < 3; i++) addPerson(s);
-    const share = founderManagementShare(s);
-    expect(share).toBeGreaterThan(0.25);
+    expect(founderManagementShare(s)).toBe(FOUNDER_ADMIN);
     addProduct(s);
-    const task: Task = { kind: 'bugs', productId: 'pr1' };
-    const f = founder(s);
     const alone = newGame(setup);
     addProduct(alone);
-    expect(hourlyPoints(s, DATA, f, task).dev).toBeCloseTo((hourlyPoints(alone, DATA, founder(alone), task).dev! * (1 - share)) / 0.9, 5);
+    const before = founderManagementShare(s);
+    for (let i = 0; i < 3; i++) addPerson(s);
+    const share = founderManagementShare(s);
+    // three people report to him: about 7 % of his day each
+    expect(share - before).toBeGreaterThan(0.18);
+    const task: Task = { kind: 'bugs', productId: 'pr1' };
+    const f = founder(s);
+    expect(hourlyPoints(s, DATA, f, task).dev).toBeCloseTo((hourlyPoints(alone, DATA, founder(alone), task).dev! * (1 - share)) / (1 - before), 5);
   });
 
   it('books training and raises mastery', () => {
@@ -221,10 +228,11 @@ describe('energy and morale', () => {
 
   it('an unhappy employee ends up resigning: notice, log and free desk', () => {
     const s = newGame(setup);
-    const p = addPerson(s, { salary: 1200, morale: 10 });
-    s.company.cash = -500;
+    // badly paid, demanding and anxious, nothing to do: a small chance every weekday, over most of a year
+    const p = addPerson(s, { salary: 1200, morale: 10, traits: ['demanding', 'anxious'] });
+    s.company.cash = 200000;
     const desk = p.desk;
-    simulateDays(s, 120);
+    simulateDays(s, 300);
     expect(s.people.some((x) => x.id === p.id)).toBe(false);
     expect(s.notices.some((x) => x.text.includes('démissionne'))).toBe(true);
     expect(s.log.some((x) => x.text.startsWith('Démission'))).toBe(true);

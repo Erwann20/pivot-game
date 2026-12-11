@@ -32,6 +32,8 @@ import { IMPROVE_WORK, levelName, MAX_LEVEL, reworkDone, reworkWork } from './fe
 /** value of a live feature for its segments, by level (index = level): see featureLevels in the market model; levels,
  *  their names and the work of each improvement live in featureLife.ts */
 export { LEVEL_VALUE, MAX_LEVEL, IMPROVE_WORK };
+/** days before a competitor ships the feature of an idea seen at its place (a race, pace.ts) */
+export const RACE_DAYS: [number, number] = [20, 60];
 /** dev points of each performance level (index = level reached) */
 export const PERF_WORK = [0, 60, 100, 160];
 export const MAX_PERF = 3;
@@ -303,7 +305,7 @@ export function addCard(
   const mode = opts.mode === 'fast' ? 'fast' : 'careful';
   const day = s.clock.day;
   const from = opts.from;
-  const extra = from ? { demand: from.demand || undefined, source: from.source } : {};
+  const extra = from ? { demand: from.demand || undefined, source: from.source, ...(from.race ? { race: { ...from.race } } : {}) } : {};
   let card: BoardCard;
   switch (kind) {
     case 'feature': {
@@ -436,7 +438,7 @@ export function isBoardCommand(cmd: ProductCommand): cmd is BoardCommand {
   return ['product/planCard', 'product/promoteIdea', 'product/dismissIdea', 'product/moveCard', 'product/removeCard', 'product/setCardMode', 'product/setManager', 'product/setAutopilot'].includes(cmd.type);
 }
 
-const MODE_NAME = { careful: 'soigné', fast: 'rapide' } as const;
+/** pace of a card in the journal */
 
 export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: BoardCommand, pilot: (p: Product) => void): CommandResult {
   const data = ctx.data;
@@ -445,7 +447,7 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
   const pinned = 'player';
   switch (cmd.type) {
     case 'product/planCard': {
-      if (cmd.mode !== undefined && cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis un mode : soigné ou rapide.');
+      if (cmd.mode !== undefined && cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis une cadence : normale ou au plus vite.');
       const r = addCard(s, ctx, p, cmd.kind, { featureId: cmd.featureId, mode: cmd.mode, by: pinned });
       if (typeof r === 'string') return fail(r);
       ctx.log(`${p.name} : « ${cardTitle(data, p, r)} » ajoutée au tableau`, 'product');
@@ -487,7 +489,7 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
         const mode = cardMode(p, c) ?? undefined;
         const done = takeCard(p, c);
         const kept = c.kind === 'feature' || c.kind === 'improve' || c.kind === 'perf' ? done : undefined;
-        addIdea(p, { id: ctx.id('i'), kind: c.kind, featureId: c.featureId, level: c.level, source: c.source ?? 'player', demand: c.demand ?? 0, day: s.clock.day, done: kept, mode });
+        addIdea(p, { id: ctx.id('i'), kind: c.kind, featureId: c.featureId, level: c.level, source: c.source ?? 'player', demand: c.demand ?? 0, day: s.clock.day, done: kept, mode, ...(c.race ? { race: c.race, competitor: c.race.rival } : {}) });
         return ok(c.id);
       }
       const to = cmd.to === 'up' ? i - 1 : cmd.to === 'down' ? i + 1 : 0;
@@ -512,14 +514,14 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
     case 'product/setCardMode': {
       const c = b.cards.find((x) => x.id === cmd.cardId);
       if (!c) return fail('Cette carte n’est plus sur le tableau.');
-      if (cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis un mode : soigné ou rapide.');
-      if (c.kind === 'bugs' || c.kind === 'debt') return fail('Une correction ou une refonte se fait toujours avec soin.');
+      if (cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis une cadence : normale ou au plus vite.');
+      if (c.kind === 'bugs' || c.kind === 'debt' || c.kind === 'design') return fail('Une correction, une refonte ou un travail de design se fait toujours au rythme normal.');
       if (c.kind === 'feature') {
         const f = p.features.find((x) => x.id === c.featureId);
         if (f) f.mode = cmd.mode;
       } else c.mode = cmd.mode;
       if (b.auto) c.by = 'player';
-      ctx.log(`${p.name} : « ${cardTitle(data, p, c)} » passe en ${MODE_NAME[cmd.mode]}`, 'product');
+      ctx.log(`${p.name} : « ${cardTitle(data, p, c)} » passe ${cmd.mode === 'fast' ? 'au plus vite' : 'au rythme normal'}`, 'product');
       return ok(c.id);
     }
 
@@ -552,8 +554,8 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
         if (cmd.heading) b.heading = cmd.heading;
         return ok(p.id);
       }
-      const pm = managerOf(s, p);
-      if (!pm) return fail('Il faut un chef de produit à la tête du tableau pour le pilotage automatique : recrutes-en un dans l’onglet Équipe.');
+      const pm = pilotOf(s, p);
+      if (!pm) return fail('Il faut un chef de produit à la tête du tableau, ou un responsable produit dans l’organigramme, pour le pilotage automatique.');
       const was = b.auto;
       const heading = cmd.heading ?? b.heading;
       const changed = heading !== b.heading;
@@ -585,9 +587,33 @@ export function managerOf(s: GameState, p: Product): Person | undefined {
   return person && person.role === 'product' ? person : undefined;
 }
 
-/** true when the product manager works on the boards today (in the office, on the « pm » task) */
+/** who pilots a board: its own product manager, else the head of product (organisation, team/heads.ts) for the
+ *  products they have room for (the most used first) */
+export function pilotOf(s: GameState, p: Product): Person | undefined {
+  return managerOf(s, p) ?? productHeadFor(s, p);
+}
+
+/** products the head of product can pilot besides their own work: their capacity as a product manager, one more for
+ *  a real product manager */
+export function headCapacity(head: Person): number {
+  return MANAGER_PRODUCTS[head.seniority] + (head.role === 'product' ? 1 : 0);
+}
+
+/** the head of product, when they pilot this product (no product manager of its own, within their capacity) */
+export function productHeadFor(s: GameState, p: Product): Person | undefined {
+  const id = s.org?.heads.product;
+  const head = id ? s.people.find((x) => x.id === id) : undefined;
+  if (!head || p.stage === 'closed' || managerOf(s, p)) return undefined;
+  const mine = s.products.filter((x) => x.stage !== 'closed' && !managerOf(s, x)).sort((a, b) => b.users - a.users || a.createdDay - b.createdDay);
+  return mine.slice(0, headCapacity(head)).includes(p) ? head : undefined;
+}
+
+/** true when the product manager works on the boards today (in the office, on the « pm » task); a head of product
+ *  pilots on top of their own work (in the office, not resting) */
 export function managerOnDuty(s: GameState, person: Person): boolean {
-  return person.hiredDay <= s.clock.day && person.task?.kind === 'pm';
+  if (person.hiredDay > s.clock.day) return false;
+  if (person.task?.kind === 'pm') return true;
+  return s.org?.heads.product === person.id && person.task?.kind !== 'rest';
 }
 
 // ——— finished cards ———
@@ -688,7 +714,8 @@ export function drawIdea(s: GameState, ctx: Ctx, p: Product, type: ProductTypeDe
       const rival = ctx.rng.pick(rivals);
       const def = pickWeighted(ctx, missing.map((d) => ({ item: d, w: Object.values(d.value).reduce((a, v) => a + v, 0) })));
       if (!def) return null;
-      return { id: ctx.id('i'), kind: 'feature', featureId: def.id, source: 'competitor', competitor: rival.name, demand: 0, day };
+      // a race (pace.ts): the competitor ships its version on a day; whoever ships first wins users from the other
+      return { id: ctx.id('i'), kind: 'feature', featureId: def.id, source: 'competitor', competitor: rival.name, demand: 0, day, race: { rival: rival.name, day: day + ctx.rng.int(RACE_DAYS[0], RACE_DAYS[1]) } };
     }
     case 'reports':
       return { id: ctx.id('i'), kind: 'bugs', source: 'reports', demand: Math.max(2, Math.round(p.bugs * ctx.rng.range(1, 3) * (1 + p.users / 5000))), day };
@@ -710,9 +737,9 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
 
   if (b.managerId && !managerOf(s, p)) {
     b.managerId = null;
-    if (b.auto) ctx.notify(`${p.name} n’a plus de chef de produit : le tableau repasse en manuel.`, 'product', { tab: 'produits', id: `${p.id}:board` });
-    b.auto = false;
+    if (b.auto && !pilotOf(s, p)) ctx.notify(`${p.name} n’a plus de chef de produit : le tableau repasse en manuel.`, 'product', { tab: 'produits', id: `${p.id}:board` });
   }
+  if (b.auto && !pilotOf(s, p)) b.auto = false;
 
   const type = typeOf(ctx.data, p);
   if (p.stage === 'live' && type && ctx.rng.chance(ideaChance(p.users))) {
@@ -721,7 +748,7 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
   }
 
   if (b.auto) {
-    const pm = managerOf(s, p);
+    const pm = pilotOf(s, p);
     if (pm && managerOnDuty(s, pm) && weekday(s.clock.day) >= 1 && weekday(s.clock.day) <= 5) pilot(p);
     marks.newIdeas = 0;
   } else if ((marks.newIdeas ?? 0) > 0 && (marks.ideaNotice === undefined || s.clock.day - marks.ideaNotice >= IDEA_NOTICE_DAYS)) {
@@ -732,7 +759,7 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
   }
 
   if (b.pending?.length && weekday(s.clock.day) === 5) {
-    const pm = managerOf(s, p);
+    const pm = pilotOf(s, p);
     const list = b.pending;
     const shown = list.slice(0, 3).join(', ');
     const more = list.length > 3 ? ` et ${list.length - 3} autre${list.length - 3 > 1 ? 's' : ''} décision${list.length - 3 > 1 ? 's' : ''}` : '';

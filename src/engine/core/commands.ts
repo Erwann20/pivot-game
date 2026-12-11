@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Ambition, CardKind, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
+import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
 import type { SiteKind, UpgradeKind } from './infraTypes';
 
 export type TeamCommand =
@@ -13,7 +13,18 @@ export type TeamCommand =
   | { type: 'team/reject'; candidateId: Id }
   | { type: 'team/setSalary'; personId: Id; salary: number }
   | { type: 'team/fire'; personId: Id }
-  | { type: 'team/moveOffice'; officeId: Id };
+  | { type: 'team/moveOffice'; officeId: Id }
+  // organisation (team system, org.ts and heads.ts)
+  /** makes a person a team lead (on) or takes it back (their people go to their own lead) */
+  | { type: 'team/setLead'; personId: Id; on: boolean }
+  /** puts a person under a lead (a team lead or the founder) */
+  | { type: 'team/setReportsTo'; personId: Id; leadId: Id }
+  /** spreads everyone among the leads with room (the founder last) */
+  | { type: 'team/arrangeOrg' }
+  /** names the head of a domain (null: the founder decides again) */
+  | { type: 'team/setHead'; domain: Domain; personId: Id | null }
+  /** the marketing head's monthly envelope for campaigns, € */
+  | { type: 'team/setMarketingBudget'; amount: number };
 
 export type ProductCommand =
   | { type: 'product/create'; name: string; typeId: Id; stack: Record<TechCategory, Id>; featureIds: Id[]; revenueModel: Id }

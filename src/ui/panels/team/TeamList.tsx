@@ -8,6 +8,7 @@ import { Bar, Btn, Tile } from '../../kit';
 import { initial, officeRent, payroll, personColor, shortName, taskLabel, taskProgress } from '../common/derive';
 import { inDays, pct, ROLE_LABEL, SENIORITY_LABEL } from '../common/labels';
 import { Alert, Empty, Header, Icon, Meter, Screen, Section, useCommand } from '../common/ui';
+import { LoadCard } from './LoadCard';
 
 export function TeamList({ g }: { g: GameState }) {
   const office = officeOf(g, DATA);
@@ -49,6 +50,7 @@ export function TeamList({ g }: { g: GameState }) {
           })}
         </div>
       </Section>
+      <LoadCard g={g} compact />
       <Report g={g} />
       <Candidates g={g} />
       <Jobs g={g} />

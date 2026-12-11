@@ -88,13 +88,20 @@ export interface Person {
   output?: PersonOutput;
   /** added by the team system (roles): what the person did in the last closed month */
   lastOutput?: PersonOutput;
+  /** added by the team system (organisation, org.ts): leads a team of their own (absent: only the hired managers do) */
+  lead?: boolean;
+  /** added by the team system (organisation): Person id of the lead they report to (the founder's id for the founder);
+   *  absent = not placed yet, the team system places them (older saves, new hires) */
+  reportsTo?: Id;
 }
 
 /** what keys a person's output counts: features delivered, cards done, bugs fixed, incidents solved, tickets answered,
  *  users brought by campaigns, campaigns run, deals signed and their monthly value, people managed, design points */
 export type OutputKey =
   | 'features' | 'cards' | 'bugs' | 'incidents' | 'tickets' | 'campaignUsers' | 'campaigns' | 'deals' | 'dealValue'
-  | 'managed' | 'designed' | 'devPts' | 'designPts' | 'reputation';
+  | 'managed' | 'designed' | 'devPts' | 'designPts' | 'reputation'
+  /** organisation: skill points gained thanks to their lead (coaching), decisions taken as head of a domain */
+  | 'coached' | 'decisions';
 
 export interface PersonOutput {
   /** month index (0 = January 2000) */
@@ -214,6 +221,16 @@ export interface BoardCard {
   /** living features: an `improve` card that rebuilds the feature at its level instead of raising it (satisfaction
    *  up, its debt back to zero) */
   rework?: boolean;
+  /** pace (pace.ts): a competitor prepares the same feature and ships it around race.day; ship first to win its users */
+  race?: Race;
+}
+
+/** a race against a competitor for a feature (products system, pace.ts) */
+export interface Race {
+  /** competitor's name */
+  rival: string;
+  /** day the competitor ships its version */
+  day: number;
 }
 
 /** a card of the « Idées » column: nothing is planned until it moves to « À faire » */
@@ -233,6 +250,8 @@ export interface BoardIdea {
   /** work kept when a started card goes back to the ideas */
   done?: Partial<SkillMap>;
   mode?: 'careful' | 'fast';
+  /** pace (pace.ts): the competitor this idea was seen at ships it around this day */
+  race?: Race;
 }
 
 export interface ProductBoard {
@@ -647,6 +666,24 @@ export interface GameState {
   infra?: InfraState;
   /** added by the ecosystem system: regulators' inquiries and memory of the notices; absent in older saves */
   ecosystem?: EcosystemState;
+  /** added by the team system (organisation, org.ts): heads of domain, their decisions, the founder's load alerts;
+   *  absent in older saves */
+  org?: OrgState;
+}
+
+/** the domains a head can run in the player's place (team system, heads.ts) */
+export type Domain = 'tech' | 'product' | 'marketing' | 'sales';
+
+/** organisation of the company (team system): who decides in each domain, what they decided lately */
+export interface OrgState {
+  /** Domain -> Person id of its head (absent: the founder decides) */
+  heads: Partial<Record<Domain, Id>>;
+  /** monthly envelope the marketing head may spend on campaigns, € (absent: a default for the era and country) */
+  marketingBudget?: number;
+  /** heads' last decisions, newest first */
+  decisions: { day: number; domain: Domain; text: string }[];
+  /** memory of notices (key -> day or level) */
+  marks: Record<string, number>;
 }
 
 /** ecosystem of platform bricks (systems/platforms) */

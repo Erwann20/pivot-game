@@ -22,6 +22,7 @@ import {
   AMBITION_NAME,
   ANGLE_NAME,
   improveWork,
+  inDaysText,
   inventionOdds,
   inventionOf,
   judgement,
@@ -34,6 +35,9 @@ import {
   REDESIGN_CONVERSION,
   REDESIGN_WORK,
   OUTCOME_NAME,
+  paceView,
+  pilotOf,
+  productHeadFor,
   PERF_CAPACITY,
   PERF_WORK,
   remainingOf,
@@ -136,7 +140,7 @@ export function Board({ g, product: p }: { g: GameState; product: Product }) {
   const ideas = [...(p.board?.ideas ?? [])].sort((a, b) => b.demand - a.demand || b.day - a.day);
   const live = p.features.filter((f) => f.status === 'live');
   const workers = boardWorkers(g, p);
-  const pm = managerOf(g, p);
+  const pm = pilotOf(g, p);
   const auto = !!p.board?.auto && !!pm;
   const closed = p.stage === 'closed';
 
@@ -279,7 +283,7 @@ function CardView({ g, product: p, card: c, rank, workers, run, first, last, onM
       <div className="k-between">
         <span className="pn-wrap">
           <Chip tone={c.kind === 'feature' ? 'accent' : undefined}>{kindLabel(p, c)}</Chip>
-          {c.by === 'pm' && p.board?.auto && <span className="pn-tag">Chef de produit</span>}
+          {c.by === 'pm' && p.board?.auto && <span className="pn-tag">{pilotOf(g, p)?.role === 'product' ? 'Chef de produit' : 'Pilote'}</span>}
         </span>
         <span className="pn-tag pn-num" style={{ whiteSpace: 'nowrap', alignSelf: 'flex-start' }}>Priorité {rank}</span>
       </div>
@@ -296,7 +300,7 @@ function CardView({ g, product: p, card: c, rank, workers, run, first, last, onM
       )}
       <span className="k-muted">Reste {leftText(remainingOf(cardWork(p, c)))}</span>
       <span className="k-muted">{workers.length ? `Dessus : ${workers.map(shortName).join(', ')}` : 'Personne dessus pour l’instant'}</span>
-      {mode && !closed && <Seg options={[{ id: 'careful', label: 'Soigné' }, { id: 'fast', label: 'Rapide' }]} value={mode} onChange={(m) => run({ type: 'product/setCardMode', productId: p.id, cardId: c.id, mode: m })} />}
+      {mode && !closed && <PaceBlock g={g} product={p} card={c} mode={mode} run={run} />}
       {!closed &&
         (asking ? (
           <Confirm question={`Retirer « ${title} » ? Le travail déjà fait est perdu.`} confirm="Retirer" onCancel={() => setAsking(false)} onConfirm={() => run({ type: 'product/removeCard', productId: p.id, cardId: c.id }, () => setAsking(false))} />
@@ -359,6 +363,8 @@ function IdeaView({ g, product: p, idea: i, run }: { g: GameState; product: Prod
       </div>
       <span className="pn-name">{title}</span>
       <span className="k-muted">{ideaSource(p, i)} · le {formatDate(i.day)}</span>
+      {i.race && i.race.day > g.clock.day && <Chip tone="warn">{i.race.rival} la sort {inDaysText(i.race.day - g.clock.day)}</Chip>}
+      {i.race && i.race.day <= g.clock.day && <span className="k-muted">{i.race.rival} l’a déjà sortie.</span>}
       {inv ? <InventionInfo g={g} product={p} inv={inv} fast={i.mode === 'fast'} /> : <ValueChips product={p} value={cardValue(DATA, p, i)} />}
       {effectText(p, i) && <span className="k-muted">{effectText(p, i)}</span>}
       {work && <span className="k-muted">{kept ? 'Travail déjà commencé, gardé · ' : ''}{leftText(work)}</span>}
@@ -484,14 +490,37 @@ function PilotCard({ g, product: p }: { g: GameState; product: Product }) {
   const [choosing, setChoosing] = useState(false);
   const pms = g.people.filter((x) => x.role === 'product');
   const pm = managerOf(g, p);
+  const head = pm ? undefined : productHeadFor(g, p);
+  const pilot = pm ?? head;
   const b = p.board;
-  const heading: Heading = b?.heading ?? 'growth';
-  const auto = !!b?.auto && !!pm;
+  const auto = !!b?.auto && !!pilot;
+  const headLine = head && (
+    <div className="k-between">
+      <div className="pn-col pn-min0" style={{ gap: 0 }}>
+        <span className="pn-name">{shortName(head)}, responsable produit</span>
+        <span className="k-muted">{judgementLabel(judgement(head))} · pilote le tableau en plus de son travail</span>
+      </div>
+      <Btn kind="plain" onClick={() => store.open('equipe', `org:${head.id}`)}>Organisation</Btn>
+    </div>
+  );
   if (!pms.length)
     return (
-      <Section title="Pilotage" right="Manuel">
-        <span className="pn-text">Tu tries les idées et tu fixes les priorités. Un chef de produit peut piloter ce tableau à ta place, avec le cap que tu lui donnes.</span>
-        <Btn icon="hire" onClick={() => store.open('equipe', 'hire')}>Recruter un chef de produit</Btn>
+      <Section title="Pilotage" right={auto ? 'Automatique' : 'Manuel'}>
+        {error && <Alert>{error}</Alert>}
+        {head ? (
+          <>
+            {headLine}
+            <AutoControls g={g} product={p} pilot={head} auto={auto} run={run} />
+          </>
+        ) : (
+          <>
+            <span className="pn-text">Tu tries les idées et tu fixes les priorités. Un chef de produit peut piloter ce tableau à ta place, avec le cap que tu lui donnes ; un responsable produit nommé dans l’organigramme aussi, en plus de son travail.</span>
+            <div className="pn-btns">
+              <Btn icon="hire" onClick={() => store.open('equipe', 'hire:product')}>Recruter un chef de produit</Btn>
+              {g.people.length > 1 && <Btn kind="plain" onClick={() => store.open('equipe', 'org')}>Organisation</Btn>}
+            </div>
+          </>
+        )}
       </Section>
     );
   const led = (x: Person) => g.products.filter((q) => q.id !== p.id && q.stage !== 'closed' && q.board?.managerId === x.id).length;
@@ -508,55 +537,96 @@ function PilotCard({ g, product: p }: { g: GameState; product: Product }) {
           <Btn kind="plain" onClick={() => setChoosing(true)}>Changer</Btn>
         </div>
       ) : (
-        <div className="pn-gap" role="radiogroup" aria-label="Qui mène le tableau">
-          <Option round on={!pm} onClick={() => choose(null)} label="Toi : tu gères le tableau">
-            <span className="pn-name">Toi</span>
-            <span className="k-muted">Tu tries les idées et tu fixes les priorités.</span>
-          </Option>
-          {pms.map((x) => {
-            const n = led(x);
-            const max = MANAGER_PRODUCTS[x.seniority];
-            return (
-              <Option key={x.id} round on={pm?.id === x.id} disabled={pm?.id !== x.id && n >= max} onClick={() => choose(x.id)} label={`Confier le tableau à ${shortName(x)}`}>
-                <div className="k-between">
-                  <span className="pn-name">{shortName(x)}</span>
-                  <Chip>{SENIORITY_LABEL[x.seniority]}</Chip>
-                </div>
-                <span className="k-muted">{judgementLabel(judgement(x))} · mène déjà {n} produit{n > 1 ? 's' : ''} sur {max}</span>
-              </Option>
-            );
-          })}
-        </div>
-      )}
-      {pm && (
         <>
-          <Seg options={[{ id: 'manual', label: 'Manuel' }, { id: 'auto', label: 'Automatique' }]} value={auto ? 'auto' : 'manual'} onChange={(v) => run({ type: 'product/setAutopilot', productId: p.id, on: v === 'auto' })} />
-          {!auto && <span className="k-muted">{shortName(pm)} attend tes consignes : passe en automatique pour lui confier le tri des idées et l’ordre des cartes.</span>}
-          {auto && (
-            <>
-              <Pills label="Cap du chef de produit" options={(Object.keys(HEADING_LABEL) as Heading[]).map((h) => ({ id: h, label: HEADING_LABEL[h] }))} value={heading} onChange={(h) => run({ type: 'product/setAutopilot', productId: p.id, on: true, heading: h })} />
-              <span className="k-muted">Cap : {HEADING_HINT[heading].charAt(0).toLowerCase() + HEADING_HINT[heading].slice(1)} Les cartes que tu déplaces restent où tu les mets.</span>
-            </>
-          )}
-          {auto && !managerOnDuty(g, pm) && (
-            <>
-              <Alert>{pm.hiredDay > g.clock.day ? `${shortName(pm)} n’est pas encore arrivé.` : `${shortName(pm)} n’est pas sur le pilotage des produits : le tableau n’avance pas.`}</Alert>
-              {pm.hiredDay <= g.clock.day && <Btn onClick={() => run({ type: 'team/assign', personId: pm.id, task: { kind: 'pm' } })}>Mettre {shortName(pm)} au pilotage</Btn>}
-            </>
-          )}
-          {auto && !!b?.decisions?.length && (
-            <div className="pn-col">
-              <span className="k-kicker">Dernières décisions</span>
-              {b.decisions.slice(-3).reverse().map((d, k) => (
-                <span key={k} className="k-muted">
-                  {formatDate(d.day)} · {d.text}
-                </span>
-              ))}
-            </div>
-          )}
+          {headLine}
+          <div className="pn-gap" role="radiogroup" aria-label="Qui mène le tableau">
+            <Option round on={!pm} onClick={() => choose(null)} label={head ? `Laisser ${shortName(head)}, responsable produit, mener le tableau` : 'Toi : tu gères le tableau'}>
+              <span className="pn-name">{head ? `${shortName(head)}, responsable produit` : 'Toi'}</span>
+              <span className="k-muted">{head ? 'Pilote en plus de son travail.' : 'Tu tries les idées et tu fixes les priorités.'}</span>
+            </Option>
+            {pms.map((x) => {
+              const n = led(x);
+              const max = MANAGER_PRODUCTS[x.seniority];
+              return (
+                <Option key={x.id} round on={pm?.id === x.id} disabled={pm?.id !== x.id && n >= max} onClick={() => choose(x.id)} label={`Confier le tableau à ${shortName(x)}`}>
+                  <div className="k-between">
+                    <span className="pn-name">{shortName(x)}</span>
+                    <Chip>{SENIORITY_LABEL[x.seniority]}</Chip>
+                  </div>
+                  <span className="k-muted">{judgementLabel(judgement(x))} · mène déjà {n} produit{n > 1 ? 's' : ''} sur {max}</span>
+                </Option>
+              );
+            })}
+          </div>
         </>
       )}
+      {pilot && <AutoControls g={g} product={p} pilot={pilot} auto={auto} run={run} />}
     </Section>
+  );
+}
+
+/** manual or automatic, the heading, and the last decisions of whoever pilots the board */
+function AutoControls({ g, product: p, pilot, auto, run }: { g: GameState; product: Product; pilot: Person; auto: boolean; run: Run }) {
+  const b = p.board;
+  const heading: Heading = b?.heading ?? 'growth';
+  const isPm = pilot.role === 'product' && b?.managerId === pilot.id;
+  return (
+    <>
+      <Seg options={[{ id: 'manual', label: 'Manuel' }, { id: 'auto', label: 'Automatique' }]} value={auto ? 'auto' : 'manual'} onChange={(v) => run({ type: 'product/setAutopilot', productId: p.id, on: v === 'auto' })} />
+      {!auto && <span className="k-muted">{shortName(pilot)} attend tes consignes : passe en automatique pour lui confier le tri des idées et l’ordre des cartes.</span>}
+      {auto && (
+        <>
+          <Pills label="Cap du pilote" options={(Object.keys(HEADING_LABEL) as Heading[]).map((h) => ({ id: h, label: HEADING_LABEL[h] }))} value={heading} onChange={(h) => run({ type: 'product/setAutopilot', productId: p.id, on: true, heading: h })} />
+          <span className="k-muted">Cap : {HEADING_HINT[heading].charAt(0).toLowerCase() + HEADING_HINT[heading].slice(1)} Les cartes que tu déplaces restent où tu les mets.</span>
+        </>
+      )}
+      {auto && !managerOnDuty(g, pilot) && (
+        <>
+          <Alert>{pilot.hiredDay > g.clock.day ? `${shortName(pilot)} n’est pas encore arrivé.` : isPm ? `${shortName(pilot)} n’est pas sur le pilotage des produits : le tableau n’avance pas.` : `${shortName(pilot)} se repose : le tableau attend son retour.`}</Alert>
+          {isPm && pilot.hiredDay <= g.clock.day && <Btn onClick={() => run({ type: 'team/assign', personId: pilot.id, task: { kind: 'pm' } })}>Mettre {shortName(pilot)} au pilotage</Btn>}
+        </>
+      )}
+      {auto && !!b?.decisions?.length && (
+        <div className="pn-col">
+          <span className="k-kicker">Dernières décisions</span>
+          {b.decisions.slice(-3).reverse().map((d, k) => (
+            <span key={k} className="k-muted">
+              {formatDate(d.day)} · {d.text}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** the pace of a card: normal or as fast as possible, both delivery dates, what speed costs, and the race if a
+ *  competitor prepares the same thing */
+function PaceBlock({ g, product: p, card: c, mode, run }: { g: GameState; product: Product; card: BoardCard; mode: 'careful' | 'fast'; run: Run }) {
+  const v = paceView(g, DATA, p, c);
+  if (!v) return null;
+  const set = (m: 'careful' | 'fast') => run({ type: 'product/setCardMode', productId: p.id, cardId: c.id, mode: m });
+  const eta = (d: number | null) => (d === null ? 'personne dessus' : inDaysText(d));
+  // nothing at stake: one line, going fast stays one tap away
+  if (!v.race && mode === 'careful')
+    return (
+      <div className="k-between pb-pace-line">
+        <span className="k-muted">Rythme normal{v.normal !== null ? ` · en ligne ${inDaysText(v.normal)}` : ''}</span>
+        <Btn kind="plain" label={`Passer « ${cardTitle(DATA, p, c)} » au plus vite`} onClick={() => set('fast')}>Au plus vite</Btn>
+      </div>
+    );
+  const gain = v.normal !== null && v.fast !== null ? v.normal - v.fast : 0;
+  return (
+    <div className="pb-pace">
+      <span className="k-kicker">Cadence</span>
+      {v.race && <span className="pn-wrap"><Chip tone={v.pick === 'fast' || (v.normal !== null && v.normal <= v.race.left) ? 'warn' : 'bad'}>Course contre {v.race.rival}</Chip></span>}
+      <Seg options={[{ id: 'careful', label: 'Normal' }, { id: 'fast', label: 'Au plus vite' }]} value={mode} onChange={set} />
+      <span className="k-muted">
+        Normal : en ligne {eta(v.normal)} · au plus vite : {eta(v.fast)}{gain > 0 ? ` (${gain} jour${gain > 1 ? 's' : ''} de gagnés)` : ''}
+      </span>
+      <span className="k-muted">Au plus vite : environ {Math.max(1, Math.round(v.debt))} point{Math.round(v.debt) > 1 ? 's' : ''} de dette et {Math.max(1, Math.round(v.bugs))} bug{Math.round(v.bugs) > 1 ? 's' : ''} de plus, qui ralentiront la suite et feront tomber les serveurs plus souvent.</span>
+      {v.race && <span className="pn-text" style={{ fontSize: 14 }}>{v.race.rival} sort la sienne {inDaysText(v.race.left)}. {v.why}</span>}
+    </div>
   );
 }
 

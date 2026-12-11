@@ -5,15 +5,24 @@ import { clamp, isWeekend } from '../../core/util';
 import { techDef, techStage, type TechStage } from '../../core/techs';
 import { payLeaver } from '../finance/close';
 import { revenueGrowth, runwayMonths } from '../finance/selectors';
-import { FOUNDER_SPAN, hasArrived, managedCount, marketSalary, officeOf, traitSum, unmanagedCount } from './rules';
+import { hasArrived, marketSalary, officeOf, traitSum } from './rules';
+import { isLead, leadEffect, orgChanged, releaseTeam } from './org';
+import { DOMAINS, setHead } from './heads';
+import { loadChanged } from './load';
+
+/** someone leaves: their people go to the lead above, the domains they headed go back to the founder */
+export function leaveOrg(s: GameState, p: Person): void {
+  if (isLead(p)) releaseTeam(s, p);
+  if (s.org) for (const d of DOMAINS) if (s.org.heads[d] === p.id) setHead(s, d, null);
+  orgChanged();
+  loadChanged(s);
+}
 import { EXHAUSTED, firstName, productOf } from './work';
 
 /** below this morale an employee may resign */
 export const RESIGN_MORALE = 30;
 /** under this morale the player gets a warning */
 export const LOW_MORALE = 35;
-/** morale of the people a manager leads */
-export const MANAGED_MORALE = 4;
 
 export interface MoraleFactor {
   label: string;
@@ -42,9 +51,10 @@ export function moraleFactors(s: GameState, data: GameData, p: Person): MoraleFa
       add(v >= 0 ? 'Bien payé pour le marché' : 'Payé sous le marché', v);
     }
     if (!p.task) add('Rien à faire', -4);
-    const n = unmanagedCount(s);
-    if (n > FOUNDER_SPAN) add('Équipe trop grande sans manager', -Math.min(12, (n - FOUNDER_SPAN) * 2));
-    else if (managedCount(s) > 0 && p.role !== 'manager') add('Bien encadré par un manager', MANAGED_MORALE);
+    // their lead (org.ts): followed well, or one among too many
+    const e = leadEffect(s, p);
+    if (e.lead && e.over > 0) add(e.lead.founder ? 'Tu as trop de monde en direct' : `${firstName(e.lead)} encadre trop de monde`, e.morale);
+    else if (e.lead && e.morale > 0) add(e.lead.founder ? 'Suivi par toi' : `Bien encadré par ${firstName(e.lead)}`, e.morale);
   }
   if (p.energy < 40) add(p.energy < EXHAUSTED ? 'Épuisement' : 'Fatigue', -(40 - p.energy) * 0.4 - (p.energy < EXHAUSTED ? 4 : 0));
   const product = p.task ? productOf(s, p.task) : undefined;
@@ -72,7 +82,6 @@ export function moodDay(s: GameState, ctx: Ctx): void {
   const { data, rng } = ctx;
   const weekend = isWeekend(s.clock.day);
   const leaving: Person[] = [];
-  const managed = unmanagedCount(s) === 0 && managedCount(s) > 0;
   for (const p of s.people) {
     if (!hasArrived(s, p)) continue;
     // energy: a night (or a weekend day) of rest, faster when tired
@@ -84,8 +93,8 @@ export function moodDay(s: GameState, ctx: Ctx): void {
     if (before >= LOW_MORALE && p.morale < LOW_MORALE) {
       ctx.notify(p.founder ? 'Ton moral est au plus bas' : `${firstName(p)} n’a plus le moral : risque de démission`, 'team', { tab: 'equipe', id: `person:${p.id}` });
     }
-    // a manager hears it coming and keeps half of those who would leave
-    const kept = managed ? 0.5 : 1;
+    // a good lead hears it coming and keeps some of those who would leave (org.ts)
+    const kept = leadEffect(s, p).keep;
     if (!p.founder && !weekend && p.morale < RESIGN_MORALE && rng.chance(((RESIGN_MORALE - p.morale) / RESIGN_MORALE) * 0.05 * kept)) leaving.push(p);
   }
   for (const p of leaving) resign(s, ctx, p);
@@ -94,6 +103,7 @@ export function moodDay(s: GameState, ctx: Ctx): void {
 /** a person leaves on their own: last pay, desk freed, the others feel it */
 export function resign(s: GameState, ctx: Ctx, p: Person): void {
   payLeaver(s, ctx, p);
+  leaveOrg(s, p);
   s.people = s.people.filter((x) => x.id !== p.id);
   for (const o of s.people) if (!o.founder) o.morale = clamp(o.morale - 3, 0, 100);
   ctx.notify(`${p.name} démissionne : son poste est libre`, 'team', { tab: 'equipe' });

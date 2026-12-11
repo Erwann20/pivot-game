@@ -16,7 +16,8 @@ import {
   TICKETS_PER_POINT,
   waitDays,
 } from '../products';
-import { coordinationFactor, FOUNDER_SPAN, MANAGER_SPAN, managedCount, staff, unmanagedCount } from './rules';
+import { MANAGER_SPAN, staff } from './rules';
+import { coordinationFactor, founderOf, isLead, reportsOf, spanOf } from './org';
 import { lastMonthOutput, rollOutputs } from './output';
 import { sysadminOutlook } from '../infra/advice';
 
@@ -28,7 +29,7 @@ export const ROLE_INFO: Record<Role, { does: string; without: string }> = {
   marketing: { does: 'Prépare et pilote les campagnes (référencement, presse, partenariats, salons, bannières…) et construit la notoriété.', without: 'Seul un budget de publicité basique est possible, avec un mauvais rendement.' },
   sales: { does: 'Traite les prospects et signe des contrats : annonceurs, partenaires, clients entreprises, grands comptes.', without: 'La publicité se vend au prix automatique et les clients entreprises ne signent presque pas.' },
   support: { does: 'Répond aux demandes des utilisateurs, deux fois plus vite que les autres : la satisfaction et la fidélité tiennent.', without: 'Au-delà de quelques milliers d’utilisateurs, les demandes s’entassent et les départs s’envolent.' },
-  manager: { does: `Encadre ${MANAGER_SPAN.junior} à ${MANAGER_SPAN.senior} personnes : moral en hausse, moins de départs, pas de temps perdu à se coordonner.`, without: `Au-delà de ${FOUNDER_SPAN} salariés sans manager, la productivité et le moral baissent, et ton temps part en coordination.` },
+  manager: { does: `Encadre ${MANAGER_SPAN.junior} à ${MANAGER_SPAN.senior} personnes selon son expérience : elles vont plus vite, font moins d’erreurs, progressent et partent moins. Tu choisis qui est sous lui dans l’organigramme.`, without: 'Tout le monde te remonte directement : au-delà de quelques personnes, la productivité et le moral baissent, et ton temps part à encadrer. N’importe qui peut aussi devenir responsable d’équipe.' },
   product: { does: 'Pilote le tableau produit de 1 à 3 produits : trie les idées, ordonne les priorités, tient compte des bugs et des incidents.', without: 'Tu ordonnes toi-même les cartes de chaque tableau.' },
   sysadmin: { does: 'Entretient les machines : installations, améliorations, réparations, déménagements de produits ; règle les incidents serveur de tous les produits, plus vite qu’un développeur.', without: 'Tes développeurs entretiennent les machines entre deux fonctionnalités, ou un technicien extérieur vient, lentement et contre paiement.' },
 };
@@ -65,20 +66,23 @@ export const ROLE_PLURAL: Record<Role, string> = {
   sysadmin: 'Administrateurs système',
 };
 
-/** the managers' output of the month: people they lead (set before the report) */
+/** the leads' output of the month: people they lead (set before the report) */
 function noteManagers(s: GameState): void {
-  const managers = staff(s).filter((p) => p.role === 'manager');
-  if (!managers.length) return;
-  let left = managedCount(s);
+  const managers = staff(s).filter((p) => isLead(p));
   for (const m of managers) {
-    const n = Math.min(left, MANAGER_SPAN[m.seniority]);
-    left -= n;
+    const n = reportsOf(s, m).length;
+    if (!n) continue;
     const prev = monthIndex(s.clock.day) - 1;
-    if (!m.output || m.output.month !== prev) {
-      if (m.output) m.lastOutput = m.output;
-      m.output = { month: prev, v: {} };
+    let rec = m.output?.month === prev ? m.output : m.lastOutput?.month === prev ? m.lastOutput : undefined;
+    if (!rec) {
+      rec = { month: prev, v: {} };
+      // an older record rolls over; one of the running month stays where it is
+      if (!m.output || m.output.month < prev) {
+        if (m.output) m.lastOutput = m.output;
+        m.output = rec;
+      } else m.lastOutput = rec;
     }
-    m.output.v.managed = Math.max(m.output.v.managed ?? 0, n);
+    rec.v.managed = Math.max(rec.v.managed ?? 0, n);
   }
 }
 
@@ -161,12 +165,13 @@ export function hireOutlook(s: GameState, data: GameData, role: Role): string[] 
       break;
     }
     case 'manager': {
-      const n = unmanagedCount(s);
-      const total = staff(s).filter((p) => p.role !== 'manager').length;
+      const f = founderOf(s);
+      const n = f ? reportsOf(s, f).length : 0;
+      const span = f ? spanOf(f) : 4;
       const loss = Math.round((1 - coordinationFactor(s)) * 100);
-      if (n > FOUNDER_SPAN) out.push(`${n} personnes sans manager : productivité −${loss} %, moral en baisse. Un manager confirmé en encadre ${MANAGER_SPAN.confirmed}.`);
-      else if (have) out.push(`${managedCount(s)} personnes encadrées, ${n} sans manager. Un manager de plus devient utile quand plus de ${FOUNDER_SPAN} personnes restent sans manager.`);
-      else out.push(`${total} salarié${total > 1 ? 's' : ''} aujourd’hui : un manager devient utile au-delà de ${FOUNDER_SPAN}.`);
+      if (n > span) out.push(`${n} personnes te remontent en direct pour ${span} que tu suis bien : leur productivité −${loss} %, moral en baisse. Un manager confirmé en encadre ${MANAGER_SPAN.confirmed}.`);
+      else out.push(`${n} personne${n > 1 ? 's' : ''} te remonte${n > 1 ? 'nt' : ''} en direct, tu en suis bien ${span}. Un manager devient utile au-delà, ou pour faire progresser l’équipe.`);
+      out.push('Tu peux aussi nommer responsable d’équipe quelqu’un que tu as déjà, dans l’organigramme.');
       break;
     }
     case 'product':

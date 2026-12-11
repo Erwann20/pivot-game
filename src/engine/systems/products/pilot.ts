@@ -17,8 +17,8 @@ import {
   featureLevel,
   IMPROVE_WORK,
   LEVEL_VALUE,
-  managerOf,
   MAX_LEVEL,
+  pilotOf,
   MAX_PERF,
   MAX_REDESIGN,
   PERF_WORK,
@@ -30,6 +30,7 @@ import { featureHealth, featureSignal, REWORK_WORK } from './featureLife';
 import { featureBlock, featureDef, typeOf } from './rules';
 import { inventionBenefit, pmInvent } from './invent';
 import { inventionOf } from './invent-rules';
+import { steerPaces } from './pace';
 
 /** unstarted cards the product manager keeps in « À faire » */
 export const PM_QUEUE = 3;
@@ -136,6 +137,9 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
       work = PERF_WORK[o.level ?? (p.perf ?? 0) + 1] ?? 100;
       break;
   }
+  // a race against a competitor (pace.ts): shipping first wins users, shipping last loses some
+  const race = o.idea?.race ?? o.card?.race;
+  if (race && race.day > s.clock.day) benefit *= 2;
   // what the users ask for counts more
   const demand = o.idea?.demand ?? o.card?.demand ?? 0;
   const asked = 1 + 0.5 * Math.min(1, demand / (1 + p.users * 0.005));
@@ -220,7 +224,7 @@ const keyOf = (o: { kind: CardKind; featureId?: string; rework?: boolean }) => `
  *  Returns the decisions taken, in French. */
 export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   const data = ctx.data;
-  const pm = managerOf(s, p);
+  const pm = pilotOf(s, p);
   const b = ensureBoard(p);
   if (!pm || !b.auto) return [];
   const heading = b.heading;
@@ -251,11 +255,10 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
     if (text) decisions.push(text);
   }
   const take = (o: Option) => {
-    // fast only for new features, on a growth heading, while bugs and debt are low
-    const mode = heading === 'growth' && o.kind === 'feature' && p.stage === 'live' && p.debt < 20 && p.bugs < 15 ? 'fast' : 'careful';
-    const r = addCard(s, ctx, p, o.kind, { featureId: o.featureId, mode, by: 'pm', from: o.idea, rework: o.rework });
+    // the normal pace; going fast only to win a race against a competitor (pace.ts, once the order is set)
+    const r = addCard(s, ctx, p, o.kind, { featureId: o.featureId, mode: 'careful', by: 'pm', from: o.idea, rework: o.rework });
     pool.splice(pool.indexOf(o), 1);
-    if (typeof r !== 'string') decisions.push(`ajoute « ${cardTitle(data, p, r)} »`);
+    if (typeof r !== 'string') decisions.push(`ajoute « ${cardTitle(data, p, r)} »${r.race ? ` (course contre ${r.race.rival})` : ''}`);
   };
   for (let guard = 0; guard < 6 && pool.length && boardCards(p).length < PM_MAX_CARDS; guard++) {
     const missing = [...wanted].find((k) => !covered(k));
@@ -292,6 +295,8 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   b.cards = [...player, ...urgentCards, ...started, ...rest];
   const top = b.cards[0];
   if (top && top.id !== before && top.by === 'pm' && !cardStarted(p, top)) decisions.push(`met « ${cardTitle(data, p, top)} » en tête`);
+  // 4. the pace of the race cards: fast only when it is the only way to ship before the competitor
+  decisions.push(...steerPaces(s, data, p, 'pm'));
 
   if (decisions.length) {
     for (const text of decisions) b.decisions.unshift({ day: s.clock.day, text });

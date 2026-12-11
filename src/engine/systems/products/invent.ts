@@ -141,7 +141,7 @@ export function handleInvent(s: GameState, ctx: Ctx, p: Product, cmd: InventComm
   if (taken.some((x) => x.toLowerCase() === name.toLowerCase())) return fail(`${p.name} a déjà une fonctionnalité « ${name} » : trouve un autre nom.`);
   if (!ANGLES.includes(cmd.angle)) return fail('Choisis un angle.');
   if (!AMBITIONS.includes(cmd.ambition)) return fail('Choisis une ambition.');
-  if (cmd.mode !== undefined && cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis un mode : soigné ou rapide.');
+  if (cmd.mode !== undefined && cmd.mode !== 'careful' && cmd.mode !== 'fast') return fail('Choisis une cadence : normale ou au plus vite.');
   const segs = [...new Set(cmd.segments ?? [])];
   if (segs.some((id) => !type.segments.some((x) => x.id === id))) return fail('Un des publics choisis n’existe pas pour ce produit.');
   const targeted = cmd.angle === 'attract' || cmd.angle === 'segment';
@@ -324,8 +324,7 @@ export function pmInvent(s: GameState, ctx: Ctx, p: Product, pm: Person, heading
   const inv = draftInvention(s, ctx, p, pm, heading);
   if (!inv) return null;
   marks.invent = s.clock.day;
-  const mode = heading === 'growth' && p.stage === 'live' && p.debt < 20 && p.bugs < 15 ? 'fast' : 'careful';
-  const r = addCard(s, ctx, p, 'feature', { featureId: inv.id, mode, by: 'pm' });
+  const r = addCard(s, ctx, p, 'feature', { featureId: inv.id, mode: 'careful', by: 'pm' });
   if (typeof r === 'string') {
     cleanupInventions(p);
     return null;

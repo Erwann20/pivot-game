@@ -215,7 +215,7 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
         return (
           <div key={c.id} className="pn-col" style={{ gap: 6 }}>
             <div className="k-between">
-              <span className="pn-name pn-min0">{cardTitle(DATA, p, c)}{cardMode(p, c) === 'fast' && <span className="k-muted"> · rapide</span>}</span>
+              <span className="pn-name pn-min0">{cardTitle(DATA, p, c)}{cardMode(p, c) === 'fast' && <span className="k-muted"> · au plus vite</span>}</span>
               {started ? <b className="pn-accent pn-num">{pct(Math.round(prog))}</b> : <Chip>{kindLabel(p, c)}</Chip>}
             </div>
             {started && <Bar pct={prog} />}

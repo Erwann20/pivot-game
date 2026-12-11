@@ -9,6 +9,7 @@ import { boardDay } from './board';
 import { cleanupInventions, teamIdeas } from './invent';
 import { innovationsDay } from './innovations';
 import { pilotPass } from './pilot';
+import { racesDay } from './pace';
 import { adviseQueues, incidentDowntime, opsDay } from './ops';
 import { campaignsCredit, campaignsDay } from './campaigns';
 import { dealsDay, openLeads } from './deals';
@@ -120,6 +121,8 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     if (p.stage === 'closed') continue;
     teamIdeas(s, ctx, p);
     boardDay(s, ctx, p, (x) => pilotPass(s, ctx, x));
+    // races against the competitors: they ship the features the player has not finished in time (pace.ts)
+    racesDay(s, ctx, p);
     cleanupInventions(p);
   }
   // breakthrough innovations: arrivals in the world, copies of the player's

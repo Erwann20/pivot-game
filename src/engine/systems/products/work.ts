@@ -14,6 +14,9 @@ import { answerTickets } from './ops';
 import { workDeals } from './deals';
 import { workCampaign } from './campaigns';
 import { recordOutput } from '../team/output';
+import { leadEffect } from '../team/org';
+import { founderRush } from '../team/load';
+import { raceFinished } from './pace';
 
 /** fast mode: progress multiplier */
 export const FAST_SPEED = 1.35;
@@ -51,6 +54,11 @@ export function bugFactor(data: GameData, person: Person, p: Product, skill: Ski
   const level = clamp(1.5 - (person.skills[skill] ?? 5) / 10, 0.7, 1.5);
   const mastery = clamp(1.2 - 0.05 * (person.tech[p.stack.lang] ?? 0), 0.75, 1.2);
   return traits * level * mastery;
+}
+
+/** bugs a person leaves because of the organisation: a good lead catches some, an overloaded founder codes in a hurry */
+export function orgBugMul(s: GameState, person: Person): number {
+  return person.founder ? founderRush(s) : leadEffect(s, person).bugs;
 }
 
 /** development speed left by the technical debt */
@@ -135,7 +143,7 @@ function workCard(s: GameState, ctx: Ctx, person: Person, p: Product, cardId: st
     const mode = c.mode ?? 'careful';
     progress *= (mode === 'fast' ? FAST_SPEED : 1) * debtSlowdown(p);
     const polish = c.kind === 'improve' ? IMPROVE_BUGS : 1;
-    p.bugs += progress * BUG_RATE * polish * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * (1 + p.debt / 60);
+    p.bugs += progress * BUG_RATE * polish * (mode === 'fast' ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * orgBugMul(s, person) * (1 + p.debt / 60);
     p.debt = Math.min(100, p.debt + progress * DEBT_RATE[mode] * debtMul(person));
     recordOutput(s, person, k === 'design' ? 'designPts' : 'devPts', progress);
   }
@@ -172,7 +180,7 @@ function workFeature(s: GameState, ctx: Ctx, person: Person, p: Product, feature
   // design done by a designer gives the feature its polish (more attractive, see POLISH_VALUE)
   if (k === 'design' && person.role === 'designer') f.byDesigner = (f.byDesigner ?? 0) + Math.min(room, progress);
   noteCraft(p, featureId, person, k, progress);
-  p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * (1 + p.debt / 60);
+  p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * roleBugMul(person) * orgBugMul(s, person) * (1 + p.debt / 60);
   p.debt = Math.min(100, p.debt + progress * DEBT_RATE[f.mode] * debtMul(person));
   recordOutput(s, person, k === 'design' ? 'designPts' : 'devPts', Math.min(room, progress));
 
@@ -190,6 +198,8 @@ function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): v
   if (inv?.research && researchDone(s, ctx, p, inv) === 'failed') return;
   f.status = 'live';
   featureWentLive(s, p, f);
+  // a race against a competitor: shipping first wins users (pace.ts)
+  raceFinished(s, ctx, p, f.id);
   const name = featureDef(ctx.data, p, f.id)?.name ?? f.id;
   if (inv && inventionLive(s, ctx, p, inv)) return;
   if (p.stage === 'live') {
