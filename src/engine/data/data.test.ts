@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Curve } from '../core/types';
+import type { Curve, FeatureDef } from '../core/types';
 import { curveAt } from '../core/util';
-import { DATA, HISTORY, WORLD_FACTORS } from './index';
+import { COMMON_FEATURES, DATA, HISTORY, WORLD_FACTORS } from './index';
 
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 const sorted = (c: Curve) => c.every((p, i) => i === 0 || p[0] > c[i - 1][0]);
@@ -53,7 +53,8 @@ describe('content', () => {
     for (const t of DATA.productTypes) {
       expect(sorted(t.reach), t.id).toBe(true);
       for (const [, v] of t.reach) expect(v >= 0 && v <= 1, t.id).toBe(true);
-      expect(t.features.length >= 7 && t.features.length <= 10, t.id).toBe(true);
+      const own = t.features.filter((f) => !f.common);
+      expect(own.length >= 18 && own.length <= 30, `${t.id}: ${own.length} features of its own`).toBe(true);
       expect(t.segments.length >= 2 && t.segments.length <= 4, t.id).toBe(true);
       const share = t.segments.reduce((a, g) => a + g.share, 0);
       expect(share).toBeCloseTo(1, 5);
@@ -71,6 +72,9 @@ describe('content', () => {
         expect(Object.keys(f.value).length).toBe(t.segments.length);
         if (f.core) expect((f.fromYear ?? 0) <= t.fromYear, `${t.id}/${f.id}`).toBe(true);
         expect(Object.values(f.work).every((w) => (w ?? 0) > 0)).toBe(true);
+        for (const v of Object.values(f.value)) expect(v >= 0 && v <= 10, `${t.id}/${f.id}`).toBe(true);
+        if (f.toYear !== undefined) expect(f.toYear, `${t.id}/${f.id}`).toBeGreaterThan(f.fromYear ?? 0);
+        expect(f.common || !f.id.startsWith('x-'), `${t.id}/${f.id}: x- is kept for the common features`).toBe(true);
       }
       // no cycle in the requirements
       const done = new Set<string>();
@@ -205,5 +209,75 @@ describe('content', () => {
     expect(texts.length).toBeGreaterThan(300);
     const bad = texts.filter((t) => t.includes("'"));
     expect(bad).toEqual([]);
+  });
+});
+
+describe('features', () => {
+  const groups = new Set(['essential', 'growth', 'revenue', 'tech']);
+  const total = (f: FeatureDef) => Object.values(f.work).reduce((a, w) => a + (w ?? 0), 0);
+
+  it('has a common catalogue with unique ids, known requirements and no cycle', () => {
+    const ids = COMMON_FEATURES.map((c) => c.id);
+    expect(unique(ids)).toBe(true);
+    expect(COMMON_FEATURES.length).toBeGreaterThanOrEqual(30);
+    const byId = new Map(COMMON_FEATURES.map((c) => [c.id, c]));
+    const cats = new Set((DATA.productCategories ?? []).map((c) => c.id));
+    const types = new Set(DATA.productTypes.map((t) => t.id));
+    for (const c of COMMON_FEATURES) {
+      expect(c.id.startsWith('x-'), c.id).toBe(true);
+      expect(groups.has(c.group), c.id).toBe(true);
+      expect(c.value >= 0 && c.value <= 10, c.id).toBe(true);
+      for (const r of c.requires ?? []) {
+        expect(byId.has(r), `${c.id} requires ${r}`).toBe(true);
+        expect(byId.get(r)!.fromYear ?? 0, `${c.id} requires ${r}`).toBeLessThanOrEqual(c.fromYear ?? 0);
+      }
+      for (const k of c.categories ?? []) expect(cats.has(k), `${c.id}: ${k}`).toBe(true);
+      for (const id of [...(c.types ?? []), ...(c.exclude ?? []), ...Object.keys(c.sameIn ?? {})]) expect(types.has(id), `${c.id}: ${id}`).toBe(true);
+      // useful to several kinds of products
+      expect(DATA.productTypes.filter((t) => t.features.some((f) => f.id === c.id)).length, c.id).toBeGreaterThanOrEqual(3);
+    }
+    const done = new Set<string>();
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const c of COMMON_FEATURES) if (!done.has(c.id) && (c.requires ?? []).every((r) => done.has(r))) (done.add(c.id), (progress = true));
+    }
+    expect(done.size).toBe(COMMON_FEATURES.length);
+  });
+
+  it('gives every type common features without doubling its own', () => {
+    for (const t of DATA.productTypes) {
+      const common = t.features.filter((f) => f.common);
+      expect(common.length, t.id).toBeGreaterThanOrEqual(12);
+      // no two features of a type with the same name
+      const names = t.features.map((f) => f.name.toLowerCase());
+      expect(names.filter((n, i) => names.indexOf(n) !== i), t.id).toEqual([]);
+      for (const f of t.features) {
+        expect(groups.has(f.group ?? ''), `${t.id}/${f.id}: group`).toBe(true);
+        expect(f.name.length, `${t.id}/${f.id}`).toBeLessThanOrEqual(42);
+        expect(f.blurb.length, `${t.id}/${f.id}`).toBeLessThanOrEqual(140);
+      }
+    }
+  });
+
+  it('keeps every type growing: new features in every 5 years of its life, dearer later', () => {
+    for (const t of DATA.productTypes) {
+      const start = Math.max(2000, t.fromYear);
+      const end = Math.min(t.toYear ?? 2026, 2026);
+      const open = (f: FeatureDef, y: number) => f.toYear === undefined || f.toYear > y;
+      // the first years: what is there at the start or comes soon after
+      expect(t.features.filter((f) => (f.fromYear ?? 0) < start + 5 && open(f, start)).length, t.id).toBeGreaterThanOrEqual(5);
+      // then at least 5 new ones in every 5 years (a last stretch of 2 years or more counts too)
+      for (let w = start + 5; w <= end - 2; w += 5) {
+        const fresh = t.features.filter((f) => (f.fromYear ?? 0) >= w && (f.fromYear ?? 0) < w + 5 && open(f, f.fromYear ?? 0));
+        expect(fresh.length, `${t.id}: ${w} to ${w + 5}`).toBeGreaterThanOrEqual(5);
+      }
+      // features of later eras cost more than the first ones
+      const own = t.features.filter((f) => !f.common && !f.core);
+      const early = own.filter((f) => (f.fromYear ?? 0) <= start + 2);
+      const late = own.filter((f) => (f.fromYear ?? 0) >= start + 8);
+      const avg = (l: FeatureDef[]) => l.reduce((a, f) => a + total(f), 0) / l.length;
+      if (early.length && late.length) expect(avg(late), t.id).toBeGreaterThan(avg(early));
+    }
   });
 });

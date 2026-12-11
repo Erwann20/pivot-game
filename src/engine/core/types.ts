@@ -508,7 +508,19 @@ export interface FeatureDef {
   core?: boolean;
   fromYear?: number;
   blurb: string;
+  /** optional (features catalogue): from this year on, the feature can no longer be added (its era is over) */
+  toYear?: number;
+  /** optional (features catalogue): family used to sort long lists in the interface (absent = essential) */
+  group?: FeatureGroup;
+  /** optional (features catalogue): extra audience the live feature opens, share of new users won (0.1 = +10 %),
+   *  e.g. a new language opens new markets */
+  audience?: number;
+  /** optional (features catalogue): set on the features merged from the common catalogue (data/features-common.ts) */
+  common?: boolean;
 }
+
+/** families of features (data/features-common.ts): essentials, growth, revenue, technical */
+export type FeatureGroup = 'essential' | 'growth' | 'revenue' | 'tech';
 
 export interface RevenueModelDef {
   id: Id;
