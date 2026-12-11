@@ -4,7 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatDate } from '../core/util';
 import { DATA } from '../data';
-import { bestRevenueModel, playBot, type Strategy } from './bot';
+import { bestRevenueModel, BOT_PRODUCT, playBot, type Strategy } from './bot';
 
 const STRATEGIES: Strategy[] = ['passive', 'solo', 'prudent', 'aggressive', 'inventor', 'platform'];
 /** last-year revenue and status of each strategy (for the solo versus team check) */
@@ -75,6 +75,28 @@ describe('balance', () => {
     }
     out('\ncrises par type (toutes les parties ci-dessus) : ' + [...byType.entries()].sort((a, b) => b[1].n - a[1].n).map(([id, t]) => `${id} ${t.n}`).join(' · '));
   }, 1_800_000);
+  // ambition system: stages crossed, decisions taken (funds, countries, acquisitions, stock market), end of the career
+  for (const [strategy, temper] of [['aggressive', 'aggressive'], ['prudent', 'prudent']] as const) {
+    it(`${strategy} player with ambitions over 9 years`, () => {
+      const reports = [1, 2].map((seed) => playBot(strategy, seed, 9, DATA, BOT_PRODUCT, { ambition: temper }));
+      for (const r of reports) {
+        const a = r.ambition;
+        out(`\nambitions ${temper} · graine ${r.seed} · ${r.status} au ${formatDate(r.endDay)}${a.end ? ` (fin : ${a.end})` : ''}`);
+        out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune      étape');
+        for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune].map((v) => String(v).padStart(11)).join(' ') + '  ' + row.stage);
+        out(`étapes : ${Object.entries(a.reached).map(([k, d]) => `${k} ${formatDate(d!)}`).join(' · ')}`);
+        const counts = a.decisions.reduce<Record<string, number>>((x, d) => ((x[d] = (x[d] ?? 0) + 1), x), {});
+        out(`décisions : ${Object.entries(counts).map(([k, n]) => `${k.replace('finance/', '')} ×${n}`).join(', ') || 'aucune'} · séries ${a.rounds} · pays ${a.countries} · filiales ${a.subsidiaries} · coté ${a.listed ? 'oui' : 'non'} · objectifs atteints ${a.objectives}`);
+      }
+      for (const r of reports) {
+        const reached = r.ambition.reached;
+        // a player who works gets past the garage, and nobody becomes a tech giant in a few years
+        expect(reached.startup, `startup, seed ${r.seed}`).toBeDefined();
+        expect(reached.giant).toBeUndefined();
+        if (temper === 'aggressive') expect(r.ambition.rounds, `rounds, seed ${r.seed}`).toBeGreaterThan(0);
+      }
+    }, 600000);
+  }
 
   it('every product type open in 2000, prudent player over 3 years', () => {
     // the catalogue's balance: same player, same marketing, each type with its best paying revenue model

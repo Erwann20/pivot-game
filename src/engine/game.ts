@@ -1,6 +1,6 @@
 // The engine entry points: create a game, advance it hour by hour, apply the player's commands.
 // Everything here mutates the GameState in place; the UI store (src/game) handles re-rendering and saving.
-import type { Command, CommandResult, WorldCommand } from './core/commands';
+import type { Command, CommandResult, FinanceCommand, WorldCommand } from './core/commands';
 import { fail } from './core/commands';
 import { makeCtx, type System } from './core/ctx';
 import type { Difficulty, GameData, GameState, Id, Look, SkillMap } from './core/types';
@@ -14,11 +14,12 @@ import { handleTeamCommand, teamSystem } from './systems/team';
 import { handleWorldCommand, worldSystem } from './systems/world';
 import { handleInfraCommand, infraSystem } from './systems/infra';
 import { crisesSystem, handleCrisisCommand, isCrisisCommand } from './systems/crises';
+import { ambitionGate, ambitionSystem, handleAmbitionCommand, isAmbitionCommand } from './systems/ambition';
 
 /** hour and day order: work first, then what it produces, then the market, money and the world */
-const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem];
+const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem, ambitionSystem];
 /** month order: finance first, it books the recurring costs and closes the previous month */
-const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem];
+const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem, ambitionSystem];
 
 export const START_DAY = dateToDay(2000, 1, 3); // Monday 3 January 2000
 
@@ -133,13 +134,17 @@ export function dispatch(s: GameState, cmd: Command, data: GameData = DATA): Com
   const ctx = makeCtx(s, data);
   const family = cmd.type.split('/')[0];
   if (s.status !== 'playing' && family !== 'world' && cmd.type !== 'finance/restart') return fail('La partie est arrêtée.');
+  // ambition system: what the company's stage does not allow yet (offices)
+  const gate = ambitionGate(s, data, cmd);
+  if (gate) return gate;
   switch (family) {
     case 'team':
       return handleTeamCommand(s, ctx, cmd as Extract<Command, { type: `team/${string}` }>);
     case 'product':
       return handleProductCommand(s, ctx, cmd as Extract<Command, { type: `product/${string}` }>);
     case 'finance':
-      return handleFinanceCommand(s, ctx, cmd as Extract<Command, { type: `finance/${string}` }>);
+      if (isAmbitionCommand(cmd)) return handleAmbitionCommand(s, ctx, cmd);
+      return handleFinanceCommand(s, ctx, cmd as FinanceCommand);
     case 'world':
       // crises (systems/crises) share the world's prefix
       if (isCrisisCommand(cmd)) return handleCrisisCommand(s, ctx, cmd);

@@ -128,7 +128,30 @@ export type CrisisCommand =
   /** closes the card of a grave crisis without answering: time goes on, the deadline still runs */
   | { type: 'world/crisisLater'; crisisId: Id };
 
-export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand;
+/** ambition system (systems/ambition): decisions that commit the company for years. They use the finance/ prefix and
+ *  are routed to the ambition system by game.ts. */
+export type AmbitionCommand =
+  /** asks the venture funds for a round (term sheets in 4 to 8 weeks) */
+  | { type: 'finance/requestRound'; amount: number }
+  | { type: 'finance/acceptSheet'; sheetId: Id }
+  | { type: 'finance/rejectSheet'; sheetId: Id }
+  /** starts the listing on the stock market (about three months of preparation) */
+  | { type: 'finance/ipo' }
+  /** listed company: the founder sells a share (0..0.25) of his own shares */
+  | { type: 'finance/sellShares'; fraction: number }
+  | { type: 'finance/acceptBuyout'; offerId: Id }
+  | { type: 'finance/rejectBuyout'; offerId: Id }
+  /** bankers look for a buyer of the whole company */
+  | { type: 'finance/seekBuyer' }
+  /** buys a competitor, paid in cash or in new shares; merged into the player's product of the same market, or kept as a subsidiary */
+  | { type: 'finance/acquire'; competitorId: Id; pay: 'cash' | 'shares'; mode: 'merge' | 'keep' }
+  | { type: 'finance/subsidiary'; competitorId: Id; action: 'grow' | 'steady' | 'harvest' | 'merge' | 'sell' }
+  | { type: 'finance/openCountry'; country: Id }
+  | { type: 'finance/closeCountry'; country: Id }
+  /** the company's course: specialist of its market, diversified group, or neither */
+  | { type: 'finance/setStrategy'; strategy: 'none' | 'focus' | 'diversify' };
+
+export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand | AmbitionCommand;
 
 export type CommandResult = { ok: true; id?: Id } | { ok: false; reason: string };
 

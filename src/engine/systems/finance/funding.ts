@@ -2,7 +2,7 @@
 // requests examined over a few days or weeks, offers with conditions, acceptance (cash, loans, dilution), expiry.
 // The economic climate (investors, credit) is the world's (systems/world worldFactor).
 import type { Ctx } from '../../core/ctx';
-import type { FundingOffer, FundingRequest, GameData, GameState, InvestorDef } from '../../core/types';
+import type { FundingOffer, FundingRequest, GameData, GameState, InvestorDef, Shareholder } from '../../core/types';
 import { clamp, FOUNDER_ID, formatMoney, formatNumber, monthIndex, yearOf } from '../../core/util';
 import { worldFactor } from '../world';
 import { GUARANTEE_SHARE } from './close';
@@ -228,4 +228,33 @@ export function founderInvest(s: GameState, ctx: Ctx, amount: number, valuationN
   s.founder.cash -= amount;
   ctx.book('equity', amount);
   ctx.log(`Apport personnel de ${formatMoney(amount)}`, 'money');
+}
+
+// ——— shares (also used by the ambition system: funds, acquisitions paid in shares, stock market) ———
+
+/** creates `shares` new shares for a shareholder (added to its line when it already holds some) */
+export function issueShares(s: GameState, holder: Omit<Shareholder, 'shares'>, shares: number): void {
+  const n = Math.max(0, Math.round(shares));
+  const line = s.company.capTable.find((h) => h.id === holder.id);
+  if (line) line.shares += n;
+  else s.company.capTable.push({ ...holder, shares: n });
+}
+
+/** sells new shares for money at a valuation before the money: shares issued, cash in (equity), post-money kept */
+export function sellNewShares(s: GameState, ctx: Ctx, holder: Omit<Shareholder, 'shares'>, amount: number, preMoney: number): number {
+  const shares = Math.round((totalShares(s) * amount) / Math.max(1, preMoney));
+  issueShares(s, holder, shares);
+  s.company.lastPostMoney = preMoney + amount;
+  ctx.book('equity', amount);
+  return shares;
+}
+
+/** moves shares from one shareholder to another (sale on the market, penalty...); returns the shares moved */
+export function transferShares(s: GameState, fromId: string, to: Omit<Shareholder, 'shares'>, shares: number): number {
+  const from = s.company.capTable.find((h) => h.id === fromId);
+  if (!from) return 0;
+  const n = Math.max(0, Math.min(from.shares, Math.round(shares)));
+  from.shares -= n;
+  issueShares(s, to, n);
+  return n;
 }

@@ -6,7 +6,7 @@ import { SKILLS } from '../../engine/core/types';
 import { formatDate, formatMoney, formatMonth, formatNumber } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
 import { START_DAY } from '../../engine/game';
-import { fortune } from '../../engine/systems/finance';
+import { careerSummary, finalFortune } from '../../engine/systems/ambition';
 import { store, useStore } from '../../game/store';
 import { act, Btn, Card, Field, Icon, Kicker, SKILL_LABEL, toast } from '../kit';
 
@@ -143,18 +143,31 @@ function GameOver({ g }: { g: GameState }) {
   const rest = months % 12;
   const duration = [years ? `${years} an${years > 1 ? 's' : ''}` : '', rest ? `${rest} mois` : ''].filter(Boolean).join(' et ') || 'moins d’un mois';
   const peak = (f: (h: GameState['history'][number]) => number) => g.history.reduce((a, h) => Math.max(a, f(h)), 0);
-  const bankrupt = g.status === 'bankrupt';
+  const career = careerSummary(g, DATA);
+  const bankrupt = g.status === 'bankrupt' || (!career.reason && g.company.cash < 0);
+  const title = career.reason === 'sold' ? `${g.company.name} est vendue` : career.reason === 'ousted' ? 'Ton conseil a vendu' : career.reason === 'era' ? 'Fin de l’époque' : 'Fin de partie';
   return (
     <>
       <header className="g-end-head">
         <span>{formatDate(g.clock.day)} · difficulté {g.difficulty === 'hard' ? 'Difficile' : 'Normal'}</span>
-        <h1>Fin de partie</h1>
-        <p>{bankrupt ? `${g.company.name} a fait faillite : l’aventure s’arrête ici.` : 'L’aventure s’arrête ici.'}</p>
+        <h1>{title}</h1>
+        <p>{career.reason ? career.line : bankrupt ? `${g.company.name} a fait faillite : l’aventure s’arrête ici.` : 'L’aventure s’arrête ici.'}</p>
       </header>
+      <Card>
+        <Kicker>Ta carrière</Kicker>
+        <b className="g-end-title">{career.title}</b>
+        <div className="g-end-stats">
+          <div><span>Classement des fortunes</span><b>{career.rank}e sur {career.of}</b></div>
+          <div><span>Étape atteinte</span><b>{career.stage}</b></div>
+          <div><span>Objectifs atteints</span><b>{formatNumber(career.objectives)}</b></div>
+          <div><span>Levées · pays · filiales</span><b>{career.rounds} · {career.countries} · {career.subsidiaries}</b></div>
+        </div>
+        {career.stages.length > 1 && <p className="k-muted">{career.stages.map((x) => `${x.name} le ${formatDate(x.day)}`).join(' · ')}</p>}
+      </Card>
       <Card>
         <Kicker>Ton bilan</Kicker>
         <div className="g-end-stats">
-          <div><span>Fortune finale</span><b>{formatMoney(fortune(g, DATA))}</b></div>
+          <div><span>Fortune finale</span><b>{formatMoney(finalFortune(g, DATA))}</b></div>
           <div><span>Durée</span><b>{duration}</b></div>
           <div><span>Record d’utilisateurs</span><b>{formatNumber(peak((h) => h.users))}</b></div>
           <div><span>Plus grande équipe</span><b>{formatNumber(Math.max(1, peak((h) => h.headcount)))}</b></div>

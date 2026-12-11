@@ -6,6 +6,7 @@ import { inventedDef, inventionEffects } from './invent-rules';
 import { opsCoverage } from './ops';
 import { platformEffects } from '../platforms/effects';
 import { moneyArpu, moneyEffects } from '../monetization/effects';
+import { expansionReach } from '../ambition/expansion';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -193,7 +194,8 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     users: p.users,
     quality: p.quality,
     features,
-    reach: 1 + fx.reach,
+    // ambition system: foreign countries opened by the company
+    reach: 1 + fx.reach + expansionReach(s, data),
     churn: (1 - fx.churn) * pf.churn,
     // the price, and what the monetization adds to it (ad annoyance, free tier, sellers' fees): the price alone by default
     priceLevel: model ? moneyEffects(s, data, p).priceLevel : 0.5,

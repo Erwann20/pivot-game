@@ -4,6 +4,7 @@
 
 import type { HostState, InfraState } from './infraTypes';
 import type { CrisesState } from './crisisTypes';
+import type { AmbitionState } from './ambitionTypes';
 
 export type Id = string;
 
@@ -565,7 +566,9 @@ export interface Founder {
 
 // ——— world, messages ———
 
-export type Tab = 'bureau' | 'produits' | 'equipe' | 'finances' | 'marche' | 'moi' | 'actus' | 'plus';
+export type Tab = 'bureau' | 'produits' | 'equipe' | 'finances' | 'marche' | 'moi' | 'actus' | 'plus'
+  /** added by the ambition system: stage, objectives, ranking of the fortunes */
+  | 'ambitions';
 
 export interface UiTarget {
   tab: Tab;
@@ -667,6 +670,9 @@ export interface GameState {
   infra?: InfraState;
   /** added by the ecosystem system: regulators' inquiries and memory of the notices; absent in older saves */
   ecosystem?: EcosystemState;
+  /** added by the ambition system: growth stage, objectives, funds' board, stock market, buyouts, subsidiaries, foreign
+   *  markets, end of the career; absent in older saves (created the next day, see systems/ambition) */
+  ambition?: AmbitionState;
   /** added by the crises system: crises open and past, their lasting effects; absent in older saves */
   crises?: CrisesState;
   /** added by the team system (organisation, org.ts): heads of domain, their decisions, the founder's load alerts;

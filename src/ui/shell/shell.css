@@ -128,6 +128,7 @@
 .g-end-stats div { display: flex; flex-direction: column; }
 .g-end-stats span { font-size: 12px; font-weight: 700; color: var(--muted); }
 .g-end-stats b { font-size: 18px; font-weight: 900; }
+.g-end-title { display: block; font-size: 22px; font-weight: 900; margin-bottom: 10px; }
 .g-end-actions { display: flex; flex-direction: column; gap: 10px; }
 .g-end-actions .k-btn { min-height: 52px; font-size: 16px; }
 .g-chart { margin: 0; display: flex; flex-direction: column; gap: 4px; }

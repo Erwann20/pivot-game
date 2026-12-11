@@ -7,6 +7,7 @@ import MarketPanel from './MarketPanel';
 import MePanel from './MePanel';
 import ProductsPanel from './ProductsPanel';
 import TeamPanel from './TeamPanel';
+import AmbitionsPanel from './ambition/AmbitionsPanel';
 
 export const PANELS: Partial<Record<Tab, { title: string; Component: ComponentType }>> = {
   produits: { title: 'Produits', Component: ProductsPanel },
@@ -16,4 +17,5 @@ export const PANELS: Partial<Record<Tab, { title: string; Component: ComponentTy
   moi: { title: 'Moi', Component: MePanel },
   // the news, with the crises on top (crises/ActusPanel.tsx wraps NewsPanel)
   actus: { title: 'Actualités', Component: ActusPanel },
+  ambitions: { title: 'Ambitions', Component: AmbitionsPanel },
 };

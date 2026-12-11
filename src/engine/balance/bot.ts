@@ -32,6 +32,8 @@ import { infraBotDay } from './infraBot';
 import { infraOf } from '../systems/infra';
 import { botCrises, crisisSummary, type CrisisSummary } from './crisisBot';
 import { crisesOf } from '../systems/crises';
+import { ambitionBotDay, ambitionTeam, GROWTH_ROLES, type AmbitionTemper } from './ambitionBot';
+import { ambitionOf } from '../systems/ambition';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -162,6 +164,11 @@ export interface BotOptions {
   noCrises?: boolean;
   /** difficulty of the game (default: normal) */
   difficulty?: NewGameSetup['difficulty'];
+  /** ambition system: the bot also raises funds, opens countries, buys companies, goes public (ambitionBot.ts), and
+   *  hires up to the next stage's team */
+  ambition?: AmbitionTemper;
+  /** ambition decisions taken (command types), filled when given */
+  decisions?: string[];
 }
 
 /** the team strategies hire as fast as the aggressive player and spend like it (same pace, different roles) */
@@ -282,6 +289,8 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   if (strategy === 'passive') return;
   // crises: answered with a simple rule (crisisBot.ts)
   botCrises(s, data);
+  // ambition: more roles to hire when the next stage asks for a bigger team
+  if (opts.ambition) opts = { ...opts, also: [...(opts.also ?? []), ...Array.from({ length: 16 }, () => GROWTH_ROLES).flat()] };
   const type = data.productTypes.find((t) => t.id === product.typeId)!;
   if (!s.products.length) {
     run(s, { type: 'product/create', name: 'Troczone', typeId: type.id, stack: { lang: 'php4', db: 'mysql', hosting: 'shared-hosting' }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: product.revenueModel }, data);
@@ -401,11 +410,13 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   const plan = opts.plus ? 2 : HIRE_PLANS[strategy].length + (opts.also?.length ?? 0) + 1;
   // « founder + one role »: hired once the product has an audience (a few thousand users, or 4 months online)
   const audience = p.stage === 'live' && (p.users >= 5000 || s.clock.day - (p.launchDay ?? s.clock.day) >= 120);
+  // ambition: the team the next stage asks for (12 at least for the fast hirers)
+  const cap = opts.ambition ? ambitionTeam(s, fastHiring(strategy) ? 12 : 2) : 12;
   const maxTeam = opts.plus
     ? audience ? 2 : 1
     : strategy === 'solo' ? 1
-    : fastHiring(strategy) ? Math.min(plan, 12)
-    : p.stage === 'live' ? Math.min(plan, Math.max(2, Math.floor(p.monthRevenue / 1500) + 2)) : 1;
+    : fastHiring(strategy) ? Math.min(plan, cap)
+    : p.stage === 'live' ? Math.min(plan, opts.ambition ? cap : Infinity, Math.max(2, Math.floor(p.monthRevenue / 1500) + 2)) : 1;
   // checked again after each hire (hiring every interviewed candidate of a post at once is not prudent);
   // the prudent player only hires when 9 months of runway remain with the new salary
   const affordable = () => {
@@ -444,6 +455,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   for (const o of s.company.offers) if (o.status === 'pending') run(s, { type: 'finance/acceptOffer', offerId: o.id }, data);
   // last resort before a negative close: the founder's own savings
   if (careful && runwayMonths(s, data) < 1 && s.founder.cash >= 1000) run(s, { type: 'finance/invest', amount: Math.min(s.founder.cash, 10000) }, data);
+  if (opts.ambition) ambitionBotDay(s, data, opts.ambition, opts.decisions);
 }
 
 export interface BotReport {
@@ -452,7 +464,7 @@ export interface BotReport {
   status: GameState['status'];
   endDay: number;
   launchDay: number | null;
-  rows: { year: number; cash: number; users: number; revenue: number; people: number; fortune: number; quality: number; satisfaction: number; awareness: number; contracts: number; roles: string }[];
+  rows: { year: number; cash: number; users: number; revenue: number; people: number; fortune: number; quality: number; satisfaction: number; awareness: number; contracts: number; roles: string; /** ambition: stage at the end of the year */ stage: string }[];
   /** per closed month: users and revenue (for the role scenarios) */
   months: { month: number; users: number; revenue: number; cash: number; quality: number; satisfaction: number; tickets: number; bugs: number }[];
   /** day the `plus` role arrived */
@@ -469,11 +481,14 @@ export interface BotReport {
   loads: number[];
   /** crises of the game and what they gave */
   crises: CrisisSummary;
+  /** ambition: day each stage was reached, decisions taken, objectives done, end of the career */
+  ambition: { reached: Partial<Record<string, number>>; decisions: string[]; objectives: number; end: string | null; listed: boolean; rounds: number; countries: number; subsidiaries: number };
 }
 
 /** plays `years` years with a strategy and returns one line per year */
 export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): BotReport {
   const s = newGame({ ...BOT_SETUP, seed, difficulty: opts.difficulty ?? BOT_SETUP.difficulty }, data);
+  if (opts.ambition && !opts.decisions) opts = { ...opts, decisions: [] };
   if (opts.noCrises) crisesOf(s).flags.calm = 1e9;
   const rows: BotReport['rows'] = [];
   const months: BotReport['months'] = [];
@@ -505,7 +520,7 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
     const p = s.products[0];
     const roles = s.people.filter((x) => !x.founder).map((x) => x.role.slice(0, 3)).sort().join(',');
     loads.push(Math.round(founderLoad(s).total * 100) / 100);
-    rows.push({ year: 2000 + y, cash: Math.round(s.company.cash), users: Math.round(users), revenue: Math.round(last?.lines.revenue ?? 0), people: s.people.length, fortune: Math.round(fortune(s, data)), quality: Math.round(p?.quality ?? 0), satisfaction: Math.round(p?.ops?.satisfaction ?? 0), awareness: Math.round(p?.ops?.awareness ?? 0), contracts: Math.round(p ? contractRevenue(p, s.clock.day) : 0), roles });
+    rows.push({ year: 2000 + y, cash: Math.round(s.company.cash), users: Math.round(users), revenue: Math.round(last?.lines.revenue ?? 0), people: s.people.length, fortune: Math.round(fortune(s, data)), quality: Math.round(p?.quality ?? 0), satisfaction: Math.round(p?.ops?.satisfaction ?? 0), awareness: Math.round(p?.ops?.awareness ?? 0), contracts: Math.round(p ? contractRevenue(p, s.clock.day) : 0), roles, stage: ambitionOf(s).stage });
   }
   const all = s.products.flatMap((p) => (p.inventions ?? []).filter((x) => p.features.some((f) => f.id === x.id && f.status === 'live')));
   const innovations = all.filter((x) => x.innovationId).map((x) => `${x.innovationId}${s.lab?.states[x.innovationId!]?.by === 'player' ? ' (inventée)' : ''}`);
@@ -513,7 +528,9 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   const brick = b ? { launchDay: b.launchDay, clients: (b.deals ?? []).filter((d) => d.status === 'won').length, contracts: Math.round(contractRevenue(b, s.clock.day)), revenue: Math.round(b.history.at(-1)?.revenue ?? 0), leads: (b.deals ?? []).filter((d) => d.status === 'lead').length, lost: (b.deals ?? []).filter((d) => d.status === 'ended' && d.endDay !== undefined && !d.cutDay).length } : null;
   for (const p of s.products) for (const f of p.features) if (f.status === 'live' && f.mode !== 'fast') paces.careful++;
   paces.fast = rushed.get(s)?.size ?? 0;
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s) };
+  const a = ambitionOf(s);
+  const ambition = { reached: { ...a.reached }, decisions: opts.decisions ?? [], objectives: a.past.filter((o) => o.status === 'done').length, end: a.end?.reason ?? null, listed: a.ipo?.status === 'listed', rounds: a.board?.rounds ?? 0, countries: a.markets.length, subsidiaries: a.subsidiaries.length };
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s), ambition };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;
