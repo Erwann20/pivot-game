@@ -268,7 +268,7 @@ describe('a product online', () => {
     const p = create(s, { stack: { ...STACK, hosting: opts.hosting ?? 'own-servers' } });
     const snapshots: { day: number; users: number }[] = [];
     const end = s.clock.day + Math.round(months * 30.4);
-    while (s.clock.day < end) {
+    while (s.clock.day < end && s.status === 'playing') {
       play(s, HOURS_PER_DAY, (st) => (p.stage === 'building' ? nextFeature(st, p.id) : p.bugs > 3 ? { kind: 'bugs', productId: p.id } : { kind: 'support', productId: p.id }));
       if (p.stage === 'building' && p.features.every((f) => f.status === 'live')) {
         run(s, { type: 'product/launch', productId: p.id });
@@ -285,13 +285,15 @@ describe('a product online', () => {
     return { s, p, after };
   }
 
-  it('grows to a few thousand users in 3 months and a few tens of thousands in a year', () => {
+  it('grows to a few thousand users in 3 months, then a founder alone plateaus under a few tens of thousands', () => {
     for (const seed of [1, 42, 2024]) {
       const { p, after } = career(seed, 16);
       expect(after(90)).toBeGreaterThan(2000);
       expect(after(90)).toBeLessThan(15000);
-      expect(after(365)).toBeGreaterThan(15000);
-      expect(after(365)).toBeLessThan(80000);
+      expect(after(365)).toBeGreaterThan(5000);
+      expect(after(365)).toBeLessThan(40000);
+      // the tickets, the bugs and the incidents take all his time: the second half of the year barely grows
+      expect(after(365)).toBeLessThan(after(270) * 1.4);
       expect(p.quality).toBeGreaterThan(55);
       expect(p.quality).toBeLessThan(90);
     }

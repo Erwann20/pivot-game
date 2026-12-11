@@ -54,7 +54,42 @@ export {
   workOf,
 } from './board';
 export { judgement, workScore } from './pilot';
-export { boardIdle } from './board';
+export { boardIdle, MAX_REDESIGN, REDESIGN_WORK } from './board';
+
+// roles: the work success brings (ops), campaigns, the sales pipeline, the crafts of each role
+export {
+  addAwareness,
+  answerTickets,
+  BUGS_PER_K,
+  bugRate,
+  ensureOps,
+  hasRole,
+  incidentChance,
+  INCIDENT_WORK,
+  openIncidents,
+  queues,
+  satisfactionTarget,
+  ticketRate,
+  TICKETS_PER_POINT,
+  waitDays,
+  workIncident,
+  type QueueView,
+} from './ops';
+export {
+  activeCampaigns,
+  CAMPAIGN_DAYS,
+  campaignForecast,
+  campaignRefusal,
+  channelBudget,
+  channelCpa,
+  channelsOf,
+  MAX_ACTIVE,
+  openChannels,
+  STEER_PTS,
+} from './campaigns';
+export { contractRevenue, DEAL_KINDS, dealsOutlook, KEY_USERS, leadChance, openLeads, pipelineValue } from './deals';
+export { craftMul, CRAFTS, debtMul, signChance, type Craft } from './crafts';
+export { designShare, DESIGN_QUALITY, isPolished, REDESIGN_CONVERSION } from './rules';
 
 export {
   capacity,

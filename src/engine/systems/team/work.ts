@@ -4,8 +4,9 @@ import type { Ctx } from '../../core/ctx';
 import type { FeatureState, GameData, GameState, Person, Product, Skill, SkillMap, Task } from '../../core/types';
 import { SKILLS } from '../../core/types';
 import { clamp, isWorkHour } from '../../core/util';
-import { applyWork, boardIdle, boardTaskFor, workOf } from '../products';
-import { FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
+import { addAwareness, applyWork, boardIdle, boardTaskFor, workIncident, workOf } from '../products';
+import { coordinationFactor, FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
+import { recordOutput } from './output';
 import { interviewHour, revealCandidate } from './recruiting';
 
 // ——— tuning ———
@@ -53,9 +54,10 @@ export function availableShare(s: GameState, p: Person): number {
   return p.founder ? 1 - founderManagementShare(s) : 1;
 }
 
-/** multiplier common to every skill: energy x morale x traits x available time */
+/** multiplier common to every skill: energy x morale x traits x available time x coordination (a big team without a
+ *  manager loses time) */
 export function personFactor(s: GameState, data: GameData, p: Person): number {
-  return energyFactor(p.energy) * moraleFactor(p.morale) * traitMul(data, p, 'output') * availableShare(s, p);
+  return energyFactor(p.energy) * moraleFactor(p.morale) * traitMul(data, p, 'output') * availableShare(s, p) * (p.founder ? 1 : coordinationFactor(s));
 }
 
 export function productOf(s: GameState, task: Task): Product | undefined {
@@ -96,6 +98,7 @@ export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task
     case 'debt':
       return product ? { dev: skillRate(data, p, 'dev', product) * k } : {};
     case 'support':
+    case 'marketing':
       return product ? { sales: skillRate(data, p, 'sales', product) * k } : {};
     case 'sales':
       return { sales: skillRate(data, p, 'sales', undefined) * k };
@@ -107,6 +110,29 @@ export function hourlyPoints(s: GameState, data: GameData, p: Person, task: Task
 /** recruiting points per hour: average of sales and management, over 5 */
 export function recruitingRate(s: GameState, data: GameData, p: Person): number {
   return ((p.skills.sales + p.skills.management) / 2 / 5) * personFactor(s, data, p);
+}
+
+/** reputation and notoriety the founder adds per hour when leading the company (task « lead ») */
+export const LEAD_REPUTATION = 0.012;
+export const LEAD_AWARENESS = 0.012;
+/** the founder's reputation stops rising by itself here */
+export const LEAD_REPUTATION_CAP = 85;
+
+/** what a person drops everything for this hour: an incident on a product they work on (developers and the founder),
+ *  or, for the founder, an incident on a product no developer looks after */
+export function incidentFor(s: GameState, p: Person): Product | null {
+  if (p.skills.dev < 3 || (p.role !== 'developer' && !p.founder)) return null;
+  const task = p.task;
+  if (!task || task.kind === 'rest' || task.kind === 'training') return null;
+  for (const product of s.products) {
+    if (product.stage !== 'live' || !product.ops?.incidents.length) continue;
+    if ('productId' in task && task.productId === product.id) return product;
+    if (p.founder) {
+      const devs = s.people.some((x) => x.role === 'developer' && hasArrived(s, x) && x.task && 'productId' in x.task && x.task.productId === product.id);
+      if (!devs) return product;
+    }
+  }
+  return null;
 }
 
 /** true when a task can no longer be worked on (product closed or gone, feature finished or removed, unknown tech) */
@@ -177,6 +203,14 @@ export function workHour(s: GameState, ctx: Ctx): void {
       ctx.notify(p.founder ? 'Ta tâche est terminée : choisis la suite' : `${firstName(p)} a terminé sa tâche et attend la suite`, 'team', { tab: 'equipe', id: `task:${p.id}` });
       continue;
     }
+    // an incident on the servers: the developers (and the founder when nobody else) drop everything
+    const fire = incidentFor(s, p);
+    if (fire) {
+      const pts = hourlyPoints(s, data, p, { kind: 'bugs', productId: fire.id }).dev ?? 0;
+      workIncident(s, ctx, p, fire, pts);
+      tire(p, DRAIN_PER_HOUR);
+      continue;
+    }
     const productWork = (t: Task) => {
       const points = hourlyPoints(s, data, p, t);
       applyWork(s, ctx, p, t, points);
@@ -196,8 +230,22 @@ export function workHour(s: GameState, ctx: Ctx): void {
       case 'debt':
       case 'support':
       case 'sales':
+      case 'marketing':
         productWork(task);
         break;
+      case 'lead': {
+        // the founder leads the company: investors, partners, press, senior hires (reputation, notoriety)
+        const k = personFactor(s, data, p) * (0.6 + (p.skills.management + p.skills.sales) / 20);
+        const before = s.founder.reputation;
+        if (before < LEAD_REPUTATION_CAP) s.founder.reputation = Math.min(LEAD_REPUTATION_CAP, before + LEAD_REPUTATION * k);
+        recordOutput(s, p, 'reputation', s.founder.reputation - before);
+        for (const product of s.products) if (product.stage === 'live') addAwareness(product, LEAD_AWARENESS * k);
+        // he meets candidates himself: the posts move faster
+        const jobs = s.jobs.filter((j) => j.endsDay >= s.clock.day);
+        for (const j of jobs) j.effort = (j.effort ?? 0) + (recruitingRate(s, data, p) * 0.5) / jobs.length;
+        tire(p, DRAIN_PER_HOUR * 0.9);
+        break;
+      }
       case 'board': {
         // the board: the first card in priority order that needs this person's skills
         const sub = boardTaskFor(s, data, p, task.productId);

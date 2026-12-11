@@ -1,11 +1,12 @@
-// Choice of a person's task: product work (board by priority, a card, bugs, debt, support), product management, company work, training, rest.
+// Choice of a person's task: product work (board by priority, a card, bugs, debt, support, campaigns), product
+// management, company work (sales pipeline, recruiting, leading the company for the founder), training, rest.
 import type { ReactNode } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import type { GameState, Person, SkillMap, Task } from '../../../engine/core/types';
 import { availableTechs } from '../../../engine/core/techs';
 import { formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { boardCards, boardTaskFor, cardStarted, cardTitle, cardWork, remainingOf } from '../../../engine/systems/products';
+import { activeCampaigns, boardCards, boardTaskFor, cardStarted, cardTitle, cardWork, openLeads, remainingOf, waitDays } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
 import { Chip } from '../../kit';
 import { daysLeft, featureName, featureProgress, fitLabel, fitScore, sameTask, shortName, workersOn } from '../common/derive';
@@ -80,14 +81,16 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
               {!open.length && !others.length && <span className="k-muted">Aucune carte à faire. Ajoutes-en depuis le tableau du produit.</span>}
               {row(`${prod.id}-bugs`, { kind: 'bugs', productId: prod.id }, 'Corriger les bugs', [`${formatNumber(prod.bugs)} bug${prod.bugs > 1 ? 's' : ''} ouvert${prod.bugs > 1 ? 's' : ''}`], { dev: 1 }, prod.stack.lang)}
               {row(`${prod.id}-debt`, { kind: 'debt', productId: prod.id }, 'Rembourser la dette', [`Dette ${Math.round(prod.debt)} sur 100`], { dev: 1 }, prod.stack.lang)}
-              {prod.stage === 'live' && row(`${prod.id}-support`, { kind: 'support', productId: prod.id }, 'Support aux utilisateurs', ['Garde les utilisateurs plus longtemps'], { sales: 1 })}
+              {prod.stage === 'live' && row(`${prod.id}-support`, { kind: 'support', productId: prod.id }, 'Support aux utilisateurs', [supportLine(prod), p.role === 'support' ? 'Son métier : 1,6 fois plus de demandes traitées' : ''], { sales: 1 })}
+              {prod.stage === 'live' && row(`${prod.id}-marketing`, { kind: 'marketing', productId: prod.id }, `Campagnes de ${prod.name}`, [campaignLine(prod), p.role === 'marketing' ? 'Son métier : prépare et pilote les campagnes' : 'Pilotées sans métier : bien moins efficaces'], { sales: 1 })}
             </div>
           </Section>
         );
       })}
       <Section title="Société">
         <div className="pn-gap" role="radiogroup" aria-label="Société">
-          {row('sales', { kind: 'sales' }, 'Démarchage', ['Chercher des clients et des partenaires : fait venir des utilisateurs'], { sales: 1 })}
+          {row('sales', { kind: 'sales' }, 'Vente : prospects et contrats', [leadsLine(g), p.role === 'sales' ? 'Son métier : signe environ 7 prospects sur 10' : 'Sans métier : signe bien moins souvent'], { sales: 1 })}
+          {p.founder && row('lead', { kind: 'lead' }, 'Diriger la société', ['Investisseurs, partenaires, presse, recrutements : ta réputation et la notoriété des produits montent', 'Ton temps vaut plus ici quand l’équipe grandit'], { management: 1, sales: 1 })}
           {row('recruiting', { kind: 'recruiting' }, 'Recrutement', ['Trier les candidatures : plus de candidats et de meilleurs profils'], { management: 1 })}
           {p.role === 'product' && row('pm', { kind: 'pm' }, 'Pilotage des produits', [pmLine(g, p)], { management: 1 })}
         </div>
@@ -114,6 +117,25 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
       </Section>
     </Screen>
   );
+}
+
+function supportLine(p: GameState['products'][number]): string {
+  const t = Math.round(p.ops?.tickets ?? 0);
+  if (!t) return 'Aucune demande en attente';
+  const w = waitDays(p);
+  return `${formatNumber(t)} demande${t > 1 ? 's' : ''} en attente${w >= 1 ? `, ${formatNumber(Math.round(w))} jours d’attente` : ''}`;
+}
+
+function campaignLine(p: GameState['products'][number]): string {
+  const a = activeCampaigns(p);
+  if (!a.length) return 'Aucune campagne : notoriété du produit';
+  const prep = a.filter((c) => c.status === 'prep').length;
+  return `${a.length} campagne${a.length > 1 ? 's' : ''}${prep ? `, dont ${prep} à préparer` : ''}`;
+}
+
+function leadsLine(g: GameState): string {
+  const n = g.products.reduce((a, p) => a + (p.stage === 'live' ? openLeads(p).length : 0), 0);
+  return n ? `${n} prospect${n > 1 ? 's' : ''} en attente ; le reste du temps, démarche des utilisateurs` : 'Pas de prospect : démarche des utilisateurs';
 }
 
 /** « Pilote Annuaire et Agenda », or a hint when the product manager leads no board yet */

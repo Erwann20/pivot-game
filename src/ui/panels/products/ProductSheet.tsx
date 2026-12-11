@@ -1,15 +1,17 @@
-// Product sheet: figures, chart, board summary, quality, price and revenue model, marketing, servers, launch, closing.
+// Product sheet: figures, chart, operations (support, bugs, incidents, prospects: the work success brings, with the role
+// that handles each), campaigns and contracts, board summary, quality, price and revenue model, marketing, servers,
+// launch, closing.
 import { useState } from 'react';
-import type { GameState, Product, SkillMap } from '../../../engine/core/types';
+import type { GameState, Product, Role, SkillMap, Task } from '../../../engine/core/types';
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Seg, Tile } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { LineChart, thinLabels } from '../common/charts';
-import { boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, featureLevel, managerOf, remainingOf } from '../../../engine/systems/products';
+import { activeCampaigns, boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, contractRevenue, featureLevel, hasRole, leadChance, managerOf, openLeads, pipelineValue, queues, remainingOf, type QueueView } from '../../../engine/systems/products';
 import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
-import { pct, plural } from '../common/labels';
+import { pct, plural, ROLE_HIRE } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
@@ -25,6 +27,8 @@ export function ProductSheet({ g, product: p }: { g: GameState; product: Product
       {p.stage === 'closed' && <Alert tone="info">Ce produit est fermé : il n’a plus d’utilisateurs ni de revenus.</Alert>}
       {p.stage !== 'building' && <Figures product={p} />}
       {p.stage === 'live' && <History product={p} />}
+      {p.stage === 'live' && <OpsCard g={g} product={p} />}
+      {p.stage === 'live' && <GrowthCard g={g} product={p} />}
       <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
       {p.stage !== 'closed' && <QualityCard g={g} product={p} />}
       {p.stage !== 'closed' && <MoneyCard product={p} />}
@@ -97,6 +101,86 @@ function History({ product: p }: { product: Product }) {
           dot={{ index: h.length - 1, value: what === 'users' ? h[h.length - 1].users : h[h.length - 1].revenue, color: what === 'users' ? 'var(--accent)' : 'var(--ok)' }}
         />
       )}
+    </Section>
+  );
+}
+
+/** the task that works on a queue, and the skill it needs */
+const QUEUE_TASK: Record<QueueView['id'], { task: (p: Product) => Task; work: Partial<SkillMap> }> = {
+  tickets: { task: (p) => ({ kind: 'support', productId: p.id }), work: { sales: 1 } },
+  bugs: { task: (p) => ({ kind: 'bugs', productId: p.id }), work: { dev: 1 } },
+  incidents: { task: (p) => ({ kind: 'bugs', productId: p.id }), work: { dev: 1 } },
+  leads: { task: () => ({ kind: 'sales' }), work: { sales: 1 } },
+};
+
+/** the work success brings, as gauges: support requests, bugs reported, server incidents, prospects; each with the role
+ *  that handles it (a link to hire it when the team has nobody) */
+function OpsCard({ g, product: p }: { g: GameState; product: Product }) {
+  const [picking, setPicking] = useState<QueueView['id'] | null>(null);
+  const o = p.ops;
+  const sat = Math.round(o?.satisfaction ?? 70);
+  const aware = Math.round(o?.awareness ?? 0);
+  const rows = queues(p, { count: openLeads(p).length, perDay: leadChance(p.users), value: pipelineValue(p) });
+  return (
+    <Section title="Activité" right="Ce que le succès demande">
+      <div className="pn-stats">
+        <Stat label="Satisfaction" value={`${sat} sur 100`} sub={sat >= 65 ? 'Ils en parlent autour d’eux' : sat >= 45 ? 'Correcte' : 'Ils partent et le disent'} tone={sat < 45 ? 'warn' : 'ok'} />
+        <Stat label="Notoriété" value={`${aware} sur 100`} sub={aware >= 20 ? 'Plus de visiteurs spontanés' : 'Peu connu'} />
+      </div>
+      {rows.map((q) => {
+        const role: Role = q.role;
+        const has = hasRole(g, role);
+        const fill = q.fill * 100;
+        const tone = q.fill >= 0.75 ? 'var(--bad)' : q.fill >= 0.4 ? 'var(--warn)' : undefined;
+        const t = QUEUE_TASK[q.id];
+        return (
+          <div key={q.id} className="pn-col" style={{ gap: 6 }}>
+            <div className="k-between">
+              <span className="pn-name pn-min0">{q.label}</span>
+              <b className="pn-num" style={{ color: tone }}>{formatNumber(Math.round(q.count))}{q.perDay >= 0.05 && <span className="k-muted"> · +{q.perDay.toLocaleString('fr-FR', { maximumFractionDigits: q.perDay < 1 ? 1 : 0 })} par jour</span>}</b>
+            </div>
+            <Bar pct={fill} color={tone} height={7} />
+            <div className="k-between" style={{ alignItems: 'center' }}>
+              <span className="k-muted pn-min0">{q.effect}</span>
+              {!has && q.fill >= 0.25 ? (
+                <Btn onClick={() => store.open('equipe', `hire:${role}`)}>{ROLE_HIRE[role]}</Btn>
+              ) : (
+                q.fill >= 0.25 && <Btn onClick={() => setPicking(picking === q.id ? null : q.id)}>Affecter</Btn>
+              )}
+            </div>
+            {picking === q.id && <AssignPicker g={g} task={t.task(p)} work={t.work} techId={t.work.dev ? p.stack.lang : undefined} onDone={() => setPicking(null)} />}
+          </div>
+        );
+      })}
+    </Section>
+  );
+}
+
+/** campaigns and contracts, with their screens */
+function GrowthCard({ g, product: p }: { g: GameState; product: Product }) {
+  const active = activeCampaigns(p);
+  const running = active.filter((c) => c.status === 'running').length;
+  const contracts = (p.deals ?? []).filter((d) => d.status === 'won').length;
+  const revenue = contractRevenue(p, g.clock.day);
+  const leads = openLeads(p).length;
+  const marketer = hasRole(g, 'marketing');
+  const seller = hasRole(g, 'sales');
+  return (
+    <Section title="Campagnes et contrats">
+      <div className="k-between">
+        <div className="pn-col pn-min0" style={{ gap: 0 }}>
+          <span className="pn-name">Campagnes</span>
+          <span className="k-muted">{active.length ? `${plural(running, 'en cours', 'en cours')}${active.length > running ? `, ${active.length - running} en préparation` : ''}` : marketer ? 'Aucune campagne en cours' : 'Il faut quelqu’un du marketing'}</span>
+        </div>
+        <Btn onClick={() => store.open('produits', `${p.id}:campaigns`)}>Ouvrir</Btn>
+      </div>
+      <div className="k-between">
+        <div className="pn-col pn-min0" style={{ gap: 0 }}>
+          <span className="pn-name">Contrats</span>
+          <span className="k-muted">{contracts ? `${plural(contracts, 'contrat', 'contrats')} · ${formatMoney(revenue)} par mois` : 'Aucun contrat signé'}{leads ? ` · ${plural(leads, 'prospect', 'prospects')}` : ''}{!seller && leads ? ', sans commercial' : ''}</span>
+        </div>
+        <Btn onClick={() => store.open('produits', `${p.id}:deals`)}>Ouvrir</Btn>
+      </div>
     </Section>
   );
 }
@@ -223,8 +307,8 @@ function MoneyCard({ product: p }: { product: Product }) {
         </div>
       )}
       <div style={{ height: 4 }} />
-      <Stepper label="Budget marketing par mois" value={budget} onChange={setBudget} step={250} max={100000} suffix="€" />
-      <span className="k-muted">{p.marketing ? `Actuellement ${formatMoney(p.marketing)} par mois, payés à la fin du mois.` : 'Sans marketing, les utilisateurs arrivent seulement par le bouche-à-oreille.'}</span>
+      <Stepper label="Publicité basique par mois" value={budget} onChange={setBudget} step={250} max={100000} suffix="€" />
+      <span className="k-muted">{p.marketing ? `Publicité basique : ${formatMoney(p.marketing)} par mois, payés à la fin du mois. Son rendement est faible ; les campagnes de quelqu’un du marketing rapportent bien plus.` : 'Sans publicité ni campagne, les utilisateurs arrivent seulement par le bouche-à-oreille et la notoriété.'}</span>
       {mktCmd.error && <Alert>{mktCmd.error}</Alert>}
       {budget !== p.marketing && <Btn onClick={() => mktCmd.run({ type: 'product/setMarketing', productId: p.id, budget })}>Passer à {formatMoney(budget)} par mois</Btn>}
     </Section>

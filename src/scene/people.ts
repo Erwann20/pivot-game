@@ -90,6 +90,8 @@ export function taskLabel(task: Task | null, s: GameState, data: GameData, short
     case 'board': return 'tableau produit';
     case 'card': return 'tableau produit';
     case 'pm': return 'pilotage produit';
+    case 'marketing': return 'campagnes';
+    case 'lead': return 'direction';
   }
 }
 

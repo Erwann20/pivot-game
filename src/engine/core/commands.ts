@@ -44,7 +44,14 @@ export type ProductCommand =
   /** a breakthrough innovation: a research project when it is not in the world yet, else a feature to catch up */
   | { type: 'product/research'; productId: Id; innovationId: Id }
   /** files a patent on an innovation the player invented with this product (delays the copies) */
-  | { type: 'product/patent'; productId: Id; innovationId: Id };
+  | { type: 'product/patent'; productId: Id; innovationId: Id }
+  // marketing campaigns (products system, campaigns.ts): needs someone from marketing in the team
+  /** a campaign on a channel with a total budget over some days; marketing work prepares it, then it runs */
+  | { type: 'product/launchCampaign'; productId: Id; channel: Id; budget: number; days: number }
+  | { type: 'product/stopCampaign'; productId: Id; campaignId: Id }
+  // sales pipeline (products system, deals.ts)
+  /** lets a prospect go (it leaves the pipeline) */
+  | { type: 'product/dropDeal'; productId: Id; dealId: Id };
 
 export type FinanceCommand =
   /** founder moves personal money into the company (amount > 0) */

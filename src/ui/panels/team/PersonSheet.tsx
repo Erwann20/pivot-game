@@ -1,9 +1,11 @@
-// Full card of a person: task, energy, morale, skills, technologies, traits, salary, parting ways.
+// Full card of a person: task, what they produced this month and the last, energy, morale, skills, technologies, traits,
+// salary, parting ways.
 import { useState } from 'react';
 import { techDef, techStage } from '../../../engine/core/techs';
 import { SKILLS, type GameState, type Person } from '../../../engine/core/types';
 import { formatDate, formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
+import { describeOutput, lastMonthOutput, ROLE_INFO, thisMonthOutput } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Tile } from '../../kit';
 import { firstName, initial, personColor, shortName, taskLabel, taskProgress, techName, usualSalary } from '../common/derive';
@@ -23,6 +25,7 @@ export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) 
         {prog !== null && <Bar pct={prog} />}
         <Btn kind="primary" onClick={() => store.open('equipe', `task:${p.id}`)}>Changer de tâche</Btn>
       </Section>
+      <OutputCard g={g} person={p} />
       <div className="pn-stats">
         <Gauge label="Énergie" value={p.energy} hint={p.energy < 30 ? 'À bout : du repos s’impose' : p.energy < 50 ? 'Fatigue' : 'En forme'} />
         <Gauge label="Moral" value={p.morale} hint={p.morale < 30 ? 'Risque de départ' : p.morale < 50 ? 'Moral en berne' : 'Bon moral'} />
@@ -75,6 +78,27 @@ export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) 
       <SalaryCard g={g} person={p} />
       {!p.founder && <PartCard person={p} />}
     </Screen>
+  );
+}
+
+function OutputCard({ g, person: p }: { g: GameState; person: Person }) {
+  const now = describeOutput(thisMonthOutput(g, p));
+  const last = describeOutput(lastMonthOutput(g, p));
+  const info = ROLE_INFO[p.role];
+  return (
+    <Section title={p.founder ? 'Ton travail' : 'Son travail'} right={ROLE_LABEL[p.role]}>
+      <span className="pn-text">{info.does}</span>
+      <div className="pn-col" style={{ gap: 2 }}>
+        <span className="pn-label">Ce mois-ci</span>
+        <span className="pn-text">{now.length ? now.join(' · ') : 'Rien de mesurable pour l’instant.'}</span>
+      </div>
+      {last.length > 0 && (
+        <div className="pn-col" style={{ gap: 2 }}>
+          <span className="pn-label">Le mois dernier</span>
+          <span className="pn-text">{last.join(' · ')}</span>
+        </div>
+      )}
+    </Section>
   );
 }
 

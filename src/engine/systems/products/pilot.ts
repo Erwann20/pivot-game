@@ -20,7 +20,9 @@ import {
   managerOf,
   MAX_LEVEL,
   MAX_PERF,
+  MAX_REDESIGN,
   PERF_WORK,
+  REDESIGN_WORK,
   remainingOf,
 } from './board';
 import { featureBlock, featureDef, typeOf } from './rules';
@@ -37,10 +39,10 @@ const SENIORITY_BONUS: Record<Seniority, number> = { junior: 0, confirmed: 0.1, 
 
 /** what each kind of work is worth under each heading */
 const WEIGHTS: Record<Heading, Record<CardKind, number>> = {
-  growth: { feature: 1.4, improve: 1, bugs: 0.9, debt: 0.5, perf: 1 },
-  revenue: { feature: 1, improve: 1, bugs: 0.8, debt: 0.5, perf: 1.4 },
-  quality: { feature: 0.6, improve: 1.3, bugs: 1.6, debt: 1, perf: 0.9 },
-  debt: { feature: 0.5, improve: 0.6, bugs: 0.5, debt: 3, perf: 0.8 },
+  growth: { feature: 1.4, improve: 1, bugs: 0.9, debt: 0.5, perf: 1, design: 1.1 },
+  revenue: { feature: 1, improve: 1, bugs: 0.8, debt: 0.5, perf: 1.4, design: 0.9 },
+  quality: { feature: 0.6, improve: 1.3, bugs: 1.6, debt: 1, perf: 0.9, design: 1.3 },
+  debt: { feature: 0.5, improve: 0.6, bugs: 0.5, debt: 3, perf: 0.8, design: 0.4 },
 };
 /** how much the amount of work weighs against the benefit (revenue wants quick wins) */
 const WORK_EXPONENT: Record<Heading, number> = { growth: 0.5, revenue: 0.8, quality: 0.6, debt: 0.6 };
@@ -100,8 +102,14 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
       break;
     }
     case 'bugs':
-      benefit = 30 * (1 - Math.exp(-p.bugs / 20)) + (p.stage === 'live' ? 2 : 0);
+      // the bugs known, and those the users keep reporting (ops)
+      benefit = 30 * (1 - Math.exp(-p.bugs / 20)) + (p.stage === 'live' ? 2 : 0) + 4 * Math.min(5, p.ops?.bugsIn ?? 0);
       work = Math.max(3, p.bugs * 3);
+      break;
+    case 'design':
+      // conversion and quality of a visual redesign; worth it once the product has an audience
+      benefit = p.stage !== 'live' ? 0.5 : 6 + 4 * Math.min(1, p.users / 20000);
+      work = REDESIGN_WORK[o.level ?? (p.redesign ?? 0) + 1] ?? 100;
       break;
     case 'debt':
       // quality lost to the debt, and every development slowed down by it
@@ -120,6 +128,7 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
 }
 
 function skillsOf(def: FeatureDef | undefined, kind: CardKind): Skill[] {
+  if (kind === 'design') return ['design'];
   if (kind === 'bugs' || kind === 'debt' || kind === 'perf' || !def) return ['dev'];
   return (Object.keys(def.work) as Skill[]).filter((k) => (def.work[k] ?? 0) > 0);
 }
@@ -143,13 +152,20 @@ function options(s: GameState, data: GameData, p: Product, heading: Heading): Op
   for (const f of p.features) if (f.status === 'live' && featureLevel(f) < MAX_LEVEL) add({ kind: 'improve', featureId: f.id, level: featureLevel(f) + 1 });
   if (p.bugs >= 5) add({ kind: 'bugs' });
   if (p.debt >= 10) add({ kind: 'debt' });
-  if (p.stage === 'live' && p.load >= 0.55 && (p.perf ?? 0) < MAX_PERF) add({ kind: 'perf', level: (p.perf ?? 0) + 1 });
+  // performance also when incidents keep happening (ops: fewer incidents with more performance)
+  if (p.stage === 'live' && (p.load >= 0.55 || (p.ops?.incidentsRecent ?? 0) >= 3) && (p.perf ?? 0) < MAX_PERF) add({ kind: 'perf', level: (p.perf ?? 0) + 1 });
+  // a visual redesign when a designer works on the board
+  const designer = s.people.some((x) => x.role === 'designer' && x.task?.kind === 'board' && x.task.productId === p.id);
+  if (p.stage === 'live' && designer && (p.redesign ?? 0) < MAX_REDESIGN) add({ kind: 'design', level: (p.redesign ?? 0) + 1 });
   return out;
 }
 
 /** work that can't wait, whatever the heading: many bugs, heavy debt, saturated servers (multiplier on its score) */
 export function urgency(p: Product, kind: CardKind): number {
   if (kind === 'bugs' && (p.bugs >= 20 || (p.bugs >= 8 && p.quality < 45))) return 4;
+  // the users report bugs faster than a week of work clears: fix them before they pile up
+  if (kind === 'bugs' && p.bugs >= 10 && (p.ops?.bugsIn ?? 0) >= 1.5) return 2.5;
+  if (kind === 'perf' && p.stage === 'live' && (p.ops?.incidents.length ?? 0) >= 2) return 2;
   if (kind === 'debt' && p.debt >= 50) return 3;
   if (kind === 'perf' && p.stage === 'live' && p.load >= 0.95) return 3;
   return 1;

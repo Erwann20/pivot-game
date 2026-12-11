@@ -61,12 +61,36 @@ export function marketSalary(s: GameState, data: GameData, role: Role, seniority
 
 /** people one manager can lead without the founder (managers included in no one's count) */
 export const SPAN_PER_MANAGER = 6;
+/** people a manager leads, by seniority */
+export const MANAGER_SPAN: Record<Seniority, number> = { junior: 4, confirmed: 6, senior: 8 };
+/** employees the founder coordinates alone before the team slows down */
+export const FOUNDER_SPAN = 4;
+/** productivity lost per unmanaged employee beyond FOUNDER_SPAN, and the floor */
+export const COORDINATION_LOSS = 0.03;
+export const COORDINATION_FLOOR = 0.75;
+
+/** people the managers of the company can lead */
+export function managerSpan(s: GameState): number {
+  return staff(s).filter((p) => p.role === 'manager').reduce((a, p) => a + MANAGER_SPAN[p.seniority], 0);
+}
 
 /** employees nobody manages: beyond what the managers handle */
 export function unmanagedCount(s: GameState): number {
   const st = staff(s);
   const managers = st.filter((p) => p.role === 'manager').length;
-  return Math.max(0, st.length - managers - managers * SPAN_PER_MANAGER);
+  return Math.max(0, st.length - managers - managerSpan(s));
+}
+
+/** employees led by a manager */
+export function managedCount(s: GameState): number {
+  const st = staff(s);
+  const managers = st.filter((p) => p.role === 'manager').length;
+  return Math.min(st.length - managers, managerSpan(s));
+}
+
+/** productivity of the employees: a team that grows beyond a handful without a manager loses time coordinating */
+export function coordinationFactor(s: GameState): number {
+  return Math.max(COORDINATION_FLOOR, 1 - COORDINATION_LOSS * Math.max(0, unmanagedCount(s) - FOUNDER_SPAN));
 }
 
 /** share of the founder's work hours that always goes to running the company (bank, accounts, partners) */

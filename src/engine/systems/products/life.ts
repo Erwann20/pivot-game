@@ -9,6 +9,9 @@ import { boardDay } from './board';
 import { cleanupInventions, teamIdeas } from './invent';
 import { innovationsDay } from './innovations';
 import { pilotPass } from './pilot';
+import { adviseQueues, incidentDowntime, opsDay } from './ops';
+import { campaignsCredit, campaignsDay } from './campaigns';
+import { dealsDay, openLeads } from './deals';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -71,18 +74,22 @@ export function productsDay(s: GameState, ctx: Ctx): void {
       continue;
     }
     if (p.stage !== 'live') continue;
-    p.downtime = Math.min(1, (p.outageHours ?? 0) / 12);
+    // outages: saturated servers, and the incidents still open (ops.ts)
+    p.downtime = Math.min(1, (p.outageHours ?? 0) / 12 + incidentDowntime(p));
     p.outageHours = 0;
 
-    // live products show new bugs with use, more with debt
-    p.bugs += 0.02 * (1 + p.debt / 40) * (1 + Math.log10(1 + p.users / 1000));
+    // the work success brings: support tickets, bug reports (with use, more with debt), incidents; users who
+    // waited too long for an answer leave
+    const leaving = opsDay(s, ctx, p);
     p.quality += (qualityTarget(s, data, p) - p.quality) * 0.25;
 
     const m = marketOf(p);
     const before = p.users;
+    const campaigns = campaignsDay(s, ctx, p);
     if (m) {
-      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct);
-      p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost));
+      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct, campaigns.reduce((a, x) => a + x.base, 0));
+      p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost - leaving));
+      campaignsCredit(s, ctx, p, campaigns, flow.campaign);
     }
     p.gain = p.users - before;
     milestones(s, ctx, p, before);
@@ -92,6 +99,9 @@ export function productsDay(s: GameState, ctx: Ctx): void {
       ctx.book('revenue', revenue);
       p.monthRevenue += revenue;
     }
+    // signed contracts pay on top (sales pipeline)
+    dealsDay(s, ctx, p);
+    adviseQueues(s, ctx, p, openLeads(p).length);
 
     p.load = computeLoad(data, p);
     saturation(s, ctx, p);
@@ -117,6 +127,7 @@ export function productsMonth(s: GameState, ctx: Ctx): void {
       p.history.push({ month, users: p.users, revenue: Math.round(p.monthRevenue * 100) / 100, quality: Math.round(p.quality) });
     }
     p.monthRevenue = 0;
+    if (p.ops) p.ops.month = undefined;
     if (p.stage === 'live') p.debt = Math.min(100, p.debt + debtDrift(s, ctx.data, p));
   }
 }

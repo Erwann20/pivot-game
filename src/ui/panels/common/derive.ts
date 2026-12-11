@@ -234,7 +234,7 @@ export function taskLabel(s: GameState, t: Task | null): string {
     case 'support':
       return `Support de ${pname}`;
     case 'sales':
-      return 'Démarchage';
+      return 'Vente : prospects et contrats';
     case 'recruiting':
       return 'Recrutement';
     case 'training':
@@ -249,6 +249,10 @@ export function taskLabel(s: GameState, t: Task | null): string {
     }
     case 'pm':
       return 'Pilotage des produits';
+    case 'marketing':
+      return `Campagnes de ${pname}`;
+    case 'lead':
+      return 'Diriger la société';
   }
 }
 

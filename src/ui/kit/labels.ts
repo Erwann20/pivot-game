@@ -72,9 +72,9 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
     case 'debt':
       return { title: 'Dette technique', detail: `${pname} · dette ${Math.round(product?.debt ?? 0)} sur 100`, pct: null, icon: 'server' };
     case 'support':
-      return { title: 'Support', detail: `${pname} · répondre aux utilisateurs`, pct: null, icon: 'heart' };
+      return { title: 'Support', detail: `${pname} · répondre aux demandes`, pct: null, icon: 'heart' };
     case 'sales':
-      return { title: 'Vente', detail: 'Trouver des clients et des partenaires', pct: null, icon: 'sales' };
+      return { title: 'Vente', detail: 'Traiter les prospects, signer des contrats', pct: null, icon: 'sales' };
     case 'recruiting':
       return { title: 'Recrutement', detail: 'Trier les candidatures, recevoir les candidats', pct: null, icon: 'hire' };
     case 'training': {
@@ -88,11 +88,15 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
     case 'card': {
       const c = product?.board?.cards.find((x) => x.id === task.cardId);
       const name = c?.featureId && product ? productFeatureDef(DATA, product, c.featureId)?.name : undefined;
-      const title = c?.kind === 'improve' ? `Amélioration${name ? ` : ${name}` : ''}` : c?.kind === 'bugs' ? 'Correction de bugs' : c?.kind === 'debt' ? 'Refonte' : 'Performances';
+      const title = c?.kind === 'improve' ? `Amélioration${name ? ` : ${name}` : ''}` : c?.kind === 'bugs' ? 'Correction de bugs' : c?.kind === 'debt' ? 'Refonte du code' : c?.kind === 'design' ? 'Refonte visuelle' : 'Performances';
       return { title, detail: pname, pct: null, icon: 'code' };
     }
     case 'pm':
       return { title: 'Pilotage des produits', detail: 'Trie les idées, ordonne les tableaux', pct: null, icon: 'task' };
+    case 'marketing':
+      return { title: 'Campagnes', detail: `${pname} · préparer et piloter les campagnes`, pct: null, icon: 'sales' };
+    case 'lead':
+      return { title: 'Diriger la société', detail: 'Investisseurs, partenaires, presse, recrutements', pct: null, icon: 'task' };
   }
 }
 

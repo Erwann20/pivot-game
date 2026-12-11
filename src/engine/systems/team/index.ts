@@ -20,6 +20,7 @@ import {
 } from './recruiting';
 import { freeDesks, hasArrived, officeOf } from './rules';
 import { featureOf, firstName, productOf, workHour } from './work';
+import { teamMonth } from './roles';
 
 export { freeDesks, officeOf } from './rules';
 export {
@@ -33,6 +34,10 @@ export {
 export { energyFactor, hourlyPoints, masteryFactor, moraleFactor, personFactor, stackSpeed, EXHAUSTED, TRAINING_COST_PER_HOUR } from './work';
 export { acceptChance, firstBatchDay, generateCandidate, namesOf, nextWorkday, ROLE_NAMES, talentClimate, talentPay } from './recruiting';
 export { moraleFactors, moraleTarget, RESIGN_MORALE, type MoraleFactor } from './mood';
+export { describeOutput, hireOutlook, ROLE_INFO, ROLE_PLURAL } from './roles';
+export { lastMonthOutput, thisMonthOutput } from './output';
+export { coordinationFactor, FOUNDER_SPAN, MANAGER_SPAN, managedCount } from './rules';
+export { incidentFor, LEAD_AWARENESS, LEAD_REPUTATION } from './work';
 export { randomLook } from './looks';
 
 /** how well the founder knows the languages and databases of the time at the start: around his development level
@@ -71,6 +76,9 @@ export const teamSystem: System = {
     recruitingDay(s, ctx);
     moodDay(s, ctx);
   },
+  month(s, ctx) {
+    teamMonth(s, ctx);
+  },
 };
 
 function validTask(s: GameState, data: GameData, task: Task): string | null {
@@ -100,6 +108,7 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
         if (bad) return fail(bad);
         if (cmd.task.kind === 'training' && (p.tech[cmd.task.techId] ?? 0) >= 10) return fail(`${firstName(p)} maîtrise déjà parfaitement cette technologie.`);
         if (cmd.task.kind === 'pm' && p.role !== 'product') return fail('Le pilotage des produits est le travail d’un chef de produit.');
+        if (cmd.task.kind === 'lead' && !p.founder) return fail('Diriger la société, c’est ton rôle de fondateur.');
       }
       p.task = cmd.task ? { ...cmd.task } : null;
       return ok(p.id);
