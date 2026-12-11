@@ -18,8 +18,7 @@ function rivalsOf(s: GameState, p: Product): Competitor[] {
 }
 
 function typeName(data: Parameters<typeof productType>[0], p: Product): string {
-  const name = productType(data, p.typeId)?.name ?? 'ton marché';
-  return name.charAt(0).toLowerCase() + name.slice(1);
+  return productType(data, p.typeId)?.name ?? 'Services en ligne';
 }
 
 /** price war candidates: a rival with money and room to cut, on a product with an audience */
@@ -100,7 +99,7 @@ export const RIVAL_CRISES: CrisisDef[] = [
       c.lastMove = 'casse ses prix';
       c.lastMoveDay = s.clock.day;
       const type = typeName(ctx.data, p);
-      ctx.news({ title: `${c.name} casse ses prix`, body: `Pour prendre la tête du marché des ${type}, ${c.name} baisse fortement ses tarifs et le fait savoir partout.`, effect: `Ses prix attirent une partie des utilisateurs de ${p.name} tant que tu ne réponds pas.`, tag: 'competitor' });
+      ctx.news({ title: `${c.name} casse ses prix`, body: `Pour prendre la tête du marché « ${type} », ${c.name} baisse fortement ses tarifs et le fait savoir partout.`, effect: `Ses prix attirent une partie des utilisateurs de ${p.name} tant que tu ne réponds pas.`, tag: 'competitor' });
       const ad = roundMoney(clamp(M * 0.3, 1500, 2_000_000));
       return {
         title: `${c.name} lance une guerre des prix`,

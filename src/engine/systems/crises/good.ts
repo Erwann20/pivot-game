@@ -14,10 +14,6 @@ const FUNDS = ['Capital Horizon', 'Rive Gauche Partenaires', 'Atlas Ventures', '
 const MEDIA = ['Netactu', 'L’Hebdo du Net', 'Écran libre', 'Le Courrier numérique', 'Octets & Cie', 'La Lettre du Web'];
 const AWARDS = ['Trophées du Net', 'Prix de l’innovation numérique', 'Grand Prix des start-up', 'Palmarès du Web'];
 
-function lowerName(name: string): string {
-  return name.charAt(0).toLowerCase() + name.slice(1);
-}
-
 export const GOOD_SURPRISES: CrisisDef[] = [
   // ——— a trend carries the product's category ———
   {
@@ -32,13 +28,13 @@ export const GOOD_SURPRISES: CrisisDef[] = [
     make(s, ctx) {
       const p = ctx.rng.pick(liveProducts(s, 800).slice(0, 3));
       if (!p) return null;
-      const type = lowerName(productType(ctx.data, p.typeId)?.name ?? 'services en ligne');
+      const type = productType(ctx.data, p.typeId)?.name ?? 'Services en ligne';
       const M = monthScale(s, ctx.data);
       const ride = roundMoney(clamp(M * 0.2, 1000, 1_000_000));
       const where = yearOf(s.clock.day) < 2006 ? 'un reportage au journal de 20 h, des articles partout' : 'une vidéo partagée des millions de fois, des articles partout';
       return {
-        title: `Les ${type} ont le vent en poupe`,
-        body: `${where.charAt(0).toUpperCase() + where.slice(1)} : tout le monde parle des ${type}. ${p.name} peut en profiter.`,
+        title: `Le marché « ${type} » a le vent en poupe`,
+        body: `${where.charAt(0).toUpperCase() + where.slice(1)} : tout le monde parle du marché « ${type} ». ${p.name} peut en profiter.`,
         responses: [
           response('ride', `Doubler la mise en publicité (${money(ride)})`, `−${money(ride)} : nouveaux utilisateurs +70 % pendant six semaines, notoriété +6.`, ride, { lasting: 42 }),
           response('team', 'Mobiliser l’équipe pour la vague', 'Nouveaux utilisateurs +40 % pendant six semaines ; énergie −10 pour toute l’équipe.', 0, { lasting: 42 }),

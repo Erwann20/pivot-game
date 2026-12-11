@@ -92,7 +92,7 @@ export const COMPANY_CRISES: CrisisDef[] = [
         response('restore', 'Restaurer la sauvegarde d’hier', `En ligne ce soir, mais une journée de données perdue : satisfaction −12, environ −${users(p.users * 0.015)} utilisateurs. Une chance sur quatre que la sauvegarde soit abîmée : trois jours de coupure.`, 0, { risky: true }),
       ];
       if (spareDef && s.company.cash > spareDef.price * 2) {
-        responses.push(response('spare', `Acheter une machine de secours (${money(spareDef.price)})`, `${spareDef.name} rejoint ta salle : ${p.name} repart demain et ce rôle a désormais une machine de plus, donc moins de coupures à l’avenir.`, spareDef.price));
+        responses.push(response('spare', `Acheter une machine de secours (${money(spareDef.price)})`, `${spareDef.name} rejoint ta salle : ${p.name} repart demain, environ −${users(small)} utilisateurs, énergie −10 pour ${who} qui l’installe. Ce rôle a désormais une machine de plus, donc moins de coupures à l’avenir.`, spareDef.price));
       } else {
         responses.push(response('degrade', 'Rester en ligne en mode dégradé', 'Pas de coupure franche, mais un site lent pendant deux semaines : nouveaux utilisateurs −35 %, qualité −4.', 0, { lasting: 14 }));
       }
@@ -136,6 +136,8 @@ export const COMPANY_CRISES: CrisisDef[] = [
         if (r.ok) {
           k.c.tally.money -= k.num('price');
           k.effect('down', 1, 1, `${name} coupé`);
+          k.users(p, -k.num('small'));
+          k.energy(techPeople(k.s), -10);
           k.say(`Une machine de secours est installée : ${name} repart, avec une machine de plus pour ce rôle.`);
         } else {
           k.energy(techPeople(k.s), -20);

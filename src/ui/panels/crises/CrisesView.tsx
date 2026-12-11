@@ -74,8 +74,13 @@ function CrisesHome({ g }: { g: GameState }) {
 
 function decisionText(c: Crisis): string {
   const r = c.responses.find((x) => x.id === c.choice) ?? (c.fallback.id === c.choice ? c.fallback : undefined);
-  if (c.status === 'expired') return `Sans réponse : ${r?.label.toLowerCase() ?? c.fallback.label.toLowerCase()}`;
-  return `Ta décision : ${r?.label.toLowerCase() ?? '—'}`;
+  if (c.status === 'expired') return `Sans réponse : ${lowerFirst(r?.label ?? c.fallback.label)}`;
+  return `Ta décision : ${r ? lowerFirst(r.label) : '—'}`;
+}
+
+/** « Augmenter Maxime » → « augmenter Maxime » (names keep their capital) */
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
 function CrisisScreen({ g, c }: { g: GameState; c: Crisis }) {
