@@ -5,6 +5,7 @@ import { DATA } from '../../engine/data';
 import { fortune, founderShare, valuation } from '../../engine/systems/finance';
 import { store, useStore } from '../../game/store';
 import { Bar, Btn } from '../kit';
+import { RankCard } from './ambition/AmbitionsPanel';
 import { LineChart, Legend, StackBar, thinLabels } from './common/charts';
 import { founderPerson } from './common/derive';
 import { pct, reputationLabel } from './common/labels';
@@ -58,6 +59,7 @@ export function MeView({ g }: { g: GameState }) {
         <span className="pn-text">{reputationLabel(g.founder.reputation)}.</span>
         <span className="k-muted">Elle ouvre les portes des investisseurs et attire les bons profils.{g.founder.bankruptcies ? ` Faillites passées : ${g.founder.bankruptcies}.` : ''}</span>
       </Section>
+      <RankCard g={g} />
       <Btn onClick={() => store.open('finances', null)}>Régler ton salaire dans Finances</Btn>
     </Screen>
   );

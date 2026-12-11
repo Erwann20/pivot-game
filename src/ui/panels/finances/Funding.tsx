@@ -6,6 +6,7 @@ import { DATA } from '../../../engine/data';
 import { founderShare, investorOf } from '../../../engine/systems/finance';
 import { store } from '../../../game/store';
 import { Btn, Chip, Seg } from '../../kit';
+import { AmbitionFunding } from '../ambition/FinanceScreens';
 import { inDays, pct } from '../common/labels';
 import { Alert, Empty, Header, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
 
@@ -98,6 +99,7 @@ export function FundingHub({ g }: { g: GameState }) {
           </Item>
         </div>
       </Section>
+      <AmbitionFunding g={g} />
     </Screen>
   );
 }

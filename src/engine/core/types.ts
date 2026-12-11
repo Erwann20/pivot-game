@@ -3,6 +3,7 @@
 // Money is in euros (numbers, rounded only for display). Days count from 1 January 2000 (day 0, a Saturday).
 
 import type { HostState, InfraState } from './infraTypes';
+import type { AmbitionState } from './ambitionTypes';
 
 export type Id = string;
 
@@ -545,7 +546,9 @@ export interface Founder {
 
 // ——— world, messages ———
 
-export type Tab = 'bureau' | 'produits' | 'equipe' | 'finances' | 'marche' | 'moi' | 'actus' | 'plus';
+export type Tab = 'bureau' | 'produits' | 'equipe' | 'finances' | 'marche' | 'moi' | 'actus' | 'plus'
+  /** added by the ambition system: stage, objectives, ranking of the fortunes */
+  | 'ambitions';
 
 export interface UiTarget {
   tab: Tab;
@@ -647,6 +650,9 @@ export interface GameState {
   infra?: InfraState;
   /** added by the ecosystem system: regulators' inquiries and memory of the notices; absent in older saves */
   ecosystem?: EcosystemState;
+  /** added by the ambition system: growth stage, objectives, funds' board, stock market, buyouts, subsidiaries, foreign
+   *  markets, end of the career; absent in older saves (created the next day, see systems/ambition) */
+  ambition?: AmbitionState;
 }
 
 /** ecosystem of platform bricks (systems/platforms) */

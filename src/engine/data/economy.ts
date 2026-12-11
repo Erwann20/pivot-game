@@ -18,6 +18,9 @@ export const OFFICES: OfficeDef[] = [
   { id: 'small-office', name: 'Petit bureau', desks: 8, rent: 1400, moveCost: 3000, comfort: 0.02, blurb: 'Un vrai bureau en ville, avec une machine à café.' },
   { id: 'floor', name: 'Plateau', desks: 25, rent: 4500, moveCost: 12000, comfort: 0.04, blurb: 'Un plateau entier, de quoi accueillir une vraie équipe.' },
   { id: 'building', name: 'Immeuble de bureaux', desks: 60, rent: 11000, moveCost: 35000, comfort: 0.05, blurb: 'Plusieurs étages rien que pour toi, avec accueil et cafétéria.' },
+  // ambition system: offices of the later stages (Groupe, Géant de la tech), see systems/ambition OFFICE_STAGE
+  { id: 'campus', name: 'Campus', desks: 200, rent: 45000, moveCost: 150000, comfort: 0.06, blurb: 'Plusieurs bâtiments, des jardins, une cantine : le siège d’un groupe.' },
+  { id: 'tower', name: 'Tour de bureaux', desks: 600, rent: 160000, moveCost: 600000, comfort: 0.06, blurb: 'Une tour entière à ton nom, visible de toute la ville.' },
 ];
 
 export const ROLES: RoleDef[] = [

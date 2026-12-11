@@ -64,6 +64,49 @@ Exemples :
 
 Les briques se débloquent par époque et par technologie, et se branchent aux produits sur un écran « Écosystème » où l’on voit les liens et les gains.
 
+## 5. Ambitions : un cap et des décisions qui engagent
+
+Code : `src/engine/systems/ambition/` (état `GameState.ambition`, lu sans écrire par `readAmbition`) et `src/ui/panels/ambition/`.
+
+- **Étapes** :
+  - **Garage** → **Startup** : un produit en ligne, 5 000 utilisateurs, 3 000 € par mois, 3 personnes.
+  - **Startup** → **Scale-up** : 150 000 utilisateurs, 60 000 € par mois, 15 personnes, réputation 45.
+  - **Scale-up** → **Groupe** : 600 000 € par mois, 40 personnes, 2 activités ou une position dominante, 2 pays, réputation 60.
+  - **Groupe** → **Géant de la tech** : 5 M€ par mois, 150 personnes, 3 activités et 2 marchés menés, 4 pays, réputation 75.
+
+  Chaque étape débloque des choses (bureaux plus grands, fonds, rachats, pays, Bourse) et change les attentes :
+  - exposition aux crises de 0,6 à 1,45 ;
+  - frais de structure ;
+  - offres de rachat ;
+  - offensives des géants.
+
+  Le système des crises lit `ambition.stage`, `ambition.exposure` et `ambition.pressure`.
+- **Objectifs** : 2 ou 3 à la fois, tirés de l’état et de l’époque :
+  - utilisateurs, revenus, rentabilité, équipe ;
+  - être le premier sur une innovation ;
+  - mener un marché, lancer un deuxième produit, prendre une vague ;
+  - fortune, pays, dépasser un rival.
+
+  Récompense : réputation, notoriété ou un meilleur accueil des fonds.
+- **Classement** : vingt fortunes fictives de la tech, dont la courbe suit l’époque. Devenir la première est le but du jeu.
+- **Fonds** (séries A à F) : deux styles s’affrontent.
+  - Le fonds calme paie moins cher et demande ×2 en 24 mois.
+  - Le fonds pressé valorise plus et demande ×3 en 18 mois, avec deux sièges et une préférence de 1,5.
+  - Un objectif manqué donne 12 % d’actions en plus aux fonds et gèle les levées.
+  - Au deuxième, si les investisseurs sont majoritaires et que la confiance tombe, le conseil vend la société.
+- **Bourse** (à l’étape Groupe, 800 000 € par mois) :
+  - grosse levée, 6 % de frais ;
+  - cours quotidien, résultats trimestriels face aux attentes ;
+  - blocage de 6 mois, puis ventes d’actions taxées qui font baisser le cours.
+- **Rachats** :
+  - Acheter un concurrent, comptant ou en actions. On peut le fusionner (une partie des utilisateurs, de la dette technique) ou en faire une filiale (comptes consolidés, cap croissance, équilibre ou rentabilité, revente).
+  - Être racheté : une offre spontanée ou trouvée par des banquiers, après les préférences des fonds. Refuser expose à la riposte du géant.
+- **Cap** :
+  - spécialiste : valeur ×1,2 si dominant, mais plus exposé ;
+  - groupe diversifié : rachats 15 % moins chers, fusions mieux réussies, moins exposé.
+- **Pays** : installation plus équipe locale ; les utilisateurs étrangers arrivent sur six mois.
+- **Fin de carrière** : vente, éviction par le conseil, faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
+
 ## Ordre de développement
 
 1. Métiers (en cours).

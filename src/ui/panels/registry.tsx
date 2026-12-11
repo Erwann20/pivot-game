@@ -7,6 +7,7 @@ import MePanel from './MePanel';
 import NewsPanel from './NewsPanel';
 import ProductsPanel from './ProductsPanel';
 import TeamPanel from './TeamPanel';
+import AmbitionsPanel from './ambition/AmbitionsPanel';
 
 export const PANELS: Partial<Record<Tab, { title: string; Component: ComponentType }>> = {
   produits: { title: 'Produits', Component: ProductsPanel },
@@ -15,4 +16,5 @@ export const PANELS: Partial<Record<Tab, { title: string; Component: ComponentTy
   marche: { title: 'Marché', Component: MarketPanel },
   moi: { title: 'Moi', Component: MePanel },
   actus: { title: 'Actualités', Component: NewsPanel },
+  ambitions: { title: 'Ambitions', Component: AmbitionsPanel },
 };

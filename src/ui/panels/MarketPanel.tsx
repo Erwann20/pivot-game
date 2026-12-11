@@ -1,4 +1,5 @@
-// Panel « marche »: overview of a market (potential, shares, competitors, segments) · competitor:<id>.
+// Panel « marche »: overview of a market (potential, shares, competitors, segments) · competitor:<id>, and the
+// ambition screens group · buy:<id>.
 // Tabs show only the markets where the player has a product; « Autres marchés » opens a browser by category.
 import { useState } from 'react';
 import { techDef, techStage } from '../../engine/core/techs';
@@ -7,6 +8,7 @@ import { dayToDate, formatMoney, formatNumber, inCountry } from '../../engine/co
 import { DATA } from '../../engine/data';
 import { store, useStore } from '../../game/store';
 import { Chip, Tile } from '../kit';
+import { ambitionMarketScreen, CompetitorDeal, GroupLink } from './ambition/GroupScreens';
 import { Donut, Legend } from './common/charts';
 import { competitionLevel, country, initial, marketPotential, productType, sharesOf, typeGroups, typeState } from './common/derive';
 import { formatCount, formatPeople, pct, priceLevelLabel, TECH_STAGE_LABEL, TECH_STAGE_TONE } from './common/labels';
@@ -19,6 +21,8 @@ export function MarketView({ g, sub }: { g: GameState; sub: string | null }) {
     const c = g.competitors.find((x) => x.id === sub.slice(11));
     if (c) return <CompetitorSheet g={g} competitor={c} />;
   }
+  const ambition = ambitionMarketScreen(g, sub);
+  if (ambition) return ambition;
   return <MarketOverview g={g} />;
 }
 
@@ -117,6 +121,7 @@ function MarketOverview({ g }: { g: GameState }) {
           ))}
         </div>
       </Section>
+      <GroupLink g={g} />
       <Section title="Clientèle">
         {type.segments.map((s) => {
           const wants = [s.wants.price >= 0.6 && 'le prix', s.wants.quality >= 0.6 && 'la qualité', s.wants.features >= 0.6 && 'les fonctionnalités'].filter(Boolean);
@@ -204,6 +209,7 @@ function CompetitorSheet({ g, competitor: c }: { g: GameState; competitor: Compe
           ))}
         </Section>
       )}
+      <CompetitorDeal g={g} competitor={c} />
     </Screen>
   );
 }

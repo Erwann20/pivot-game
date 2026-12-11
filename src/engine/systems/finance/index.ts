@@ -25,6 +25,7 @@ export {
 } from './selectors';
 export { payLeaver, GUARANTEE_SHARE } from './close';
 export { angelView, availableInvestors, bankCapacity, creditClimate, investorClimate, investorOf, loanMonthly, loanRate, type AngelView } from './funding';
+export { issueShares, sellNewShares, transferShares } from './funding';
 
 /** monthly salary the founder may pay himself at most */
 export const MAX_FOUNDER_SALARY = 20000;

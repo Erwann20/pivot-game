@@ -13,12 +13,13 @@ const LABELS: Record<Tab, string> = {
   moi: 'Moi',
   actus: 'Actualités',
   plus: 'Plus',
+  ambitions: 'Ambitions',
 };
 
 const PHONE: Tab[] = ['bureau', 'produits', 'equipe', 'finances', 'plus'];
-const WIDE: Tab[] = ['bureau', 'produits', 'equipe', 'marche', 'finances', 'moi', 'actus'];
+const WIDE: Tab[] = ['bureau', 'produits', 'equipe', 'marche', 'finances', 'ambitions', 'moi', 'actus'];
 /** on phones these sections live under « Plus » */
-const UNDER_PLUS = new Set<Tab>(['marche', 'moi', 'actus', 'plus']);
+const UNDER_PLUS = new Set<Tab>(['marche', 'moi', 'actus', 'plus', 'ambitions']);
 
 export function Nav({ phone }: { phone: boolean }) {
   const ui = useStore();

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { GameState, LogEntry, Notice } from '../../engine/core/types';
 import { formatDate, formatDay, formatHour, formatMoney, formatMonth, monthIndex } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
+import { readAmbition, STAGE_DEFS } from '../../engine/systems/ambition';
 import { fortune } from '../../engine/systems/finance';
 import { store, useGame, useStore } from '../../game/store';
 import { readPrefs, writePrefs } from '../../save/prefs';
@@ -51,6 +52,7 @@ function PlusMenu() {
       </Card>
       <Card>
         <Kicker>Toi et ta société</Kicker>
+        <ListRow lead={<IconTile icon="ambitions" />} title="Ambitions" detail="Ton étape, tes objectifs, le classement des fortunes" trail={STAGE_DEFS[readAmbition(g).stage].name} onClick={() => store.open('ambitions')} />
         <ListRow lead={<IconTile icon="moi" />} title="Moi" detail="Ta fortune et son évolution" trail={formatMoney(fortune(g, DATA))} onClick={() => store.open('moi')} />
         <ListRow lead={<IconTile icon="journal" />} title="Journal" detail={`L’histoire de ${g.company.name}, mois par mois`} trail={g.log.length ? plural(g.log.length, 'date', 'dates') : undefined} onClick={() => store.open('plus', 'journal')} />
         <ListRow lead={<IconTile icon="cloche" />} title="Notifications" detail="Ce qui s’est passé chez toi" trail={unread ? <Chip tone="accent">{plural(unread, 'non lue', 'non lues')}</Chip> : undefined} onClick={() => store.open('plus', 'notices')} />
@@ -68,7 +70,7 @@ function PlusMenu() {
 
 const KIND_ICON: Record<Notice['kind'], IconName> = { team: 'equipe', product: 'produits', money: 'finances', world: 'globe' };
 const KIND_LABEL: Record<Notice['kind'], string> = { team: 'Équipe', product: 'Produit', money: 'Argent', world: 'Monde' };
-const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produits: 'Voir le produit', equipe: 'Voir l’équipe', finances: 'Voir les finances', marche: 'Voir le marché', moi: 'Voir ma fortune', actus: 'Lire l’actualité', plus: 'Voir' };
+const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produits: 'Voir le produit', equipe: 'Voir l’équipe', finances: 'Voir les finances', marche: 'Voir le marché', moi: 'Voir ma fortune', actus: 'Lire l’actualité', plus: 'Voir', ambitions: 'Voir tes ambitions' };
 
 function openNotice(n: Notice) {
   if (!n.read) store.dispatch({ type: 'world/readNotices', ids: [n.id] });

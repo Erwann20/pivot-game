@@ -6,7 +6,9 @@ import { officeOf } from '../team/rules';
 import { monthlyMarketing, monthlyServerCost } from '../products';
 
 /** ledger lines that are cash movements, not income or costs */
-export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay']);
+export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay',
+  /** ambition system: companies bought (or sold back, negative), an investment rather than a cost */
+  'acquisitions']);
 
 export function ledgerRevenue(l: Ledger): number {
   return l.lines.revenue ?? 0;
@@ -123,10 +125,14 @@ export function revenueGrowth(s: GameState): number {
  *  at least the last round's post-money while the company is healthy, never below its net cash */
 export function valuation(s: GameState, _data: GameData): number {
   if (s.status !== 'playing') return 0;
+  // ambition system: a listed company is worth its market capitalisation
+  const ipo = s.ambition?.ipo;
+  if (ipo?.status === 'listed') return Math.max(0, ipo.price * totalShares(s));
   const c = s.company;
   const netCash = c.cash - outstandingDebt(s);
   const growth = Math.max(-0.3, Math.min(1.5, revenueGrowth(s) * 10));
-  const ops = monthlyRevenue(s) * 12 * revenueMultiple(s.clock.day) * (1 + growth);
+  // ambition system: the company's course (specialist leader, diversified group) moves the multiple
+  const ops = monthlyRevenue(s) * 12 * revenueMultiple(s.clock.day) * (1 + growth) * (s.ambition?.valueMul ?? 1);
   const healthy = c.cash >= 0 && c.negativeMonths === 0;
   const floor = healthy && c.lastPostMoney ? c.lastPostMoney : 0;
   return Math.max(0, ops + Math.max(0, netCash), floor, netCash);
