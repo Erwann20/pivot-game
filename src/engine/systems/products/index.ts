@@ -139,3 +139,20 @@ export {
   type InnovationStatus,
   type InnovationView,
 } from './innovations';
+
+// living features: level names, usage, satisfaction, own bugs and debt, server load, rebuild and retire (featureLife.ts)
+export {
+  featureLoadFactor,
+  featureLoadShares,
+  featureLoadUnits,
+  featureView,
+  featureWeights,
+  levelName,
+  LEVEL_SAT,
+  REBUILT_SAT,
+  retireOutcome,
+  reworkWork,
+  type FeatureView,
+} from './featureLife';
+export { blurred, featureMood, usagePrecision } from './featureSignals';
+export { reworkRefusal } from './board';

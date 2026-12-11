@@ -152,10 +152,27 @@ export interface FeatureState {
   total: Partial<SkillMap>;
   /** work points done per skill */
   done: Partial<SkillMap>;
-  /** added by the products system (board): level of the live feature, 1 to 3, raised by improvements (absent = 1) */
+  /** added by the products system (board): level of the live feature, 1 to 5, raised by improvements (absent = 1) */
   level?: number;
   /** added by the products system (roles): design points done by designers (a feature designed by a designer is more attractive) */
   byDesigner?: number;
+  /** added by the products system (living features, featureLife.ts): usage and satisfaction of a live feature; absent in
+   *  older saves (filled the next day) */
+  life?: FeatureLife;
+}
+
+/** how a live feature lives (products system, featureLife.ts) */
+export interface FeatureLife {
+  /** 0..1, share of the users who use it (smoothed day by day) */
+  use: number;
+  /** 0..100, how happy its users are with it (smoothed day by day) */
+  sat: number;
+  /** 0..100, the satisfaction a plain feature would have in this product (its deviation feeds the product's satisfaction) */
+  base: number;
+  /** day it went live on a live product (adoption ramps up), absent when it was there at launch or in an older save */
+  liveDay?: number;
+  /** day it was last rebuilt from scratch (its debt starts again from zero) */
+  rebuiltDay?: number;
 }
 
 // ——— product board (products system, see systems/products/board.ts) ———
@@ -173,7 +190,7 @@ export interface BoardCard {
   kind: CardKind;
   /** feature and improve cards: FeatureDef id (a feature card's progress lives in its FeatureState) */
   featureId?: Id;
-  /** improve: level the feature reaches when done (2 or 3); perf: performance level reached (1 to 3) */
+  /** improve: level the feature reaches when done (2 to 5); perf: performance level reached (1 to 3) */
   level?: number;
   /** improve and perf cards (feature cards use FeatureState.mode) */
   mode?: 'careful' | 'fast';
@@ -188,6 +205,9 @@ export interface BoardCard {
   /** who put it on the list: the product manager's cards may be reordered on autopilot, the player's stay first */
   by: 'player' | 'pm';
   addedDay: number;
+  /** living features: an `improve` card that rebuilds the feature at its level instead of raising it (satisfaction
+   *  up, its debt back to zero) */
+  rework?: boolean;
 }
 
 /** a card of the « Idées » column: nothing is planned until it moves to « À faire » */
@@ -213,7 +233,7 @@ export interface ProductBoard {
   cards: BoardCard[];
   ideas: BoardIdea[];
   /** last finished cards other than new features (improvements, fixes, refactoring, performance), newest first */
-  done: { kind: CardKind; featureId?: Id; level?: number; amount?: number; day: number }[];
+  done: { kind: CardKind; featureId?: Id; level?: number; amount?: number; day: number; /** living features: a rebuild */ rework?: boolean }[];
   /** product manager (Person id) leading the board, null when the player does it */
   managerId: Id | null;
   /** autopilot: the product manager sorts the ideas and keeps « À faire » full */
@@ -288,6 +308,8 @@ export interface Product {
   deals?: Deal[];
   /** added by the products system (board): visual redesign level 0 to 3 (designers), raises conversion */
   redesign?: number;
+  /** added by the monetization system: ad formats, sales of the slots, subscription tiers, sellers' options; absent = defaults */
+  money?: MonetizationState;
   /** added by the ecosystem system (platform bricks only): the player's products it is plugged into */
   platform?: PlatformState;
 }
@@ -344,6 +366,31 @@ export interface Campaign {
   runDays?: number;
   /** Person id of who prepared or steered it last (credited with its users) */
   by?: Id;
+}
+
+/** how a product earns its money beyond the price (systems/monetization): ad formats and who sells them, subscription
+ *  tiers, sellers' options. Absent (older saves, new products) = the defaults, which earn what the price alone earned. */
+export interface MonetizationState {
+  /** ads: AdFormatDef ids switched on (absent = banners only) */
+  formats?: Id[];
+  /** ads: who sells the ad slots: an outside network, the company's own sales team, or the player's own ad-tech */
+  sales?: 'network' | 'house' | 'own';
+  /** ads: contextual (default) or behavioural targeting (needs data, consent after the GDPR) */
+  targeting?: 'contextual' | 'behavioral';
+  /** subscription: what the free tier allows */
+  freeTier?: 'generous' | 'standard' | 'strict';
+  /** subscription: price of the pro tier, € per month (0 or absent = no pro tier) */
+  pro?: number;
+  /** subscription: free trial, days (0 = none) */
+  trialDays?: number;
+  /** subscription: discount of the yearly plan, 0..0.3 (0 = monthly only) */
+  annual?: number;
+  /** commission: SellerOptionDef ids sold to the sellers */
+  options?: Id[];
+  /** commission: a fixed fee per listing on top of the commission */
+  listingFee?: boolean;
+  /** cached each day by the monetization system: satisfaction points the monetization costs (0 or negative) */
+  mood?: number;
 }
 
 /** a business deal of the sales pipeline (deals.ts) */

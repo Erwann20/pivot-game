@@ -17,6 +17,8 @@ import {
   cardValue,
   cardWork,
   featureLevel,
+  featureView,
+  featureWeights,
   AMBITION_NAME,
   ANGLE_NAME,
   improveWork,
@@ -42,6 +44,7 @@ import { AssignPicker } from '../common/AssignPicker';
 import { firstName, productFeature, productType, referenceDays, shortName, sumWork } from '../common/derive';
 import { pct, SENIORITY_LABEL, SKILL_SHORT, workDuration } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Option, Pills, Screen, Section, useCommand } from '../common/ui';
+import { usageText } from './FeatureSheet';
 import { oddsText } from './Invent';
 import './board.css';
 
@@ -51,7 +54,8 @@ type Run = ReturnType<typeof useCommand>['run'];
 export const KIND_LABEL: Record<CardKind, string> = { feature: 'Nouveauté', improve: 'Amélioration', bugs: 'Bugs', debt: 'Refonte du code', perf: 'Performances', design: 'Refonte visuelle' };
 
 /** chip of a card: « Nouveauté », or « Invention », « Recherche », « Innovation » for an invented feature */
-export function kindLabel(p: Product, c: Pick<BoardCard, 'kind' | 'featureId'>): string {
+export function kindLabel(p: Product, c: Pick<BoardCard, 'kind' | 'featureId' | 'rework'>): string {
+  if (c.rework) return 'Refonte';
   const inv = c.kind === 'feature' && c.featureId ? inventionOf(p, c.featureId) : undefined;
   if (inv) return inv.research ? 'Recherche' : inv.innovationId ? 'Innovation' : 'Invention';
   return KIND_LABEL[c.kind];
@@ -167,7 +171,7 @@ export function Board({ g, product: p }: { g: GameState; product: Product }) {
           <Empty>Aucune carte commencée. L’équipe du tableau prend les cartes « À faire » dans l’ordre.</Empty>
         );
       case 'live':
-        return <LiveColumn product={p} run={run} />;
+        return <LiveColumn g={g} product={p} run={run} />;
     }
   };
 
@@ -425,26 +429,31 @@ function AddCards({ g, product: p, run }: { g: GameState; product: Product; run:
   );
 }
 
-function LiveColumn({ product: p, run }: { product: Product; run: Run }) {
+function LiveColumn({ g, product: p, run }: { g: GameState; product: Product; run: Run }) {
   const live = p.features.filter((f) => f.status === 'live');
   const cards = boardCards(p);
   const done = p.board?.done ?? [];
   if (!live.length) return <Empty>Les fonctionnalités terminées s’affichent ici.</Empty>;
+  const w = featureWeights(g, p);
   return (
     <>
       {live.map((f) => {
         const def = productFeature(p, f.id);
+        const v = featureView(g, DATA, p, f, w);
         const level = featureLevel(f);
-        const planned = cards.some((c) => c.kind === 'improve' && c.featureId === f.id);
-        const canImprove = level < MAX_LEVEL && !planned && p.stage !== 'closed';
+        const plannedCard = cards.find((c) => c.kind === 'improve' && c.featureId === f.id);
+        const canImprove = level < MAX_LEVEL && !plannedCard && p.stage !== 'closed';
         return (
           <div key={f.id} className="pb-card live">
             <div className="k-between">
-              <span className="pn-name pn-min0">{def?.name ?? f.id}</span>
+              <button type="button" className="pb-featlink pn-name pn-min0" onClick={() => store.open('produits', `${p.id}:feature:${f.id}`)}>
+                {v?.name ?? def?.name ?? f.id}
+              </button>
               <Chip tone={level > 1 ? 'ok' : undefined}>Niveau {level}</Chip>
             </div>
+            {v && p.stage === 'live' && <span className="k-muted">Utilisée par {usageText(v.useShown)} des utilisateurs</span>}
             {inventionOf(p, f.id) && <LiveInvention inv={inventionOf(p, f.id)!} />}
-            {planned && <span className="k-muted">Amélioration prévue</span>}
+            {plannedCard && <span className="k-muted">{plannedCard.rework ? 'Refonte prévue' : 'Amélioration prévue'}</span>}
             {canImprove && (
               <Btn label={`Améliorer ${def?.name ?? f.id}`} onClick={() => run({ type: 'product/planCard', productId: p.id, kind: 'improve', featureId: f.id })}>
                 Améliorer au niveau {level + 1}

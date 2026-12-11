@@ -25,7 +25,7 @@ function screens(g: GameState): [string, () => string][] {
   const offer = g.company.offers[0]?.id;
   const competitor = g.competitors[0]?.id;
   return [
-    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y', `${product ?? 'x'}:campaigns`, `${product ?? 'x'}:deals`], ProductsView),
+    ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y', `${product ?? 'x'}:campaigns`, `${product ?? 'x'}:deals`, `${product ?? 'x'}:money`, ...g.products.map((p) => `${p.id}:money`), ...g.products.flatMap((p) => p.features.filter((f) => f.status === 'live').map((f) => `${p.id}:feature:${f.id}`)), `${product ?? 'x'}:feature:nothing`], ProductsView),
     ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
     ...subs([null, 'funding', 'loan', 'angels', 'captable', `offer:${offer ?? 'x'}`], FinancesView),
     ...subs([null, `competitor:${competitor ?? 'x'}`], MarketView),
@@ -60,6 +60,27 @@ describe('panels render', () => {
     expect(sheet).toContain('Campagnes et contrats');
     expect(renderToStaticMarkup(<TeamView g={g} sub="hire:support" />)).toContain('Répond aux demandes');
     expect(renderToStaticMarkup(<TeamView g={g} sub="task:founder" />)).toContain('Diriger la société');
+  });
+
+  it('shows the monetization screen of each model and the sheet of a live feature', () => {
+    const g = demoGame();
+    const p = g.products.find((x) => x.stage === 'live')!;
+    const money = (model: string) => {
+      p.revenueModel = model;
+      const html = renderToStaticMarkup(<ProductsView g={g} sub={`${p.id}:money`} />);
+      expect(html, model).not.toMatch(/NaN|undefined|Infinity/);
+      return html;
+    };
+    expect(money('ads')).toContain('Pression publicitaire');
+    expect(money('ads')).toContain('Nécessite ta propre régie publicitaire');
+    expect(money('subscription')).toContain('Formule gratuite');
+    expect(money('commission')).toContain('Options pour les vendeurs');
+    expect(money('sale')).toContain('Estimation');
+    const f = p.features.find((x) => x.status === 'live')!;
+    const sheet = renderToStaticMarkup(<ProductsView g={g} sub={`${p.id}:feature:${f.id}`} />);
+    expect(sheet).toContain('Niveaux');
+    expect(sheet).toContain('Refaire');
+    expect(sheet).toContain('Utilisée par');
   });
 
   it('gives useful empty states', () => {

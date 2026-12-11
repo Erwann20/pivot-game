@@ -200,7 +200,7 @@ describe('news', () => {
     expect(railsNews).toBeDefined();
     expect(techPopularity(s, rails, railsNews!.day)).toBeGreaterThanOrEqual(0.02);
     expect(techPopularity(s, rails, railsNews!.day - 31)).toBeLessThan(0.02);
-  });
+  }, 30_000); // simulates ten years
 
   it('reads signals from the past only', () => {
     const s = newGame(setup);

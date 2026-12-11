@@ -25,14 +25,13 @@ import { SKILLS } from '../../core/types';
 import { clamp, formatNumber, weekday, yearOf } from '../../core/util';
 import { featureBlock, featureDef, PERF_CAPACITY, REDESIGN_CONVERSION, typeOf } from './rules';
 import { featureOpen, LEVEL_VALUE } from '../market/model';
+import { IMPROVE_WORK, levelName, MAX_LEVEL, reworkDone, reworkWork } from './featureLife';
 
 // ——— tuning ———
 
-/** value of a live feature for its segments, by level (index = level): see featureLevels in the market model */
-export { LEVEL_VALUE };
-export const MAX_LEVEL = 3;
-/** work of an improvement, as a share of the feature's own work, by level reached */
-export const IMPROVE_WORK: Record<number, number> = { 2: 0.5, 3: 0.8 };
+/** value of a live feature for its segments, by level (index = level): see featureLevels in the market model; levels,
+ *  their names and the work of each improvement live in featureLife.ts */
+export { LEVEL_VALUE, MAX_LEVEL, IMPROVE_WORK };
 /** dev points of each performance level (index = level reached) */
 export const PERF_WORK = [0, 60, 100, 160];
 export const MAX_PERF = 3;
@@ -78,7 +77,7 @@ export function boardCards(p: Product): BoardCard[] {
       if (open.some((f) => f.id === c.featureId) && !out.some((x) => x.kind === 'feature' && x.featureId === c.featureId)) out.push(c);
     } else if (c.kind === 'improve') {
       const f = p.features.find((x) => x.id === c.featureId && x.status === 'live');
-      if (f && featureLevel(f) < (c.level ?? 2)) out.push(c);
+      if (f && (c.rework || featureLevel(f) < (c.level ?? 2))) out.push(c);
     } else out.push(c);
   }
   for (const f of open) if (!out.some((c) => c.kind === 'feature' && c.featureId === f.id)) out.push(featureCard(f.id, 'player', 0));
@@ -135,7 +134,7 @@ export function cardBlocked(data: GameData, p: Product, c: BoardCard): string | 
   if (c.kind === 'improve') {
     const f = p.features.find((x) => x.id === c.featureId);
     if (!f || f.status !== 'live') return 'La fonctionnalité doit être en ligne';
-    if (featureLevel(f) < (c.level ?? 2) - 1) return `Après le niveau ${(c.level ?? 2) - 1}`;
+    if (!c.rework && featureLevel(f) < (c.level ?? 2) - 1) return `Après le niveau ${(c.level ?? 2) - 1}`;
   }
   return null;
 }
@@ -190,10 +189,10 @@ export function boardTaskFor(s: GameState, data: GameData, person: Pick<Person, 
 // ——— cards: value, work, labels ———
 
 /** value 0..10 a card adds for each segment (an improvement adds a share of the feature's value) */
-export function cardValue(data: GameData, p: Product, c: Pick<BoardCard, 'kind' | 'featureId' | 'level'>): Record<Id, number> {
+export function cardValue(data: GameData, p: Product, c: Pick<BoardCard, 'kind' | 'featureId' | 'level' | 'rework'>): Record<Id, number> {
   const def = c.featureId ? featureDef(data, p, c.featureId) : undefined;
-  if (!def) return {};
-  const k = c.kind === 'improve' ? LEVEL_VALUE[c.level ?? 2] - LEVEL_VALUE[(c.level ?? 2) - 1] : c.kind === 'feature' ? 1 : 0;
+  if (!def || c.rework) return {};
+  const k = c.kind === 'improve' ? (LEVEL_VALUE[c.level ?? 2] ?? 0) - (LEVEL_VALUE[(c.level ?? 2) - 1] ?? 0) : c.kind === 'feature' ? 1 : 0;
   const out: Record<Id, number> = {};
   for (const [seg, v] of Object.entries(def.value)) out[seg] = Math.round(v * k * 10) / 10;
   return out;
@@ -206,14 +205,22 @@ export function improveWork(def: FeatureDef, level: number): Partial<SkillMap> {
   return out;
 }
 
-/** short French name of a card: « Photos dans les annonces », « Photos dans les annonces, niveau 2 », « Corriger 12 bugs » */
-export function cardTitle(data: GameData, p: Product, c: Pick<BoardCard, 'kind' | 'featureId' | 'level' | 'amount'>): string {
-  const name = c.featureId ? featureDef(data, p, c.featureId)?.name ?? c.featureId : '';
+/** short French name of a card: « Photos dans les annonces », « Galerie de photos (niveau 2) », « Refaire « Recherche
+ *  avancée » », « Corriger 12 bugs ». The level names follow the era of the card (its day). */
+export function cardTitle(
+  data: GameData,
+  p: Product,
+  c: Pick<BoardCard, 'kind' | 'featureId' | 'level' | 'amount'> & { rework?: boolean; addedDay?: number; day?: number },
+): string {
+  const def = c.featureId ? featureDef(data, p, c.featureId) : undefined;
+  const name = def?.name ?? c.featureId ?? '';
+  const year = yearOf(c.addedDay ?? c.day ?? p.launchDay ?? p.createdDay);
   switch (c.kind) {
     case 'feature':
       return name;
     case 'improve':
-      return `${name}, niveau ${c.level ?? 2}`;
+      if (c.rework) return `Refaire « ${def ? levelName(def, c.level ?? 1, year) : name} »`;
+      return `${def ? levelName(def, c.level ?? 2, year) : name} (niveau ${c.level ?? 2})`;
     case 'bugs':
       return c.amount ? `Corriger ${formatNumber(c.amount)} bug${c.amount > 1 ? 's' : ''}` : 'Corriger les bugs';
     case 'debt':
@@ -225,8 +232,8 @@ export function cardTitle(data: GameData, p: Product, c: Pick<BoardCard, 'kind' 
   }
 }
 
-const sameWork = (a: Pick<BoardCard, 'kind' | 'featureId' | 'level'>, b: Pick<BoardCard, 'kind' | 'featureId' | 'level'>) =>
-  a.kind === b.kind && (a.featureId ?? null) === (b.featureId ?? null) && (a.kind !== 'improve' || (a.level ?? 2) === (b.level ?? 2));
+const sameWork = (a: Pick<BoardCard, 'kind' | 'featureId' | 'level'> & { rework?: boolean }, b: Pick<BoardCard, 'kind' | 'featureId' | 'level'> & { rework?: boolean }) =>
+  a.kind === b.kind && (a.featureId ?? null) === (b.featureId ?? null) && !!a.rework === !!b.rework && (a.kind !== 'improve' || (a.level ?? 2) === (b.level ?? 2));
 
 /** null when a card of this kind can go to « À faire » now, else the reason in French */
 export function cardRefusal(s: GameState, data: GameData, p: Product, kind: CardKind, featureId?: Id): string | null {
@@ -247,7 +254,7 @@ export function cardRefusal(s: GameState, data: GameData, p: Product, kind: Card
       if (!f || !def) return 'Cette fonctionnalité n’est pas dans le produit.';
       if (f.status !== 'live') return `« ${def.name} » doit d’abord être en ligne pour être améliorée.`;
       if (featureLevel(f) >= MAX_LEVEL) return `« ${def.name} » est déjà au niveau ${MAX_LEVEL}, le plus haut.`;
-      if (cards.some((c) => c.kind === 'improve' && c.featureId === f.id)) return `Une amélioration de « ${def.name} » est déjà prévue.`;
+      if (cards.some((c) => c.kind === 'improve' && c.featureId === f.id)) return `Une amélioration ou une refonte de « ${def.name} » est déjà prévue.`;
       return null;
     }
     case 'bugs':
@@ -269,15 +276,28 @@ export function cardRefusal(s: GameState, data: GameData, p: Product, kind: Card
   }
 }
 
-/** puts a card at the end of the list; checks with cardRefusal first. Restores the work of an idea that had been started. */
+/** null when a live feature can be rebuilt now (a card « Refaire »), else the reason in French */
+export function reworkRefusal(data: GameData, p: Product, featureId: Id): string | null {
+  const cards = boardCards(p);
+  const f = p.features.find((x) => x.id === featureId);
+  const def = featureDef(data, p, featureId);
+  if (!f || !def) return 'Cette fonctionnalité n’est pas dans le produit.';
+  if (f.status !== 'live') return `« ${def.name} » doit d’abord être en ligne pour être refaite.`;
+  if (cards.some((c) => c.kind === 'improve' && c.featureId === f.id)) return `Une amélioration ou une refonte de « ${def.name} » est déjà prévue.`;
+  if (cards.length >= MAX_CARDS) return `La colonne « À faire » est pleine (${MAX_CARDS} cartes) : termine ou retire des cartes d’abord.`;
+  return null;
+}
+
+/** puts a card at the end of the list; checks with cardRefusal first. Restores the work of an idea that had been started.
+ *  rework: an `improve` card that rebuilds the feature at its level (living features). */
 export function addCard(
   s: GameState,
   ctx: Ctx,
   p: Product,
   kind: CardKind,
-  opts: { featureId?: Id; mode?: 'careful' | 'fast'; by: BoardCard['by']; from?: BoardIdea },
+  opts: { featureId?: Id; mode?: 'careful' | 'fast'; by: BoardCard['by']; from?: BoardIdea; rework?: boolean },
 ): BoardCard | string {
-  const refusal = cardRefusal(s, ctx.data, p, kind, opts.featureId);
+  const refusal = opts.rework && kind === 'improve' ? reworkRefusal(ctx.data, p, opts.featureId ?? '') : cardRefusal(s, ctx.data, p, kind, opts.featureId);
   if (refusal) return refusal;
   const b = ensureBoard(p);
   const mode = opts.mode === 'fast' ? 'fast' : 'careful';
@@ -300,6 +320,10 @@ export function addCard(
     case 'improve': {
       const f = p.features.find((x) => x.id === opts.featureId)!;
       const def = featureDef(ctx.data, p, f.id)!;
+      if (opts.rework) {
+        card = { id: ctx.id('c'), kind, featureId: f.id, level: featureLevel(f), mode: 'careful', total: reworkWork(def), done: {}, by: opts.by, addedDay: day, rework: true, ...extra };
+        break;
+      }
       const level = featureLevel(f) + 1;
       const keep = from?.kind === 'improve' && from.level === level ? from.done : undefined;
       card = { id: ctx.id('c'), kind, featureId: f.id, level, mode, total: improveWork(def, level), done: { ...(keep ?? {}) }, by: opts.by, addedDay: day, ...extra };
@@ -455,6 +479,11 @@ export function handleBoardCommand(s: GameState, ctx: Ctx, p: Product, cmd: Boar
       if (cmd.to === 'ideas') {
         const block = removalBlock(data, p, c);
         if (block) return fail(block);
+        // a rebuild is not an idea of the users: it simply leaves the list
+        if (c.rework) {
+          takeCard(p, c);
+          return ok(c.id);
+        }
         const mode = cardMode(p, c) ?? undefined;
         const done = takeCard(p, c);
         const kept = c.kind === 'feature' || c.kind === 'improve' || c.kind === 'perf' ? done : undefined;
@@ -568,15 +597,21 @@ export function finishCard(s: GameState, ctx: Ctx, p: Product, c: BoardCard): vo
   const b = ensureBoard(p);
   if (!b.cards.some((x) => x.id === c.id)) return;
   b.cards = b.cards.filter((x) => x.id !== c.id);
-  b.done.unshift({ kind: c.kind, featureId: c.featureId, level: c.level, amount: c.amount, day: s.clock.day });
+  b.done.unshift({ kind: c.kind, featureId: c.featureId, level: c.level, amount: c.amount, day: s.clock.day, ...(c.rework ? { rework: true } : {}) });
   if (b.done.length > MAX_DONE) b.done.length = MAX_DONE;
   const target = { tab: 'produits' as const, id: `${p.id}:board` };
   switch (c.kind) {
     case 'improve': {
+      if (c.rework) {
+        reworkDone(s, ctx, p, c.featureId!);
+        break;
+      }
       const f = p.features.find((x) => x.id === c.featureId);
       if (f) f.level = Math.max(featureLevel(f), c.level ?? 2);
-      const name = featureDef(ctx.data, p, c.featureId!)?.name ?? c.featureId;
-      ctx.notify(`${p.name} : « ${name} » passe au niveau ${c.level}.`, 'product', target);
+      const def = featureDef(ctx.data, p, c.featureId!);
+      const name = def?.name ?? c.featureId;
+      const named = def ? levelName(def, c.level ?? 2, yearOf(s.clock.day)) : name;
+      ctx.notify(`${p.name} : « ${name} » passe au niveau ${c.level} : ${named}.`, 'product', { tab: 'produits', id: `${p.id}:feature:${c.featureId}` });
       ctx.log(`${p.name} : « ${name} » améliorée (niveau ${c.level})`, 'product');
       break;
     }

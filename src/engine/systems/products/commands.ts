@@ -18,13 +18,15 @@ import {
   typeOf,
   usersPerServer,
 } from './rules';
-import { ensureBoard, handleBoardCommand, isBoardCommand } from './board';
+import { addCard, cardTitle, ensureBoard, handleBoardCommand, isBoardCommand } from './board';
 import { pilotPass } from './pilot';
 import { handleInvent, revealInventions } from './invent';
 import { handleResearch, typeUnlocked } from './innovations';
 import { handleCampaign } from './campaigns';
 import { dropDeal } from './deals';
 import { brickCreateBlock, handlePlatformCommand, isPlatformCommand, startBrick } from '../platforms';
+import { retireFeature } from './featureLife';
+import { handleMonetization } from '../monetization';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -56,6 +58,13 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (cmd.type === 'product/launchCampaign' || cmd.type === 'product/stopCampaign') return handleCampaign(s, ctx, p, cmd);
   if (cmd.type === 'product/dropDeal') return dropDeal(p, cmd.dealId);
   if (isPlatformCommand(cmd)) return handlePlatformCommand(s, ctx, p, cmd);
+  if (cmd.type === 'product/setMonetization') return handleMonetization(s, ctx, p, cmd.settings);
+  if (cmd.type === 'product/reworkFeature') {
+    const r = addCard(s, ctx, p, 'improve', { featureId: cmd.featureId, by: 'player', rework: true });
+    if (typeof r === 'string') return fail(r);
+    ctx.log(`${p.name} : « ${cardTitle(data, p, r)} » ajoutée au tableau`, 'product');
+    return ok(r.id);
+  }
 
   switch (cmd.type) {
     case 'product/addFeature': {
@@ -79,8 +88,11 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
       if (f.status === 'live' && def?.core && p.stage === 'live') return fail(`« ${name} » fait partie du cœur de ${p.name} : impossible de la retirer d’un produit en ligne.`);
       const dependent = p.features.find((x) => featureDef(data, p, x.id)?.requires?.includes(f.id));
       if (dependent) return fail(`« ${featureDef(data, p, dependent.id)?.name ?? dependent.id} » a besoin de « ${name} » : retire-la d’abord.`);
+      // a live feature leaves with its users' habits: some leave, its bugs and debt go with its code (featureLife.ts)
+      const summary = f.status === 'live' ? retireFeature(s, ctx, p, f) : '';
       p.features.splice(i, 1);
-      ctx.log(`${p.name} : « ${name} » ${f.status === 'live' ? 'retirée' : 'abandonnée'}`, 'product');
+      if (p.board) p.board.cards = p.board.cards.filter((c) => !(c.kind === 'improve' && c.featureId === f.id));
+      ctx.log(`${p.name} : « ${name} » ${f.status === 'live' ? 'retirée' : 'abandonnée'}${summary ? ` (${summary})` : ''}`, 'product');
       return ok(f.id);
     }
 

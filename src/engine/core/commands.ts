@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Ambition, CardKind, Heading, Id, InventionAngle, Role, Seniority, Task, TechCategory } from './types';
+import type { Ambition, CardKind, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -56,7 +56,16 @@ export type ProductCommand =
   /** plugs a brick into one of the player's products (on), or unplugs it */
   | { type: 'product/link'; productId: Id; targetId: Id; on: boolean }
   /** cuts a competitor client's access to the brick, or gives it back */
-  | { type: 'product/platformClient'; productId: Id; dealId: Id; action: 'cut' | 'restore' };
+  | { type: 'product/platformClient'; productId: Id; dealId: Id; action: 'cut' | 'restore' }
+  // living features (products system, featureLife.ts); a live feature is retired with product/removeFeature
+  /** puts a card « rebuild this feature » at the end of « À faire » (satisfaction up, its debt back to zero) */
+  | { type: 'product/reworkFeature'; productId: Id; featureId: Id }
+  // monetization (systems/monetization): the price itself stays product/setPrice
+  /** changes some monetization settings of a product (ad formats, sales of the slots, targeting, tiers, options) */
+  | { type: 'product/setMonetization'; productId: Id; settings: MonetizationSettings };
+
+/** the settings of MonetizationState the player chooses (the cached fields are left out) */
+export type MonetizationSettings = Partial<Omit<MonetizationState, 'mood'>>;
 
 export type FinanceCommand =
   /** founder moves personal money into the company (amount > 0) */

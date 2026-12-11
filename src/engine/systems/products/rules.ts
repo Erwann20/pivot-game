@@ -1,10 +1,11 @@
 // Rules of a product read by the simulation, the finance and the interface: infrastructure, revenue, quality.
 import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, ProductTypeDef, Task, TechCategory, TechDef } from '../../core/types';
 import { clamp, dayToDate, formatMonth, yearOf } from '../../core/util';
-import { adsClimate, arpuTrend, BASIC_MARKETING, featureAudience, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
+import { adsClimate, arpuTrend, BASIC_MARKETING, featureAudience, featureLevels, priceFactorOf, productType, revenueModel, type Actor } from '../market/model';
 import { inventedDef, inventionEffects } from './invent-rules';
 import { opsCoverage } from './ops';
 import { platformEffects } from '../platforms/effects';
+import { moneyArpu, moneyEffects } from '../monetization/effects';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -83,7 +84,8 @@ export function countryArpu(s: GameState, data: GameData): number {
 export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s.clock.day): number {
   const model = revenueModel(data, p.revenueModel);
   if (!model) return 0;
-  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu);
+  // monetization settings (ad formats, sales of the slots, tiers, options): 1 with the defaults
+  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu) * moneyArpu(s, data, p);
 }
 
 /** monthly revenue of the signed contracts running on a day, € (sales pipeline, see deals.ts) */
@@ -178,7 +180,8 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     features,
     reach: 1 + fx.reach,
     churn: (1 - fx.churn) * pf.churn,
-    priceLevel: model ? priceLevelOf(model, p.price) : 0.5,
+    // the price, and what the monetization adds to it (ad annoyance, free tier, sellers' fees): the price alone by default
+    priceLevel: model ? moneyEffects(s, data, p).priceLevel : 0.5,
     marketing: p.marketing,
     downtime: p.downtime ?? 0,
     support: supportCoverage(p),

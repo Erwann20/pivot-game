@@ -12,6 +12,8 @@ import { pilotPass } from './pilot';
 import { adviseQueues, incidentDowntime, opsDay } from './ops';
 import { campaignsCredit, campaignsDay } from './campaigns';
 import { dealsDay, openLeads } from './deals';
+import { featuresDay } from './featureLife';
+import { monetizationDay } from '../monetization';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -101,6 +103,9 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     }
     // signed contracts pay on top (sales pipeline)
     dealsDay(s, ctx, p);
+    // living features (usage, satisfaction) and the monetization's annoyance, read tomorrow by the satisfaction
+    featuresDay(s, ctx, p);
+    monetizationDay(s, ctx, p);
     adviseQueues(s, ctx, p, openLeads(p).length);
 
     p.load = computeLoad(data, p);

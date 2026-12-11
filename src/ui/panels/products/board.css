@@ -16,6 +16,8 @@
 .pb-card.idea { border: 2px dashed var(--line); box-shadow: none; }
 .pb-card.live { gap: 8px; }
 .pb-card .pn-name { overflow-wrap: anywhere; }
+.pb-featlink { all: unset; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; flex: 1 1 auto; cursor: pointer; font-weight: 700; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.pb-featlink:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
 
 .pb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .pb-actions > .k-btn:not(.icon) { flex: 1 0 auto; padding-left: 12px; padding-right: 12px; }
