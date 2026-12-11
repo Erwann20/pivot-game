@@ -24,6 +24,7 @@ import {
 } from '../systems/products';
 import { yearOf } from '../core/util';
 import type { InventionAngle } from '../core/types';
+import { platformBotDay, platformTask, playerBrick } from './platform-bot';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -38,7 +39,10 @@ export type Strategy = 'passive' | 'prudent' | 'aggressive' | 'inventor'
   /** eight hires of every role, at the aggressive pace */
   | 'balanced'
   /** eight developers, at the aggressive pace */
-  | 'devs';
+  | 'devs'
+  /** ecosystem: a prudent player who builds an ad server for his product once it has an audience, then sells it to
+   *  other companies (platform-bot.ts) */
+  | 'platform';
 
 const INVENTOR_ANGLES: InventionAngle[] = ['attract', 'retain', 'segment', 'monetize', 'reliability'];
 
@@ -120,6 +124,7 @@ export const HIRE_PLANS: Record<Strategy, Role[]> = {
   aggressive: ['developer', 'developer', 'support', 'product', 'designer', 'marketing', 'sales', 'developer', 'manager', 'support', 'developer', 'designer'],
   balanced: ['developer', 'support', 'designer', 'marketing', 'sales', 'developer', 'manager', 'support'],
   devs: ['developer', 'developer', 'developer', 'developer', 'developer', 'developer', 'developer', 'developer'],
+  platform: ['developer', 'developer', 'sales', 'support', 'marketing', 'developer', 'designer', 'support', 'manager', 'developer', 'sales', 'developer'],
 };
 
 /** extra options of a bot game: `plus` turns the solo founder into « founder + one role », hired once the product
@@ -155,7 +160,7 @@ export function pressingRole(s: GameState): Role | null {
 function nextRole(s: GameState, strategy: Strategy, opts: BotOptions): Role | null {
   if (opts.plus) return s.people.some((x) => x.role === opts.plus) ? null : opts.plus;
   // prudent players hire for what presses most, then follow their plan
-  if ((strategy === 'prudent' || strategy === 'inventor') && s.people.length < 9) {
+  if ((strategy === 'prudent' || strategy === 'inventor' || strategy === 'platform') && s.people.length < 9) {
     const r = pressingRole(s);
     if (r) return r;
   }
@@ -259,6 +264,8 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       }
     } else if (p.marketing !== monthly && s.company.cash > monthly * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget: monthly }, data);
   }
+  // ecosystem: the platform player's brick (start, plug in, launch, backlog)
+  if (strategy === 'platform') platformBotDay(s, data);
   // work: everyone at their craft. Developers on the board (bugs when many), designers on the board, support on the
   // tickets, marketing on the campaigns, sales on the pipeline; the founder on what presses most; a product manager
   // leads the board on autopilot
@@ -301,6 +308,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
         }
       }
     }
+    if (strategy === 'platform') task = platformTask(s, data, person, task);
     if (person.energy < 15) task = { kind: 'rest' };
     if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
   }
@@ -342,7 +350,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   // money (not while an offer waits for an answer)
   const pendingOffer = s.company.offers.some((o) => o.status === 'pending');
   // the prudent player borrows once the product is live, to afford its first hire
-  const careful = strategy === 'prudent' || strategy === 'inventor' || strategy === 'solo' || !!opts.plus;
+  const careful = strategy === 'prudent' || strategy === 'inventor' || strategy === 'solo' || strategy === 'platform' || !!opts.plus;
   const growthLoan = careful && p.stage === 'live' && s.people.length < maxTeam && !s.company.loans.length;
   if ((runway < 4 || growthLoan) && !s.company.requests.length && !pendingOffer) {
     if (!s.company.loans.length) run(s, { type: 'finance/requestLoan', amount: 40000, months: 48 }, data);
@@ -367,6 +375,8 @@ export interface BotReport {
   /** inventions: features invented, and the innovations the player made (or adopted late) */
   inventions: number;
   innovations: string[];
+  /** platform strategy: the brick, its launch, clients and contracts at the end, and its revenue over the last month */
+  brick?: { launchDay: number | null; clients: number; contracts: number; revenue: number; leads: number; lost: number } | null;
 }
 
 /** plays `years` years with a strategy and returns one line per year */
@@ -395,7 +405,9 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   }
   const all = s.products.flatMap((p) => (p.inventions ?? []).filter((x) => p.features.some((f) => f.id === x.id && f.status === 'live')));
   const innovations = all.filter((x) => x.innovationId).map((x) => `${x.innovationId}${s.lab?.states[x.innovationId!]?.by === 'player' ? ' (inventée)' : ''}`);
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations };
+  const b = playerBrick(s);
+  const brick = b ? { launchDay: b.launchDay, clients: (b.deals ?? []).filter((d) => d.status === 'won').length, contracts: Math.round(contractRevenue(b, s.clock.day)), revenue: Math.round(b.history.at(-1)?.revenue ?? 0), leads: (b.deals ?? []).filter((d) => d.status === 'lead').length, lost: (b.deals ?? []).filter((d) => d.status === 'ended' && d.endDay !== undefined && !d.cutDay).length } : null;
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;

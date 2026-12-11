@@ -11,6 +11,8 @@ import { craftMul, signChance } from './crafts';
 import { contractRevenue, daysInMonth, revenuePerUser } from './rules';
 export { contractRevenue } from './rules';
 import type { GameData } from '../../core/types';
+import { platformDealsDay } from '../platforms/clients';
+import { isBrick } from '../platforms/rules';
 
 export const DEAL_KINDS: Record<Deal['kind'], { name: string; plural: string; work: number; share: [number, number]; months: number }> = {
   advertiser: { name: 'Annonceur', plural: 'annonceurs', work: 14, share: [0.06, 0.12], months: 12 },
@@ -85,6 +87,8 @@ function founderLeads(s: GameState): boolean {
 /** a day of the pipeline of a live product: new leads, leads that go away, contracts that pay and end. Returns the
  *  contracts' revenue booked today. */
 export function dealsDay(s: GameState, ctx: Ctx, p: Product): number {
+  // platform bricks have business clients instead (ecosystem)
+  if (isBrick(p)) return platformDealsDay(s, ctx, p);
   const day = s.clock.day;
   const deals = (p.deals ??= []);
   if (ctx.rng.chance(leadChance(p.users) * (founderLeads(s) ? 1.4 : 1))) {

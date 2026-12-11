@@ -5,6 +5,8 @@ import { COMMON_FEATURES, DATA, HISTORY, WORLD_FACTORS } from './index';
 
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 const sorted = (c: Curve) => c.every((p, i) => i === 0 || p[0] > c[i - 1][0]);
+/** the consumer catalogue: platform bricks (data/platforms.ts, own rules) are checked in systems/platforms */
+const CONSUMER = DATA.productTypes.filter((t) => t.category !== 'platform');
 
 describe('content', () => {
   it('keeps the stable ids of docs/v1.md', () => {
@@ -50,7 +52,7 @@ describe('content', () => {
   it('makes every product type launchable with its core features', () => {
     const models = new Set(DATA.revenueModels.map((m) => m.id));
     const techs = new Map(DATA.techs.map((t) => [t.id, t]));
-    for (const t of DATA.productTypes) {
+    for (const t of CONSUMER) {
       expect(sorted(t.reach), t.id).toBe(true);
       for (const [, v] of t.reach) expect(v >= 0 && v <= 1, t.id).toBe(true);
       const own = t.features.filter((f) => !f.common);
@@ -100,12 +102,12 @@ describe('content', () => {
     }
     expect(unique(DATA.productTypes.flatMap((t) => t.competitors.map((c) => c.name)))).toBe(true);
     // the eras of the spec: a rich choice for the first product, new markets with every wave
-    const open = (y: number) => DATA.productTypes.filter((t) => t.fromYear <= y && (t.toYear === undefined || y < t.toYear)).length;
+    const open = (y: number) => CONSUMER.filter((t) => t.fromYear <= y && (t.toYear === undefined || y < t.toYear)).length;
     expect(open(2000)).toBeGreaterThanOrEqual(20);
     expect(open(2002.99)).toBeGreaterThanOrEqual(20);
     expect(open(2006)).toBeGreaterThan(open(2002));
     for (const y of [2010, 2015, 2020, 2025]) expect(DATA.productTypes.some((t) => t.fromYear > y - 5 && t.fromYear <= y), String(y)).toBe(true);
-    expect(DATA.productTypes.length >= 45 && DATA.productTypes.length <= 65).toBe(true);
+    expect(CONSUMER.length >= 45 && CONSUMER.length <= 65).toBe(true);
   });
 
   it('sorts every product type into a known category', () => {
@@ -138,7 +140,7 @@ describe('content', () => {
 
   it('keeps the first types comparable: reach × revenue per user within a band, big markets come with big incumbents', () => {
     const arpu = (id: string) => DATA.revenueModels.find((m) => m.id === id)!.arpu;
-    for (const t of DATA.productTypes.filter((x) => x.fromYear <= 2000)) {
+    for (const t of CONSUMER.filter((x) => x.fromYear <= 2000)) {
       const value = curveAt(t.reach, 2000) * Math.max(...t.revenueModels.map(arpu));
       expect(value, t.id).toBeGreaterThanOrEqual(0.005);
       expect(value, t.id).toBeLessThanOrEqual(0.08);
@@ -246,7 +248,7 @@ describe('features', () => {
   });
 
   it('gives every type common features without doubling its own', () => {
-    for (const t of DATA.productTypes) {
+    for (const t of CONSUMER) {
       const common = t.features.filter((f) => f.common);
       expect(common.length, t.id).toBeGreaterThanOrEqual(12);
       // no two features of a type with the same name
@@ -261,7 +263,7 @@ describe('features', () => {
   });
 
   it('keeps every type growing: new features in every 5 years of its life, dearer later', () => {
-    for (const t of DATA.productTypes) {
+    for (const t of CONSUMER) {
       const start = Math.max(2000, t.fromYear);
       const end = Math.min(t.toYear ?? 2026, 2026);
       const open = (f: FeatureDef, y: number) => f.toYear === undefined || f.toYear > y;

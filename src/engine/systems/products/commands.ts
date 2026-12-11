@@ -24,6 +24,7 @@ import { handleInvent, revealInventions } from './invent';
 import { handleResearch, typeUnlocked } from './innovations';
 import { handleCampaign } from './campaigns';
 import { dropDeal } from './deals';
+import { brickCreateBlock, handlePlatformCommand, isPlatformCommand, startBrick } from '../platforms';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -54,6 +55,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (cmd.type === 'product/research' || cmd.type === 'product/patent') return handleResearch(s, ctx, p, cmd);
   if (cmd.type === 'product/launchCampaign' || cmd.type === 'product/stopCampaign') return handleCampaign(s, ctx, p, cmd);
   if (cmd.type === 'product/dropDeal') return dropDeal(p, cmd.dealId);
+  if (isPlatformCommand(cmd)) return handlePlatformCommand(s, ctx, p, cmd);
 
   switch (cmd.type) {
     case 'product/addFeature': {
@@ -200,6 +202,10 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
   const model = revenueModel(data, cmd.revenueModel);
   if (!model) return fail('Ce modèle de revenus n’existe pas.');
 
+  // platform bricks (ecosystem): the chain, the era's technologies, a first product, a team and the setup money
+  const brickBlock = brickCreateBlock(s, data, type.id);
+  if (brickBlock) return fail(brickBlock);
+
   const stack = { lang: cmd.stack.lang, db: cmd.stack.db, hosting: cmd.stack.hosting };
   const licence = licenceCost(data, stack);
   if (licence > s.company.cash) return fail(`Les licences de cette pile coûtent ${formatMoney(licence)} : ta trésorerie ne suffit pas.`);
@@ -229,6 +235,7 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
   p.quality = qualityTarget(s, data, p);
   ensureBoard(p);
   s.products.push(p);
+  startBrick(s, ctx, p);
   ctx.log(`Début du développement de ${name} (${type.name.toLowerCase()})`, 'milestone');
   return ok(p.id);
 }

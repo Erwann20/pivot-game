@@ -11,12 +11,14 @@ import { LATER_TYPES } from './products-later';
 import { LATER_MORE_TYPES } from './products-later-more';
 import { TECHS } from './techs';
 import { ENABLERS, INNOVATIONS } from './innovations';
+import { BRICK_TYPES, USAGE_MODEL } from './platforms';
 
 export const DATA: GameData = {
   techs: TECHS,
   // each type gets the common features that fit it (features-common.ts) after its own
-  productTypes: [...EARLY_TYPES, ...EARLY_MORE_TYPES, ...LATER_TYPES, ...LATER_MORE_TYPES].map((t) => withCommonFeatures(t)),
-  revenueModels: REVENUE_MODELS,
+  // platform bricks (platforms.ts) come last, with their own features only
+  productTypes: [...[...EARLY_TYPES, ...EARLY_MORE_TYPES, ...LATER_TYPES, ...LATER_MORE_TYPES].map((t) => withCommonFeatures(t)), ...BRICK_TYPES],
+  revenueModels: [...REVENUE_MODELS, USAGE_MODEL],
   countries: [...COUNTRIES, ...MORE_COUNTRIES],
   offices: OFFICES,
   roles: ROLES,

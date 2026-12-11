@@ -16,4 +16,6 @@ export const PRODUCT_CATEGORIES: ProductCategoryDef[] = [
   { id: 'games', name: 'Jeux' },
   { id: 'mobile', name: 'Mobile' },
   { id: 'ai', name: 'Intelligence artificielle' },
+  // platform bricks (data/platforms.ts): ad-tech, payment, cloud... sold to others and plugged into the player's products
+  { id: 'platform', name: 'Plateformes et infrastructures' },
 ];

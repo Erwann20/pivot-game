@@ -5,6 +5,7 @@ import { clamp, formatMoney, formatNumber, yearOf } from '../../core/util';
 import { worldFactor } from '../world';
 import { adsClimate, arpuTrend, buildContext, competitorActor, countryScale, dailyFlow, marketActors, relativeAttraction, revenueModel, type MarketContext } from './model';
 import { productActor } from '../products/rules';
+import { isBrick } from '../platforms/rules';
 
 /** competitors' fixed costs (team, office), € per month, plus a part per user */
 const STAFF_BASE = 4000;
@@ -87,6 +88,8 @@ export function competitorsDay(s: GameState, ctx: Ctx): void {
   const data = ctx.data;
   const year = yearOf(s.clock.day);
   for (const type of data.productTypes) {
+    // rival platforms live in the ecosystem system (systems/platforms/rivals.ts)
+    if (isBrick({ typeId: type.id })) continue;
     const list = s.competitors.filter((c) => c.typeId === type.id && c.alive);
     if (!list.length) continue;
     const m = marketContextOf(s, data, type);
@@ -118,6 +121,7 @@ export function competitorsMonth(s: GameState, ctx: Ctx): void {
   const day = s.clock.day;
   const year = yearOf(day);
   for (const type of data.productTypes) {
+    if (isBrick({ typeId: type.id })) continue;
     const list = s.competitors.filter((c) => c.typeId === type.id && c.alive);
     if (!list.length) continue;
     const m = marketContextOf(s, data, type);

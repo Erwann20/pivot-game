@@ -77,7 +77,8 @@ describe('a founder alone (development 6) through the real team and products sys
 
   it('builds the core features of every type of 2000 in 2 to 3 months on PHP 4 and MySQL', () => {
     // the whole first catalogue (a rich choice for the first product), each on both hostings of 2000
-    const types = DATA.productTypes.filter((t) => t.fromYear <= 2000);
+    // platform bricks are not first products (systems/platforms)
+    const types = DATA.productTypes.filter((t) => t.fromYear <= 2000 && t.category !== 'platform');
     expect(types.length).toBeGreaterThanOrEqual(20);
     for (const type of types) {
       for (const hosting of ['own-servers', 'shared-hosting']) {
@@ -89,7 +90,7 @@ describe('a founder alone (development 6) through the real team and products sys
   }, 60000);
 
   it('the same when the founder simply works on the product board', () => {
-    for (const type of DATA.productTypes.filter((t) => t.fromYear <= 2000)) {
+    for (const type of DATA.productTypes.filter((t) => t.fromYear <= 2000 && t.category !== 'platform')) {
       const days = buildCore(type.id, { lang: 'php4', db: 'mysql', hosting: 'own-servers' }, 5, true);
       expect(days, type.id).toBeGreaterThanOrEqual(60);
       expect(days, type.id).toBeLessThanOrEqual(92);

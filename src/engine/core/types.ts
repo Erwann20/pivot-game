@@ -288,6 +288,14 @@ export interface Product {
   deals?: Deal[];
   /** added by the products system (board): visual redesign level 0 to 3 (designers), raises conversion */
   redesign?: number;
+  /** added by the ecosystem system (platform bricks only): the player's products it is plugged into */
+  platform?: PlatformState;
+}
+
+/** a platform brick's own state (systems/platforms) */
+export interface PlatformState {
+  /** Product ids of the player's products served by this brick */
+  links: Id[];
 }
 
 /** what the users of a live product ask of the team, and how they feel (products system, ops.ts) */
@@ -359,6 +367,12 @@ export interface Deal {
   users?: number;
   /** Person id of who worked on it last */
   by?: Id;
+  /** added by the ecosystem system: business client of a platform brick that is a competitor of the player (Competitor id) */
+  client?: Id;
+  /** added by the ecosystem system: users of the business client, billed per 1 000 every month (usage pricing) */
+  volume?: number;
+  /** added by the ecosystem system: day the player cut the client's access */
+  cutDay?: number;
 }
 
 export interface Competitor {
@@ -572,6 +586,29 @@ export interface GameState {
   lab?: InnovationLab;
   /** added by the team system (roles): what each role brought in the last closed month (one line per role) */
   teamReport?: TeamReport;
+  /** added by the ecosystem system: regulators' inquiries and memory of the notices; absent in older saves */
+  ecosystem?: EcosystemState;
+}
+
+/** ecosystem of platform bricks (systems/platforms) */
+export interface EcosystemState {
+  /** competition inquiries opened after the player cut a competitor's access */
+  inquiries: Inquiry[];
+  /** memory of the last notices and cuts (key -> day) */
+  marks: Record<string, number>;
+}
+
+export interface Inquiry {
+  id: Id;
+  /** brick (Product id) and the deal of the client whose access was cut */
+  brickId: Id;
+  dealId: Id;
+  client: string;
+  day: number;
+  /** the regulator decides on this day */
+  endDay: number;
+  status: 'open' | 'dropped' | 'fined';
+  fine?: number;
 }
 
 export interface TeamReport {

@@ -8,14 +8,15 @@ import { dateToDay, FOUNDER_ID, isFirstOfMonth, monthIndex } from './core/util';
 import { DATA } from './data';
 import { financeSystem, handleFinanceCommand } from './systems/finance';
 import { marketSystem } from './systems/market';
+import { platformsSystem } from './systems/platforms';
 import { handleProductCommand, productsSystem } from './systems/products';
 import { handleTeamCommand, teamSystem } from './systems/team';
 import { handleWorldCommand, worldSystem } from './systems/world';
 
 /** hour and day order: work first, then what it produces, then the market, money and the world */
-const SYSTEMS: System[] = [teamSystem, productsSystem, marketSystem, financeSystem, worldSystem];
+const SYSTEMS: System[] = [teamSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem];
 /** month order: finance first, it books the recurring costs and closes the previous month */
-const MONTH_ORDER: System[] = [financeSystem, teamSystem, productsSystem, marketSystem, worldSystem];
+const MONTH_ORDER: System[] = [financeSystem, teamSystem, productsSystem, platformsSystem, marketSystem, worldSystem];
 
 export const START_DAY = dateToDay(2000, 1, 3); // Monday 3 January 2000
 

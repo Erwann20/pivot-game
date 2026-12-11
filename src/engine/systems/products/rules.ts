@@ -4,6 +4,7 @@ import { clamp, dayToDate, formatMonth, yearOf } from '../../core/util';
 import { adsClimate, arpuTrend, BASIC_MARKETING, featureAudience, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
 import { inventedDef, inventionEffects } from './invent-rules';
 import { opsCoverage } from './ops';
+import { platformEffects } from '../platforms/effects';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -167,6 +168,8 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
   const type = typeOf(data, p);
   const model = revenueModel(data, p.revenueModel);
   const fx = inventionEffects(data, p, s.lab);
+  // platform bricks plugged into the product (ecosystem): sign-ups (identity...) and churn (recommendation...)
+  const pf = platformEffects(s, data, p);
   const features = type ? featureLevels(type, p, yearOf(s.clock.day)) : {};
   for (const [seg, v] of Object.entries(fx.attract)) if (seg in features) features[seg] += v;
   return {
@@ -174,7 +177,7 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     quality: p.quality,
     features,
     reach: 1 + fx.reach,
-    churn: 1 - fx.churn,
+    churn: (1 - fx.churn) * pf.churn,
     priceLevel: model ? priceLevelOf(model, p.price) : 0.5,
     marketing: p.marketing,
     downtime: p.downtime ?? 0,
@@ -182,7 +185,7 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     audience: type ? featureAudience(type, p) : 0,
     satisfaction: p.ops?.satisfaction,
     awareness: p.ops?.awareness ?? 0,
-    conversion: 1 + REDESIGN_CONVERSION * (p.redesign ?? 0),
+    conversion: (1 + REDESIGN_CONVERSION * (p.redesign ?? 0)) * pf.conversion,
     marketingReturn: BASIC_MARKETING,
   };
 }

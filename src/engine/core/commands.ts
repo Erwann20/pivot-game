@@ -51,7 +51,12 @@ export type ProductCommand =
   | { type: 'product/stopCampaign'; productId: Id; campaignId: Id }
   // sales pipeline (products system, deals.ts)
   /** lets a prospect go (it leaves the pipeline) */
-  | { type: 'product/dropDeal'; productId: Id; dealId: Id };
+  | { type: 'product/dropDeal'; productId: Id; dealId: Id }
+  // ecosystem (platforms system): productId is the platform brick
+  /** plugs a brick into one of the player's products (on), or unplugs it */
+  | { type: 'product/link'; productId: Id; targetId: Id; on: boolean }
+  /** cuts a competitor client's access to the brick, or gives it back */
+  | { type: 'product/platformClient'; productId: Id; dealId: Id; action: 'cut' | 'restore' };
 
 export type FinanceCommand =
   /** founder moves personal money into the company (amount > 0) */

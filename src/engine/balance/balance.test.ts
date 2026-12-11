@@ -6,7 +6,7 @@ import { formatDate } from '../core/util';
 import { DATA } from '../data';
 import { bestRevenueModel, playBot, type Strategy } from './bot';
 
-const STRATEGIES: Strategy[] = ['passive', 'prudent', 'aggressive', 'inventor'];
+const STRATEGIES: Strategy[] = ['passive', 'prudent', 'aggressive', 'inventor', 'platform'];
 /** the report is written to a file (vitest hides console output of passing tests); path from BALANCE_OUT */
 const OUT = process.env.BALANCE_OUT ?? 'balance-report.txt';
 writeFileSync(OUT, '');
@@ -21,6 +21,7 @@ describe('balance', () => {
         out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune     qualité  satisf.  contrats  métiers');
         for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune, row.quality, row.satisfaction, row.contracts].map((v) => String(v).padStart(11)).join(' ') + '  ' + row.roles);
         if (r.inventions || r.innovations.length) out(`inventions en ligne : ${r.inventions} · innovations : ${r.innovations.join(', ') || 'aucune'}`);
+        if (r.brick !== undefined) out(r.brick ? `brique : lancée ${r.brick.launchDay === null ? 'jamais' : formatDate(r.brick.launchDay)} · ${r.brick.clients} clients B2B (${r.brick.contracts} € par mois) · ${r.brick.leads} prospects · ${r.brick.lost} départs ou fins · revenus du dernier mois ${r.brick.revenue} €` : 'brique : jamais commencée');
       }
       if (strategy !== 'passive') {
         // a player who works ships a product in the first months
@@ -34,7 +35,7 @@ describe('balance', () => {
     out('\ntypes de 2000 · prudent · 3 ans · moyenne des graines 1 à 3 · modèle le plus rémunérateur');
     out('type                   modèle         lancement  util. 2001  util. 2002  revenus/mois  trésorerie');
     const rows: { id: string; revenue: number }[] = [];
-    for (const t of DATA.productTypes.filter((x) => x.fromYear <= 2000)) {
+    for (const t of DATA.productTypes.filter((x) => x.fromYear <= 2000 && x.category !== 'platform')) {
       const model = bestRevenueModel(DATA, t.id);
       const reports = [1, 2, 3].map((seed) => playBot('prudent', seed, 3, DATA, { typeId: t.id, revenueModel: model }));
       const avg = (f: (r: (typeof reports)[number]) => number) => Math.round(reports.reduce((a, r) => a + f(r), 0) / reports.length);
