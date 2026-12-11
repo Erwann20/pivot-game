@@ -37,7 +37,11 @@ export function potentialAt(s: GameState, data: GameData, typeId: Id, day = s.cl
   const country = data.countries.find((c) => c.id === s.country) ?? data.countries[0];
   if (!type || !country) return 0;
   const y = yearOf(day);
-  if (y < type.fromYear) return 0;
+  if (y < type.fromYear) {
+    // a market the player opened early with an invention: smaller while its time hasn't come
+    if (s.lab?.unlocked[typeId] === undefined) return 0;
+    return curveAt(country.internetUsers, y) * 1e6 * curveAt(type.reach, y) * clamp(1 - 0.12 * (type.fromYear - y), 0.4, 1);
+  }
   return curveAt(country.internetUsers, y) * 1e6 * curveAt(type.reach, y);
 }
 
@@ -79,6 +83,10 @@ export interface Actor {
   downtime: number;
   /** support coverage 0..1 */
   support: number;
+  /** inventions: multiplier on the potential this actor reaches (1 = the market's) */
+  reach?: number;
+  /** inventions: multiplier on its churn (below 1 = users stay longer) */
+  churn?: number;
 }
 
 /** share of the useful features (weighted by their value for the segment) a product offers, per segment */
@@ -214,7 +222,8 @@ export function churnRate(a: Actor, rel: number): number {
     (1 + 4 * a.downtime) *
     (1.3 - 0.5 * a.support) *
     (1 + Math.max(0, a.priceLevel - 0.5) * 1.2) *
-    Math.sqrt(clamp(1 / rel, 0.6, 2))
+    Math.sqrt(clamp(1 / rel, 0.6, 2)) *
+    (a.churn ?? 1)
   );
 }
 
@@ -227,13 +236,16 @@ export interface Flow {
 /** users won and lost in one day. extra: users brought directly (sales work) before the market filter. */
 export function dailyFlow(a: Actor, m: MarketContext, rng: Rng | null, extra = 0): Flow {
   const rel = relativeAttraction(a, m);
-  const organic = m.potential * ORGANIC_RATE;
+  // an actor that reaches further (inventions) finds more newcomers and more room
+  const reach = a.reach ?? 1;
+  const room = reach > 1 && m.potential > 0 ? clamp(1 - m.totalUsers / (m.potential * reach), 0, 1) : m.room;
+  const organic = m.potential * ORGANIC_RATE * reach;
   const wom = a.users * WORD_OF_MOUTH * Math.pow(Math.max(0, a.quality) / 60, 1.5);
   const mkt = marketingUsersPerDay(a.marketing, m.year, m.money ?? 1);
   const noise = rng ? clamp(1 + 0.15 * rng.gauss(), 0.5, 1.5) : 1;
   const up = 1 - 0.7 * a.downtime;
   // newcomers who compare offers follow the attraction; friends' advice and sales visits a bit less
-  const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * m.room * up * noise;
+  const gain = ((organic + mkt) * rel + (wom + extra) * Math.sqrt(rel)) * room * up * noise;
   const lost = a.users * churnRate(a, rel);
   return { gain: Math.max(0, gain), lost, rel };
 }

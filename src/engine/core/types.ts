@@ -252,6 +252,9 @@ export interface Product {
   board?: ProductBoard;
   /** added by the products system (board): performance work done, 0 to 3 (each level adds server capacity) */
   perf?: number;
+  /** added by the products system (inventions): features invented for this product, research projects included
+   *  (their FeatureState uses the same id); absent in older saves */
+  inventions?: InventedFeature[];
 }
 
 export interface Competitor {
@@ -461,6 +464,8 @@ export interface GameState {
   settings: { autoPause: boolean };
   /** added by the products system: stock of sales (prospecting) work points, spent day by day on the live products */
   salesPush?: number;
+  /** added by the products system (inventions): where each breakthrough innovation stands in this game; absent in older saves */
+  lab?: InnovationLab;
 }
 
 // ——— static content (src/engine/data) ———
@@ -656,4 +661,113 @@ export interface GameData {
   names: { first: string[]; last: string[] };
   /** optional: categories of product types, in display order (ProductTypeDef.category) */
   productCategories?: ProductCategoryDef[];
+  /** optional (inventions): breakthrough innovations of history, see data/innovations.ts */
+  innovations?: InnovationDef[];
+  /** optional (inventions): technologies of the world that make innovations possible */
+  enablers?: EnablerDef[];
+}
+
+// ——— inventions (products system, see systems/products/invent*.ts and innovations.ts) ———
+
+/** what an invented feature aims at */
+export type InventionAngle = 'attract' | 'retain' | 'monetize' | 'segment' | 'reliability';
+export type Ambition = 'small' | 'medium' | 'large';
+export type InventionOutcome = 'flop' | 'fair' | 'hit';
+
+/** a feature made up by the player or the team for one product. Stored in the game (not in the static content);
+ *  its id (« x12 ») is also the id of its FeatureState and of its board card's featureId. */
+export interface InventedFeature {
+  id: Id;
+  name: string;
+  angle: InventionAngle;
+  ambition: Ambition;
+  /** segments aimed at (attract and segment angles; empty = the whole product) */
+  segments: Id[];
+  /** work points per skill */
+  work: Partial<SkillMap>;
+  /** random number drawn at conception: with the odds known when the card is done, it gives the outcome */
+  roll: number;
+  /** outcome, fixed when the feature is done */
+  outcome?: InventionOutcome;
+  /** true once the users have seen it (the feature is done on a live product, or the product launched) */
+  revealed?: boolean;
+  /** day it went live (orders the diminishing returns) */
+  liveDay?: number;
+  /** who had the idea: 'player', or the name of the person (product manager, designer, founder) */
+  author: string;
+  day: number;
+  /** work done so far and skill × work of the people who did it (the craft behind the outcome) */
+  craft?: { pts: number; skill: number };
+  /** users asking for it when it was planned (helps the outcome) */
+  demand?: number;
+  /** breakthrough innovation this feature stands for */
+  innovationId?: Id;
+  /** research project toward an innovation not in the world yet (success or failure when done) */
+  research?: boolean;
+  /** share of the innovation's effect it brings once live (1 = the inventor's full effect) */
+  strength?: number;
+}
+
+/** what a breakthrough innovation changes for the product that has it (full strength) */
+export interface InnovationEffect {
+  /** extra potential users the product reaches (0.5 = +50 %) */
+  reach?: number;
+  /** extra feature level for every segment (0.2 = a fifth of the market's features more) */
+  attract?: number;
+  /** revenue per user (0.3 = +30 %) */
+  arpu?: number;
+  /** churn cut (0.25 = a quarter fewer departures) */
+  churn?: number;
+  /** server load per user (1.8 = each user needs 80 % more servers) */
+  servers?: number;
+  /** quality target points */
+  quality?: number;
+}
+
+/** a breakthrough innovation of history (generic names, no real brand) */
+export interface InnovationDef {
+  id: Id;
+  name: string;
+  /** year it arrives in the world without the player (fractional) */
+  year: number;
+  blurb: string;
+  /** compatible product categories and types */
+  categories?: Id[];
+  types?: Id[];
+  /** EnablerDef ids it needs */
+  needs?: Id[];
+  effect: InnovationEffect;
+  /** size of the research at its own time */
+  size: Ambition;
+  /** product type it opens ahead of its time when the player invents it */
+  opens?: Id;
+}
+
+/** a technology of the world that makes innovations possible (broadband, smartphones, cloud...) */
+export interface EnablerDef {
+  id: Id;
+  name: string;
+  year: number;
+  /** TechDef id whose per-game variation moves this year */
+  techId?: Id;
+}
+
+export interface InnovationState {
+  /** world: arrived through the competitors; player: invented by the player */
+  by: 'world' | 'player';
+  day: number;
+  productId?: Id;
+  /** player: day the competitors copy it */
+  copyDay?: number;
+  copied?: boolean;
+  patent?: boolean;
+}
+
+export interface InnovationLab {
+  /** InnovationDef id -> where it stands (absent: not in the world yet) */
+  states: Record<Id, InnovationState>;
+  /** failed research: tries so far and share of the work kept for the next one */
+  tries: Record<Id, { tries: number; kept: number }>;
+  /** ProductTypeDef id -> day it opened early for the player */
+  unlocked: Record<Id, number>;
 }

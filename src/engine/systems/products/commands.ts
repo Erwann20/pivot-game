@@ -20,6 +20,8 @@ import {
 } from './rules';
 import { ensureBoard, handleBoardCommand, isBoardCommand } from './board';
 import { pilotPass } from './pilot';
+import { handleInvent, revealInventions } from './invent';
+import { handleResearch, typeUnlocked } from './innovations';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -46,6 +48,8 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   const type = typeOf(data, p);
   if (!type) return fail('Ce type de produit n’existe plus.');
   if (isBoardCommand(cmd)) return handleBoardCommand(s, ctx, p, cmd, (x) => void pilotPass(s, ctx, x));
+  if (cmd.type === 'product/invent') return handleInvent(s, ctx, p, cmd);
+  if (cmd.type === 'product/research' || cmd.type === 'product/patent') return handleResearch(s, ctx, p, cmd);
 
   switch (cmd.type) {
     case 'product/addFeature': {
@@ -92,6 +96,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
       p.load = computeLoad(data, p);
       ctx.notify(`${p.name} est en ligne ! Les premiers visiteurs arrivent.`, 'product', { tab: 'produits', id: p.id });
       ctx.log(`Lancement de ${p.name}`, 'milestone');
+      revealInventions(s, ctx, p);
       return ok(p.id);
     }
 
@@ -166,7 +171,7 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
   const type = productType(data, cmd.typeId);
   const year = yearOf(s.clock.day);
   if (!type) return fail('Ce type de produit n’existe pas.');
-  if (type.fromYear > year) return fail('Personne n’attend encore ce genre de produit : il faudra patienter.');
+  if (type.fromYear > year && !typeUnlocked(s, type.id)) return fail('Personne n’attend encore ce genre de produit : il faudra patienter.');
   if (type.toYear !== undefined && year >= type.toYear) return fail('Ce marché s’éteint : plus personne ne lance ce genre de produit aujourd’hui.');
 
   for (const cat of CATEGORIES) {

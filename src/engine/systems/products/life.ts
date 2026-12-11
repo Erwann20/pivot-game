@@ -6,6 +6,8 @@ import { formatNumber, monthIndex } from '../../core/util';
 import { buildContext, dailyFlow, marketActors, productType, SALES_USERS, type MarketContext } from '../market/model';
 import { computeLoad, daysInMonth, LOAD_REARM, LOAD_WARN, productActor, qualityTarget, revenuePerUser } from './rules';
 import { boardDay } from './board';
+import { cleanupInventions, teamIdeas } from './invent';
+import { innovationsDay } from './innovations';
 import { pilotPass } from './pilot';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
@@ -97,8 +99,15 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     if (p.support < 0.01) p.support = 0;
   }
 
-  // boards: ideas from the users, the product managers' autopilot
-  for (const p of s.products) boardDay(s, ctx, p, (x) => pilotPass(s, ctx, x));
+  // boards: ideas the team makes up, ideas from the users, the product managers' autopilot
+  for (const p of s.products) {
+    if (p.stage === 'closed') continue;
+    teamIdeas(s, ctx, p);
+    boardDay(s, ctx, p, (x) => pilotPass(s, ctx, x));
+    cleanupInventions(p);
+  }
+  // breakthrough innovations: arrivals in the world, copies of the player's
+  innovationsDay(s, ctx);
 }
 
 export function productsMonth(s: GameState, ctx: Ctx): void {

@@ -73,3 +73,34 @@ export {
   usersPerServer,
   type FeatureOption,
 } from './rules';
+
+// inventions: features made up by the player or the team, breakthrough innovations and their research
+export { featureDef as productFeatureDef } from './rules';
+export {
+  AMBITIONS,
+  ANGLES,
+  DECAY,
+  inventionEffects,
+  inventionLive as isInventionLive,
+  inventionOf,
+  inventionWork,
+  nextReturn,
+  OUTCOME_POWER,
+  type Odds,
+  type ProductEffects,
+} from './invent-rules';
+export { AMBITION_NAME, ANGLE_NAME, inventionOdds, nameChoices, OUTCOME_NAME, suggestName, teamCraft } from './invent';
+export {
+  effectLines,
+  innovationStatus,
+  innovationsFor,
+  innovationView,
+  isCompatible,
+  MAX_ADVANCE,
+  PATENT_DAYS,
+  PATENT_MONTHS,
+  typeUnlocked,
+  type InnovationMode,
+  type InnovationStatus,
+  type InnovationView,
+} from './innovations';

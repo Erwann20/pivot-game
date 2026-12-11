@@ -369,7 +369,8 @@ export function addIdea(p: Product, idea: BoardIdea): boolean {
 export function ideaStale(p: Product, i: BoardIdea): boolean {
   switch (i.kind) {
     case 'feature':
-      return p.features.some((f) => f.id === i.featureId);
+      // an invented idea whose record is gone is stale too
+      return p.features.some((f) => f.id === i.featureId) || (!!i.featureId && /^x\d+$/.test(i.featureId) && !p.inventions?.some((x) => x.id === i.featureId));
     case 'improve': {
       const f = p.features.find((x) => x.id === i.featureId);
       return !f || f.status !== 'live' || featureLevel(f) >= (i.level ?? 2) || (i.level ?? 2) > MAX_LEVEL;

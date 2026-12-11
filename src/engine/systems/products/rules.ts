@@ -2,6 +2,7 @@
 import type { FeatureDef, FeatureState, GameData, GameState, Id, Product, ProductTypeDef, Task, TechCategory, TechDef } from '../../core/types';
 import { clamp, dayToDate, yearOf } from '../../core/util';
 import { adsClimate, arpuTrend, featureLevels, priceFactorOf, priceLevelOf, productType, revenueModel, type Actor } from '../market/model';
+import { inventedDef, inventionEffects } from './invent-rules';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -27,8 +28,9 @@ export function typeOf(data: GameData, p: Product): ProductTypeDef | undefined {
   return productType(data, p.typeId);
 }
 
+/** a feature of the product's type, or one invented for this product (inventions) */
 export function featureDef(data: GameData, p: Product, featureId: Id): FeatureDef | undefined {
-  return typeOf(data, p)?.features.find((f) => f.id === featureId);
+  return typeOf(data, p)?.features.find((f) => f.id === featureId) ?? inventedDef(p, featureId);
 }
 
 // ——— infrastructure ———
@@ -39,7 +41,7 @@ export function usersPerServer(data: GameData, p: Product): number {
   const lang = findTech(data, p.stack.lang);
   const db = findTech(data, p.stack.db);
   const stack = Math.sqrt(((lang?.capacity ?? REF_LANG_CAPACITY) / REF_LANG_CAPACITY) * ((db?.capacity ?? REF_DB_CAPACITY) / REF_DB_CAPACITY));
-  return (hosting?.capacity ?? 0) * 1000 * stack * perfFactor(p);
+  return (hosting?.capacity ?? 0) * 1000 * stack * perfFactor(p) * inventionEffects(data, p).capacity;
 }
 
 /** active users the product's servers handle */
@@ -79,7 +81,7 @@ export function countryArpu(s: GameState, data: GameData): number {
 export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s.clock.day): number {
   const model = revenueModel(data, p.revenueModel);
   if (!model) return 0;
-  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data);
+  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu);
 }
 
 /** expected revenue of a month at the current users and price, € */
@@ -123,16 +125,22 @@ export function qualityTarget(s: GameState, data: GameData, p: Product): number 
   const downPenalty = (p.downtime ?? 0) * 35;
   // users left without any support see a worse product; good support lifts it a little
   const support = p.stage === 'live' ? 10 * supportCoverage(p) - 6 : 0;
-  return clamp(60 + 10 * careful + 8 * featureScore(data, p, s.clock.day) - bugPenalty - debtPenalty - downPenalty + support, 5, 100);
+  const invented = inventionEffects(data, p, s.lab).quality;
+  return clamp(60 + 10 * careful + 8 * featureScore(data, p, s.clock.day) - bugPenalty - debtPenalty - downPenalty + support + invented, 5, 100);
 }
 
 export function productActor(s: GameState, data: GameData, p: Product): Actor {
   const type = typeOf(data, p);
   const model = revenueModel(data, p.revenueModel);
+  const fx = inventionEffects(data, p, s.lab);
+  const features = type ? featureLevels(type, p, yearOf(s.clock.day)) : {};
+  for (const [seg, v] of Object.entries(fx.attract)) if (seg in features) features[seg] += v;
   return {
     users: p.users,
     quality: p.quality,
-    features: type ? featureLevels(type, p, yearOf(s.clock.day)) : {},
+    features,
+    reach: 1 + fx.reach,
+    churn: 1 - fx.churn,
     priceLevel: model ? priceLevelOf(model, p.price) : 0.5,
     marketing: p.marketing,
     downtime: p.downtime ?? 0,

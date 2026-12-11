@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { CardKind, Heading, Id, Role, Seniority, Task, TechCategory } from './types';
+import type { Ambition, CardKind, Heading, Id, InventionAngle, Role, Seniority, Task, TechCategory } from './types';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -37,7 +37,14 @@ export type ProductCommand =
   | { type: 'product/setCardMode'; productId: Id; cardId: Id; mode: 'careful' | 'fast' }
   /** puts a product manager (or nobody) at the head of the board */
   | { type: 'product/setManager'; productId: Id; personId: Id | null }
-  | { type: 'product/setAutopilot'; productId: Id; on: boolean; heading?: Heading };
+  | { type: 'product/setAutopilot'; productId: Id; on: boolean; heading?: Heading }
+  // inventions (products system, invent.ts and innovations.ts)
+  /** invents a feature of its own and puts its card at the end of « À faire » */
+  | { type: 'product/invent'; productId: Id; name: string; angle: InventionAngle; ambition: Ambition; segments: Id[]; mode?: 'careful' | 'fast' }
+  /** a breakthrough innovation: a research project when it is not in the world yet, else a feature to catch up */
+  | { type: 'product/research'; productId: Id; innovationId: Id }
+  /** files a patent on an innovation the player invented with this product (delays the copies) */
+  | { type: 'product/patent'; productId: Id; innovationId: Id };
 
 export type FinanceCommand =
   /** founder moves personal money into the company (amount > 0) */

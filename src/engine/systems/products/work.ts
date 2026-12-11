@@ -5,6 +5,9 @@ import { SKILLS } from '../../core/types';
 import { clamp } from '../../core/util';
 import { featureDef, missingCore } from './rules';
 import { finishCard } from './board';
+import { inventionLive, noteCraft } from './invent';
+import { inventionOf } from './invent-rules';
+import { researchDone } from './innovations';
 
 /** fast mode: progress multiplier */
 export const FAST_SPEED = 1.35;
@@ -145,6 +148,7 @@ function workFeature(s: GameState, ctx: Ctx, person: Person, p: Product, feature
   const k = pick.skill;
   f.done[k] = Math.min(f.total[k] ?? 0, (f.done[k] ?? 0) + progress);
   f.status = 'building';
+  noteCraft(p, featureId, person, k, progress);
   p.bugs += progress * BUG_RATE * (fast ? FAST_BUGS : 1) * bugFactor(ctx.data, person, p, k) * (1 + p.debt / 60);
   p.debt = Math.min(100, p.debt + progress * DEBT_RATE[f.mode]);
 
@@ -154,8 +158,12 @@ function workFeature(s: GameState, ctx: Ctx, person: Person, p: Product, feature
 function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): void {
   const f = p.features.find((x) => x.id === featureId);
   if (!f || f.status === 'live') return;
+  // inventions: a research project may fail (the feature leaves the product), an invented feature gets its outcome
+  const inv = inventionOf(p, f.id);
+  if (inv?.research && researchDone(s, ctx, p, inv) === 'failed') return;
   f.status = 'live';
   const name = featureDef(ctx.data, p, f.id)?.name ?? f.id;
+  if (inv && inventionLive(s, ctx, p, inv)) return;
   if (p.stage === 'live') {
     ctx.notify(`Nouvelle fonctionnalité en ligne sur ${p.name} : « ${name} ».`, 'product', { tab: 'produits', id: p.id });
     ctx.log(`${p.name} : « ${name} » mise en ligne`, 'product');

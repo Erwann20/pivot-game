@@ -24,6 +24,8 @@ import {
   remainingOf,
 } from './board';
 import { featureBlock, featureDef, typeOf } from './rules';
+import { inventionBenefit, pmInvent } from './invent';
+import { inventionOf } from './invent-rules';
 
 /** unstarted cards the product manager keeps in « À faire » */
 export const PM_QUEUE = 3;
@@ -82,7 +84,8 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
   switch (o.kind) {
     case 'feature': {
       if (!def) return 0;
-      benefit = 100 * valueGain(data, s, p, def, 1);
+      const inv = inventionOf(p, def.id);
+      benefit = inv ? inventionBenefit(s, data, p, inv, heading) : 100 * valueGain(data, s, p, def, 1);
       work = Object.values(def.work).reduce((a, v) => a + (v ?? 0), 0);
       if (p.stage === 'building') benefit *= def.core ? 1000 : 0.3;
       break;
@@ -90,7 +93,9 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
     case 'improve': {
       if (!def) return 0;
       const level = o.level ?? 2;
-      benefit = 100 * valueGain(data, s, p, def, LEVEL_VALUE[level] - LEVEL_VALUE[level - 1]);
+      const inv = inventionOf(p, def.id);
+      const gain = LEVEL_VALUE[level] - LEVEL_VALUE[level - 1];
+      benefit = inv ? inventionBenefit(s, data, p, inv, heading) * gain : 100 * valueGain(data, s, p, def, gain);
       work = Object.values(def.work).reduce((a, v) => a + (v ?? 0), 0) * (IMPROVE_WORK[level] ?? 0.5);
       break;
     }
@@ -201,6 +206,11 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   const unstarted = () => boardCards(p).filter((c) => !cardStarted(p, c)).length;
   const covered = (k: Skill) => boardCards(p).some((c) => !cardBlocked(data, p, c) && (remainingOf(cardWork(p, c))[k] ?? 0) > 0);
   const pool = options(s, data, p, heading).map((o) => ({ ...o, score: scoreOf(o) }));
+  // nothing new left to build (no catalogue feature, no idea): the product manager invents one
+  if (heading !== 'debt' && !pool.some((o) => o.kind === 'feature') && unstarted() < PM_QUEUE && boardCards(p).length < PM_MAX_CARDS) {
+    const text = pmInvent(s, ctx, p, pm, heading);
+    if (text) decisions.push(text);
+  }
   const take = (o: Option) => {
     // fast only for new features, on a growth heading, while bugs and debt are low
     const mode = heading === 'growth' && o.kind === 'feature' && p.stage === 'live' && p.debt < 20 && p.bugs < 15 ? 'fast' : 'careful';

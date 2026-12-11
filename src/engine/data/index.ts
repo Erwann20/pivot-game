@@ -9,6 +9,7 @@ import { EARLY_MORE_TYPES } from './products-early-more';
 import { LATER_TYPES } from './products-later';
 import { LATER_MORE_TYPES } from './products-later-more';
 import { TECHS } from './techs';
+import { ENABLERS, INNOVATIONS } from './innovations';
 
 export const DATA: GameData = {
   techs: TECHS,
@@ -22,6 +23,8 @@ export const DATA: GameData = {
   investors: [...INVESTORS, ...MORE_INVESTORS],
   names: DEFAULT_NAMES,
   productCategories: PRODUCT_CATEGORIES,
+  innovations: INNOVATIONS,
+  enablers: ENABLERS,
 };
 
 export { HISTORY, WORLD_FACTORS, type HistoryNewsDef, type WorldFactorId } from './history';
