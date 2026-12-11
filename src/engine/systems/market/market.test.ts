@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState } from '../../core/types';
+import type { FeatureDef, GameState, Product, ProductTypeDef } from '../../core/types';
 import { dateToDay, yearOf } from '../../core/util';
 import { DATA } from '../../data';
 import { simulateDays } from '../../game';
 import { game, run } from '../products/testkit';
 import { marketShares, potentialUsers, productAttraction } from '.';
 import { competitorFundingChance, competitorMonthlyResult } from './competitors';
-import { segmentAttraction, type Actor } from './model';
+import { dailyFlow, featureAudience, featureLevels, featureOpen, freshness, FRESH_YEARS, MAX_AUDIENCE, rivalAdoption, segmentAttraction, type Actor } from './model';
 
 /** runs the game until a date */
 function until(s: GameState, year: number, month1: number, date = 1) {
@@ -172,5 +172,57 @@ describe('market', () => {
     until(b, 2002, 1);
     expect(JSON.stringify(a.competitors)).toBe(JSON.stringify(b.competitors));
     expect(JSON.stringify(a.news)).toBe(JSON.stringify(b.news));
+  });
+});
+
+describe('features on the market', () => {
+  // a small type: ten features of value 5 for its only segment, the last two of a new wave (2008)
+  const feature = (i: number, fromYear?: number): FeatureDef => ({ id: `f${i}`, name: `F${i}`, work: { dev: 10 }, value: { all: 5 }, blurb: '', ...(fromYear ? { fromYear } : {}) });
+  const type: ProductTypeDef = {
+    id: 'test',
+    name: 'Test',
+    blurb: '',
+    fromYear: 2000,
+    reach: [[2000, 0.1]],
+    segments: [{ id: 'all', name: 'Tous', share: 1, wants: { price: 0.5, quality: 0.5, features: 0.5 } }],
+    features: [...Array.from({ length: 8 }, (_, i) => feature(i)), feature(8, 2008), feature(9, 2008)],
+    revenueModels: ['ads'],
+    competitors: [],
+  };
+  const product = (live: number[]): Product => ({ features: live.map((i) => ({ id: `f${i}`, status: 'live', mode: 'careful', total: {}, done: {} })) }) as unknown as Product;
+  const level = (live: number[], year: number) => featureLevels(type, product(live), year).all;
+
+  it('gives less and less to each new feature', () => {
+    const gains = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => level([...Array(n).keys()], 2005) - level([...Array(n - 1).keys()], 2005));
+    for (let i = 1; i < gains.length; i++) expect(gains[i]).toBeLessThan(gains[i - 1]);
+    expect(level([...Array(8).keys()], 2005)).toBeCloseTo(1, 5);
+    // a quarter of the features already gives half of the level
+    expect(level([0, 1], 2005)).toBeCloseTo(0.5, 5);
+  });
+
+  it('weighs a new wave more for a few years, and the competitors adopt it late', () => {
+    const old = [...Array(8).keys()];
+    // the wave lowers who ignores it, more right after it appears than four years later
+    expect(level(old, 2008)).toBeLessThan(level(old, 2012));
+    expect(level([...old, 8, 9], 2008)).toBeCloseTo(1, 5);
+    const gainNow = level([...old, 8, 9], 2008) - level(old, 2008);
+    const gainLater = level([...old, 8, 9], 2013) - level(old, 2013);
+    expect(gainNow).toBeGreaterThan(1.5 * gainLater);
+    // competitors miss most of a wave that has just appeared, and catch up within FRESH_YEARS
+    expect(rivalAdoption(type, 2008).all).toBeLessThan(0.75);
+    expect(rivalAdoption(type, 2012).all).toBeCloseTo(1, 5);
+    expect(freshness(type.features[8], 2010)).toBeCloseTo(1 - 2 / FRESH_YEARS, 5);
+  });
+
+  it('closes features whose era is over, and opens new markets with languages', () => {
+    expect(featureOpen({ ...type.features[0], toYear: 2008 }, 2007.9)).toBe(true);
+    expect(featureOpen({ ...type.features[0], toYear: 2008 }, 2008)).toBe(false);
+    expect(featureOpen(type.features[8], 2007.9)).toBe(false);
+    const withLanguages: ProductTypeDef = { ...type, features: type.features.map((f, i) => (i < 2 ? { ...f, audience: 0.1 } : f)) };
+    expect(featureAudience(withLanguages, product([0]))).toBeCloseTo(0.1, 5);
+    expect(featureAudience(withLanguages, product([0, 1]))).toBeCloseTo(Math.min(0.2, MAX_AUDIENCE), 5);
+    const base: Actor = { users: 1000, quality: 60, features: { all: 0.5 }, priceLevel: 0.5, marketing: 0, downtime: 0, support: 0.5 };
+    const m = { typeId: 'test', type, day: 0, year: 2000, potential: 1e6, totalUsers: 1000, room: 1, avg: { all: 1 } };
+    expect(dailyFlow({ ...base, audience: 0.1 }, m, null).gain).toBeCloseTo(1.1 * dailyFlow(base, m, null).gain, 5);
   });
 });

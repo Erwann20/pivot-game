@@ -24,7 +24,7 @@ import type {
 import { SKILLS } from '../../core/types';
 import { clamp, formatNumber, weekday, yearOf } from '../../core/util';
 import { featureBlock, featureDef, PERF_CAPACITY, typeOf } from './rules';
-import { LEVEL_VALUE } from '../market/model';
+import { featureOpen, LEVEL_VALUE } from '../market/model';
 
 // ——— tuning ———
 
@@ -602,7 +602,7 @@ export function drawIdea(s: GameState, ctx: Ctx, p: Product, type: ProductTypeDe
   const year = yearOf(s.clock.day);
   const day = s.clock.day;
   const rivals = s.competitors.filter((c) => c.alive && c.typeId === p.typeId);
-  const missing = type.features.filter((d) => !p.features.some((f) => f.id === d.id) && (d.fromYear ?? 0) <= year);
+  const missing = type.features.filter((d) => !p.features.some((f) => f.id === d.id) && featureOpen(d, year));
   const kind = pickWeighted<'users' | 'competitor' | 'reports' | 'perf' | 'debt'>(ctx, [
     { item: 'users', w: 0.55 },
     { item: 'competitor', w: rivals.length && missing.length ? 0.15 : 0 },

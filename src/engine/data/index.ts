@@ -4,6 +4,7 @@ import { COUNTRIES, DEFAULT_NAMES } from './countries';
 import { MORE_COUNTRIES, MORE_INVESTORS } from './countries-more';
 import { INVESTORS, JOB_CHANNELS, OFFICES, REVENUE_MODELS, ROLES, TRAITS } from './economy';
 import { PRODUCT_CATEGORIES } from './categories';
+import { withCommonFeatures } from './features-common';
 import { EARLY_TYPES } from './products-early';
 import { EARLY_MORE_TYPES } from './products-early-more';
 import { LATER_TYPES } from './products-later';
@@ -13,7 +14,8 @@ import { ENABLERS, INNOVATIONS } from './innovations';
 
 export const DATA: GameData = {
   techs: TECHS,
-  productTypes: [...EARLY_TYPES, ...EARLY_MORE_TYPES, ...LATER_TYPES, ...LATER_MORE_TYPES],
+  // each type gets the common features that fit it (features-common.ts) after its own
+  productTypes: [...EARLY_TYPES, ...EARLY_MORE_TYPES, ...LATER_TYPES, ...LATER_MORE_TYPES].map((t) => withCommonFeatures(t)),
   revenueModels: REVENUE_MODELS,
   countries: [...COUNTRIES, ...MORE_COUNTRIES],
   offices: OFFICES,
@@ -27,4 +29,5 @@ export const DATA: GameData = {
   enablers: ENABLERS,
 };
 
+export { COMMON_FEATURES, type CommonFeatureDef } from './features-common';
 export { HISTORY, WORLD_FACTORS, type HistoryNewsDef, type WorldFactorId } from './history';
