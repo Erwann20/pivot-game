@@ -182,6 +182,17 @@ export function infraBotDay(s: GameState, data: GameData, fast: boolean): boolea
     const t = target ?? openSite(s, data, next);
     if (t) prepare(s, data, p, t, fast, p.load > 0.85);
   }
+  // rented machines that sit idle are given back (the rent is the whole cost of a dedicated server)
+  if (site.kind === 'dedicated' && !full) {
+    const v = hostView(s, data, p);
+    const keepTwo = p.users >= 15000 && (fast || s.company.cash > 30000);
+    for (const r of v?.roles ?? []) {
+      if (r.role === 'net' || r.onWeb || r.load > 0.3 || r.machines + r.down <= (keepTwo && (r.role === 'web' || r.role === 'db') ? 2 : 1)) continue;
+      const idle = infra.machines.find((m) => m.siteId === site.id && machineDef(m.model)?.role === r.role && !m.job && !m.broken);
+      if (idle) run(s, { type: 'infra/sell', machineId: idle.id }, data);
+      break;
+    }
+  }
   // old or broken machines are replaced by a newer model when there is one
   for (const m of infra.machines.filter((x) => x.siteId === site.id)) {
     const def = machineDef(m.model);
