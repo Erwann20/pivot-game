@@ -8,6 +8,7 @@ import { dispatch, newGame, simulateDays, START_DAY, step } from '../../game';
 import { isBrick } from '../platforms/rules';
 import { CRISES, crisisDef, crisisPace, eligibleCrises, expireCrises, leakRisk, maybeCrisis, openCrisis, outageRisk } from './index';
 import { crisesOf, openCrises } from './rules';
+import { ambitionOf } from '../ambition/state';
 
 const setup = {
   founderName: 'Toi',
@@ -90,6 +91,8 @@ function richGame(seed = 7, day = dateToDay(2019, 3, 4)): GameState {
   rival('rv1', 'Bazardo', {});
   rival('rv2', 'Annoncia', { users: 30_000, cash: 400_000 });
   rival('rv3', 'Petitprix', { users: 20_000, cash: 1000, marketing: 30_000 });
+  // already a startup: the ambition system does not reward the stages it would climb on the first day
+  ambitionOf(s).stage = 'startup';
   return s;
 }
 
