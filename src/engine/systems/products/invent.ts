@@ -35,7 +35,7 @@ export const AMBITION_NAME: Record<Ambition, string> = { small: 'Petite', medium
 const MAX_INVENTED_IDEAS = 2;
 /** days between two inventions of a product manager on autopilot */
 const PM_INVENT_DAYS = 5;
-const MAX_NAME = 40;
+const MAX_NAME = 60;
 
 // ——— names ———
 

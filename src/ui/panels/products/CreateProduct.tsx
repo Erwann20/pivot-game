@@ -101,6 +101,7 @@ function TypeStep({ g, typeId, onPick }: { g: GameState; typeId: Id | null; onPi
                 {mine ? ` · tu en as déjà ${mine}` : ''}
               </span>
               <div className="pn-wrap">
+                {t.fromYear > yearOf(g.clock.day) && <Chip tone="accent">Ouvert en avance pour toi</Chip>}
                 <Chip tone={level.tone}>{level.text}</Chip>
                 {t.revenueModels.map((m) => (
                   <Chip key={m}>{revenueModel(m)?.name ?? m}</Chip>

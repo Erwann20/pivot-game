@@ -8,11 +8,11 @@ import { Bar, Btn, Chip, Seg, Tile } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { LineChart, thinLabels } from '../common/charts';
 import { boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, featureLevel, managerOf, remainingOf } from '../../../engine/systems/products';
-import { productColor, coreReady, featureDef, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
+import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
 import { pct, plural } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
-import { boardWorkers, cardProgress, HEADING_LABEL, KIND_LABEL, leftText } from './Board';
+import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
 
 export function ProductSheet({ g, product: p }: { g: GameState; product: Product }) {
   const type = productType(p.typeId);
@@ -110,7 +110,7 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
   const workers = boardWorkers(g, p);
   const pm = managerOf(g, p);
   const auto = !!p.board?.auto && !!pm;
-  const name = (id: string) => featureDef(p.typeId, id)?.name ?? id;
+  const name = (id: string) => productFeature(p, id)?.name ?? id;
   const shown = [...doing, ...todo].slice(0, 3);
   return (
     <Section title="Tableau produit" right={auto && pm ? `Piloté par ${shortName(pm)} · cap ${HEADING_LABEL[p.board!.heading].toLowerCase()}` : 'Manuel'}>
@@ -128,7 +128,7 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
           <div key={c.id} className="pn-col" style={{ gap: 6 }}>
             <div className="k-between">
               <span className="pn-name pn-min0">{cardTitle(DATA, p, c)}{cardMode(p, c) === 'fast' && <span className="k-muted"> · rapide</span>}</span>
-              {started ? <b className="pn-accent pn-num">{pct(Math.round(prog))}</b> : <Chip>{KIND_LABEL[c.kind]}</Chip>}
+              {started ? <b className="pn-accent pn-num">{pct(Math.round(prog))}</b> : <Chip>{kindLabel(p, c)}</Chip>}
             </div>
             {started && <Bar pct={prog} />}
             <span className="k-muted">{who.length ? `${who.map(shortName).join(', ')} dessus · reste ${leftText(remainingOf(cardWork(p, c)))}` : `Personne dessus · ${leftText(remainingOf(cardWork(p, c)))}`}</span>

@@ -2,6 +2,7 @@
 import type { GameState, Person, Role, Skill, Task } from '../../engine/core/types';
 import { formatNumber } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
+import { featureDef as productFeatureDef } from '../../engine/systems/products/rules';
 import type { IconName } from './icons';
 
 export const SKILL_LABEL: Record<Skill, string> = {
@@ -60,7 +61,7 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
   switch (task.kind) {
     case 'feature': {
       const f = product?.features.find((x) => x.id === task.featureId);
-      const def = DATA.productTypes.find((t) => t.id === product?.typeId)?.features.find((x) => x.id === task.featureId);
+      const def = product ? productFeatureDef(DATA, product, task.featureId) : undefined;
       const sum = (m: Partial<Record<Skill, number>> | undefined) => Object.values(m ?? {}).reduce((a: number, b) => a + (b ?? 0), 0);
       const total = sum(f?.total);
       const pct = total > 0 ? Math.min(100, (sum(f?.done) / total) * 100) : f?.status === 'live' ? 100 : 0;
@@ -86,7 +87,7 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
       return { title: 'Tableau produit', detail: `${pname} · les cartes par priorité`, pct: null, icon: 'code' };
     case 'card': {
       const c = product?.board?.cards.find((x) => x.id === task.cardId);
-      const name = c?.featureId ? DATA.productTypes.find((t) => t.id === product?.typeId)?.features.find((x) => x.id === c.featureId)?.name : undefined;
+      const name = c?.featureId && product ? productFeatureDef(DATA, product, c.featureId)?.name : undefined;
       const title = c?.kind === 'improve' ? `Amélioration${name ? ` : ${name}` : ''}` : c?.kind === 'bugs' ? 'Correction de bugs' : c?.kind === 'debt' ? 'Refonte' : 'Performances';
       return { title, detail: pname, pct: null, icon: 'code' };
     }

@@ -20,7 +20,7 @@ import { SKILLS } from '../../../engine/core/types';
 import { curveAt, FOUNDER_ID, monthIndex, yearOf } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { marketShares, potentialUsers, type MarketShare } from '../../../engine/systems/market';
-import { cardTitle } from '../../../engine/systems/products';
+import { cardTitle, productFeatureDef, typeUnlocked } from '../../../engine/systems/products';
 
 /** work hours in a day (docs/v1.md: 1 day = 9 hours of work) */
 export const HOURS_PER_DAY = 9;
@@ -81,6 +81,11 @@ export function featureName(typeId: Id, featureId: Id): string {
   return featureDef(typeId, featureId)?.name ?? featureId;
 }
 
+/** a feature of a product: from its type's catalogue, or invented for it */
+export function productFeature(p: Product, featureId: Id): FeatureDef | undefined {
+  return productFeatureDef(DATA, p, featureId);
+}
+
 export function techName(id: Id): string {
   return DATA.techs.find((t) => t.id === id)?.name ?? id;
 }
@@ -94,7 +99,8 @@ export type TypeState = 'open' | 'later' | 'closed';
 
 export function typeState(s: GameState, t: ProductTypeDef): TypeState {
   const y = yearOf(s.clock.day);
-  if (t.fromYear > y) return 'later';
+  // a market the player opened early with an invention
+  if (t.fromYear > y) return typeUnlocked(s, t.id) ? 'open' : 'later';
   if (t.toYear !== undefined && y >= t.toYear) return 'closed';
   return 'open';
 }
@@ -220,7 +226,7 @@ export function taskLabel(s: GameState, t: Task | null): string {
   const pname = product?.name ?? 'produit';
   switch (t.kind) {
     case 'feature':
-      return product ? featureName(product.typeId, t.featureId) : 'Fonctionnalité';
+      return product ? productFeature(product, t.featureId)?.name ?? t.featureId : 'Fonctionnalité';
     case 'bugs':
       return `Bugs de ${pname}`;
     case 'debt':

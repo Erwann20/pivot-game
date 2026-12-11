@@ -4,6 +4,7 @@ import type { GameData, GameState, Id, Look, Person, Task } from '../engine/core
 import { isWeekend } from '../engine/core/util';
 import type { Mood, Pose } from './Figure';
 import type { Layout, Spot } from './layouts';
+import { featureDef as productFeatureDef } from '../engine/systems/products/rules';
 
 export interface Actor {
   id: Id;
@@ -66,7 +67,7 @@ export function taskLabel(task: Task | null, s: GameState, data: GameData, short
   switch (task.kind) {
     case 'feature': {
       const product = s.products.find((p) => p.id === task.productId);
-      const def = data.productTypes.find((t) => t.id === product?.typeId)?.features.find((f) => f.id === task.featureId);
+      const def = product ? productFeatureDef(data, product, task.featureId) : undefined;
       const state = product?.features.find((f) => f.id === task.featureId);
       let pct = '';
       if (state) {
