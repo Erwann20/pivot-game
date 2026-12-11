@@ -1,15 +1,17 @@
 // Creation of a product in 3 steps: type, technical stack, then name, starting features and revenue model.
 import { useState } from 'react';
 import { techStage } from '../../../engine/core/techs';
-import { SKILLS, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
+import { SKILLS, type FeatureDef, type FeatureGroup, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
 import { formatMoney, formatNumber, inCountry, yearOf } from '../../../engine/core/util';
 import { availableTechs } from '../../../engine/core/techs';
 import { DATA } from '../../../engine/data';
+import { featureOpen } from '../../../engine/systems/market/model';
 import { store } from '../../../game/store';
 import { Btn, Chip } from '../../kit';
 import { competitionLevel, competitorsOf, country, founderPerson, hourlyRate, HOURS_PER_DAY, marketPotential, productType, revenueModel, shortName, sumWork, typeGroups, typeState } from '../common/derive';
 import { formatPeople, SKILL_SHORT, TECH_CATEGORY_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE, workDuration } from '../common/labels';
 import { Alert, CategoryPills, Header, Option, Screen, Section, Steps, useCommand } from '../common/ui';
+import { FEATURE_GROUPS, groupOf, isNew } from './featureGroups';
 
 const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 const STEP_TITLES = ['Quel type de produit ?', 'Avec quelle technique ?', 'Ce que tu lances'];
@@ -172,7 +174,12 @@ function FinalStep(props: { g: GameState; typeId: Id; stack: Record<TechCategory
   const { g, typeId, stack, name, setName, picked, setPicked, model, setModel } = props;
   const type = productType(typeId)!;
   const y = yearOf(g.clock.day);
-  const features = type.features.filter((f) => (f.fromYear ?? 0) <= y);
+  const features = type.features.filter((f) => featureOpen(f, y));
+  // the optional features are sorted by family (a type has dozens of them in the later years)
+  const [picked0, setGroup] = useState<FeatureGroup | null>(null);
+  const extras = features.filter((f) => !f.core);
+  const groups = FEATURE_GROUPS.map((x) => ({ ...x, open: extras.filter((f) => groupOf(f) === x.id).length }));
+  const group = picked0 ?? groups.find((x) => x.open > 0)?.id ?? 'essential';
 
   const toggle = (id: Id) => {
     if (picked.includes(id)) {
@@ -195,30 +202,40 @@ function FinalStep(props: { g: GameState; typeId: Id; stack: Record<TechCategory
   const team = g.people;
   const teamRate = team.reduce((a, p) => a + hourlyRate(p, work, stack.lang), 0);
 
+  const option = (f: FeatureDef) => {
+    const missing = (f.requires ?? []).filter((r) => !picked.includes(r));
+    const on = picked.includes(f.id);
+    return (
+      <Option key={f.id} on={on} disabled={f.core || (!on && missing.length > 0)} onClick={() => toggle(f.id)} label={f.name}>
+        <div className="k-between">
+          <span className="pn-name">{f.name}</span>
+          {f.core && <Chip>Indispensable</Chip>}
+          {!f.core && isNew(f, y) && <Chip tone="accent">Nouveauté</Chip>}
+        </div>
+        <span className="pn-text">{f.blurb}</span>
+        <span className="k-muted">{workText(f.work)}</span>
+        {missing.length > 0 && !on && <span className="k-muted">Nécessite : {missing.map((r) => type.features.find((x) => x.id === r)?.name ?? r).join(', ')}</span>}
+      </Option>
+    );
+  };
+
   return (
     <>
       <Section title="Nom">
         <input className="pn-input" value={name} maxLength={28} placeholder="Par exemple Troczone" aria-label="Nom du produit" onChange={(e) => setName(e.target.value)} />
       </Section>
       <Section title="Fonctionnalités de départ" right={`${picked.length} choisies`}>
-        <div className="pn-gap">
-          {features.map((f) => {
-            const missing = (f.requires ?? []).filter((r) => !picked.includes(r));
-            const on = picked.includes(f.id);
-            return (
-              <Option key={f.id} on={on} disabled={f.core || (!on && missing.length > 0)} onClick={() => toggle(f.id)} label={f.name}>
-                <div className="k-between">
-                  <span className="pn-name">{f.name}</span>
-                  {f.core && <Chip>Indispensable</Chip>}
-                </div>
-                <span className="pn-text">{f.blurb}</span>
-                <span className="k-muted">{workText(f.work)}</span>
-                {missing.length > 0 && !on && <span className="k-muted">Nécessite : {missing.map((r) => type.features.find((x) => x.id === r)?.name ?? r).join(', ')}</span>}
-              </Option>
-            );
-          })}
-        </div>
+        <div className="pn-gap">{features.filter((f) => f.core).map(option)}</div>
       </Section>
+      {extras.length > 0 && (
+        <>
+          <span className="k-muted">Tu peux en ajouter dès le départ, ou plus tard depuis le tableau du produit.</span>
+          <CategoryPills groups={groups} value={group} onChange={(id) => setGroup(id as FeatureGroup)} label="Familles de fonctionnalités" />
+          <Section>
+            <div className="pn-gap">{extras.filter((f) => groupOf(f) === group).map(option)}</div>
+          </Section>
+        </>
+      )}
       <Section title="Estimation du travail">
         <span className="pn-text">{workText(work)}</span>
         {soloDays !== null && Number.isFinite(soloDays) && <span className="pn-text">Environ <b>{workDuration(soloDays)}</b> pour toi seul.</span>}
