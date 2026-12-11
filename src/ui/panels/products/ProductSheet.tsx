@@ -8,6 +8,8 @@ import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Seg, Tile } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
+import { offerFull } from '../../../engine/systems/infra';
+import { hostLabel } from '../infra/shared';
 import { LineChart, thinLabels } from '../common/charts';
 import { activeCampaigns, boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, contractRevenue, featureLevel, hasRole, leadChance, managerOf, openLeads, pipelineValue, queues, remainingOf, type QueueView } from '../../../engine/systems/products';
 import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
@@ -338,7 +340,7 @@ function InfraCard({ product: p }: { product: Product }) {
   return (
     <Section title="Technique" right={<span className="pn-wrap" style={{ justifyContent: 'flex-end' }}><Chip>{techName(p.stack.lang)}</Chip><Chip>{techName(p.stack.db)}</Chip></span>}>
       <div className="k-between pn-text">
-        <span>{techName(p.stack.hosting)} · {p.servers} serveur{p.servers > 1 ? 's' : ''}</span>
+        <span className="pn-min0">{p.host ? hostLabel(store.get().game!, p) : `${techName(p.stack.hosting)} · ${p.servers} serveur${p.servers > 1 ? 's' : ''}`}</span>
       </div>
       {p.stage === 'live' ? (
         <>
@@ -348,18 +350,21 @@ function InfraCard({ product: p }: { product: Product }) {
           </div>
           <Bar pct={load * 100} color={tone} />
           <span className="k-muted" style={load > 0.8 ? { color: 'var(--warn)' } : undefined}>
-            {load > 1 ? 'Surcharge : pannes, qualité perçue en baisse et départs d’utilisateurs. Ajoute un serveur.' : load > 0.8 ? 'Presque saturé : pense à ajouter un serveur.' : `Capacité d’environ ${formatNumber(cap)} utilisateurs.`}
+            {p.host ? (load > 0.8 ? 'Un rôle sature : ouvre l’infrastructure pour voir lequel.' : 'Charge du rôle le plus chargé.') : load > 1 ? 'Surcharge : pannes, qualité perçue en baisse et départs d’utilisateurs. Ajoute un serveur.' : load > 0.8 ? 'Presque saturé : pense à ajouter un serveur.' : `Capacité d’environ ${formatNumber(cap)} utilisateurs.`}
           </span>
         </>
       ) : (
         <span className="k-muted">Capacité d’environ {formatNumber(cap)} utilisateurs une fois en ligne.</span>
       )}
-      {hosting && <span className="k-muted">Un serveur : {hosting.setupCost ? `${formatMoney(hosting.setupCost)} à l’achat, ` : ''}{formatMoney(hosting.monthlyCost)} par mois.</span>}
+      {hosting && !p.host && <span className="k-muted">Un serveur : {hosting.setupCost ? `${formatMoney(hosting.setupCost)} à l’achat, ` : ''}{formatMoney(hosting.monthlyCost)} par mois.</span>}
       {error && <Alert>{error}</Alert>}
-      <div className="pn-btns">
-        <Btn onClick={() => run({ type: 'product/removeServer', productId: p.id })} disabled={p.servers <= 1}>Retirer un serveur</Btn>
-        <Btn onClick={() => run({ type: 'product/addServer', productId: p.id })}>Ajouter un serveur</Btn>
-      </div>
+      {!p.host && (
+        <div className="pn-btns">
+          <Btn onClick={() => run({ type: 'product/removeServer', productId: p.id })} disabled={p.servers <= 1}>Retirer un serveur</Btn>
+          <Btn onClick={() => run({ type: 'product/addServer', productId: p.id })}>Ajouter un serveur</Btn>
+        </div>
+      )}
+      <Btn kind={p.host || offerFull(p) ? 'primary' : 'soft'} onClick={() => store.open('produits', `infra:product:${p.id}`)}>Infrastructure</Btn>
     </Section>
   );
 }

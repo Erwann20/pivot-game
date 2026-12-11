@@ -253,6 +253,8 @@ export function taskLabel(s: GameState, t: Task | null): string {
       return `Campagnes de ${pname}`;
     case 'lead':
       return 'Diriger la société';
+    case 'infra':
+      return 'Infrastructure : entretien des machines';
   }
 }
 

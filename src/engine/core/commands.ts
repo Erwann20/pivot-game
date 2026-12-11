@@ -1,6 +1,7 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
 import type { Ambition, CardKind, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
+import type { SiteKind, UpgradeKind } from './infraTypes';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -84,7 +85,32 @@ export type WorldCommand =
   | { type: 'world/readNotices'; ids?: Id[] }
   | { type: 'world/setAutoPause'; on: boolean };
 
-export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand;
+/** infrastructure (systems/infra): sites, room equipment, machines, products on the machines */
+export type InfraCommand =
+  /** opens a hosting tier: dedicated servers contract, colocation contract, server room works, datacenter */
+  | { type: 'infra/openSite'; kind: SiteKind }
+  /** closes an empty site (its equipment is sold) */
+  | { type: 'infra/closeSite'; siteId: Id }
+  /** works: one more row and more electrical power (room, datacenter) */
+  | { type: 'infra/expand'; siteId: Id }
+  /** buys (or rents, colocation racks) a rack, an air conditioner or a UPS on a free cell */
+  | { type: 'infra/place'; siteId: Id; x: number; y: number; model: Id }
+  | { type: 'infra/moveCell'; siteId: Id; cellId: Id; x: number; y: number }
+  /** sells (or gives back) an empty rack, an air conditioner or a UPS */
+  | { type: 'infra/removeCell'; siteId: Id; cellId: Id }
+  /** buys a machine into a rack (first one with room when rackId is absent), or rents it (dedicated) */
+  | { type: 'infra/buy'; siteId: Id; model: Id; rackId?: Id; productId?: Id | null }
+  /** sells a machine (or gives back a rented one) */
+  | { type: 'infra/sell'; machineId: Id }
+  /** sells a machine and buys the newest model of its role in its place */
+  | { type: 'infra/replace'; machineId: Id }
+  | { type: 'infra/upgrade'; machineId: Id; kind: UpgradeKind }
+  /** a machine for one product only, or shared (null) */
+  | { type: 'infra/assign'; machineId: Id; productId: Id | null }
+  /** moves a product to a site, to the cloud ('cloud') or back to its hosting offer (null) */
+  | { type: 'infra/host'; productId: Id; host: Id | null };
+
+export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand;
 
 export type CommandResult = { ok: true; id?: Id } | { ok: false; reason: string };
 

@@ -92,6 +92,7 @@ export function taskLabel(task: Task | null, s: GameState, data: GameData, short
     case 'pm': return 'pilotage produit';
     case 'marketing': return 'campagnes';
     case 'lead': return 'direction';
+    case 'infra': return 'serveurs';
   }
 }
 

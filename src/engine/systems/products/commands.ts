@@ -27,6 +27,7 @@ import { dropDeal } from './deals';
 import { brickCreateBlock, handlePlatformCommand, isPlatformCommand, startBrick } from '../platforms';
 import { retireFeature } from './featureLife';
 import { handleMonetization } from '../monetization';
+import { OFFER_PLAN_CAP } from '../infra/rules';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -147,6 +148,9 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
 
     case 'product/addServer': {
       if (p.servers >= MAX_SERVERS) return fail(`${p.name} a déjà ${MAX_SERVERS} serveurs.`);
+      // infra: a hosting offer stops at a few plans; beyond, the product moves to the company's infrastructure
+      if (p.host) return fail(`${p.name} tourne sur ton infrastructure : ajoute des machines dans l’écran Infrastructure.`);
+      if (p.servers >= OFFER_PLAN_CAP) return fail(`${findTech(data, p.stack.hosting)?.name ?? 'Cette offre'} ne va pas au-delà de ${OFFER_PLAN_CAP} serveurs : pour grandir, installe ${p.name} sur ta propre infrastructure.`);
       const cost = serverSetupCost(data, p);
       if (cost > s.company.cash) return fail(`Il faut ${formatMoney(cost)} de trésorerie pour acheter un serveur.`);
       if (cost > 0) ctx.book('servers', cost);

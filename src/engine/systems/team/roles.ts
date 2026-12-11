@@ -18,6 +18,7 @@ import {
 } from '../products';
 import { coordinationFactor, FOUNDER_SPAN, MANAGER_SPAN, managedCount, staff, unmanagedCount } from './rules';
 import { lastMonthOutput, rollOutputs } from './output';
+import { sysadminOutlook } from '../infra/advice';
 
 /** what a role does, what it unlocks and what happens without it (job post, person sheet) */
 export const ROLE_INFO: Record<Role, { does: string; without: string }> = {
@@ -29,6 +30,7 @@ export const ROLE_INFO: Record<Role, { does: string; without: string }> = {
   support: { does: 'Répond aux demandes des utilisateurs, deux fois plus vite que les autres : la satisfaction et la fidélité tiennent.', without: 'Au-delà de quelques milliers d’utilisateurs, les demandes s’entassent et les départs s’envolent.' },
   manager: { does: `Encadre ${MANAGER_SPAN.junior} à ${MANAGER_SPAN.senior} personnes : moral en hausse, moins de départs, pas de temps perdu à se coordonner.`, without: `Au-delà de ${FOUNDER_SPAN} salariés sans manager, la productivité et le moral baissent, et ton temps part en coordination.` },
   product: { does: 'Pilote le tableau produit de 1 à 3 produits : trie les idées, ordonne les priorités, tient compte des bugs et des incidents.', without: 'Tu ordonnes toi-même les cartes de chaque tableau.' },
+  sysadmin: { does: 'Entretient les machines : installations, améliorations, réparations, déménagements de produits ; règle les incidents serveur de tous les produits, plus vite qu’un développeur.', without: 'Tes développeurs entretiennent les machines entre deux fonctionnalités, ou un technicien extérieur vient, lentement et contre paiement.' },
 };
 
 /** short French lines describing what a person (or a role) did in a month */
@@ -50,7 +52,7 @@ export function describeOutput(v: Partial<Record<OutputKey, number>>): string[] 
   return out;
 }
 
-const ROLE_ORDER: Role[] = ['founder', 'developer', 'designer', 'support', 'marketing', 'sales', 'manager', 'product'];
+const ROLE_ORDER: Role[] = ['founder', 'developer', 'designer', 'support', 'marketing', 'sales', 'manager', 'product', 'sysadmin'];
 export const ROLE_PLURAL: Record<Role, string> = {
   founder: 'Toi',
   developer: 'Développeurs',
@@ -60,6 +62,7 @@ export const ROLE_PLURAL: Record<Role, string> = {
   support: 'Support',
   manager: 'Managers',
   product: 'Chefs de produit',
+  sysadmin: 'Administrateurs système',
 };
 
 /** the managers' output of the month: people they lead (set before the report) */
@@ -168,6 +171,9 @@ export function hireOutlook(s: GameState, data: GameData, role: Role): string[] 
     }
     case 'product':
       out.push('Pilote le tableau en automatique : idées, priorités, bugs et incidents d’abord quand ça presse.');
+      break;
+    case 'sysadmin':
+      out.push(...sysadminOutlook(s));
       break;
     case 'founder':
       break;

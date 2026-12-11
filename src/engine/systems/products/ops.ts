@@ -65,7 +65,8 @@ export function bugRate(p: Product): number {
 /** chance of a server incident today */
 export function incidentChance(p: Product): number {
   if (p.stage !== 'live') return 0;
-  return clamp((Math.sqrt(p.users / 1000) * INCIDENTS_PER_K * (1 + 2 * Math.max(0, p.load - 0.7))) / (1 + 0.3 * (p.perf ?? 0)), 0, 0.6);
+  // hostState.risk: reliability of the infrastructure tier and redundancy (systems/infra)
+  return clamp((Math.sqrt(p.users / 1000) * INCIDENTS_PER_K * (1 + 2 * Math.max(0, p.load - 0.7)) * (p.hostState?.risk ?? 1)) / (1 + 0.3 * (p.perf ?? 0)), 0, 0.6);
 }
 
 /** days a user waits for an answer, at the current flow */

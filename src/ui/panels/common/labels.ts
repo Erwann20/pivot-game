@@ -21,6 +21,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   support: 'Support',
   manager: 'Manager',
   product: 'Chef de produit',
+  sysadmin: 'Administrateur système',
 };
 
 /** « Recruter un support », for the buttons that lead to a job post */
@@ -33,6 +34,7 @@ export const ROLE_HIRE: Record<Role, string> = {
   support: 'Recruter un support',
   manager: 'Recruter un manager',
   product: 'Recruter un chef de produit',
+  sysadmin: 'Recruter un administrateur système',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = { junior: 'Junior', confirmed: 'Confirmé', senior: 'Senior' };
@@ -71,6 +73,7 @@ export const LEDGER_LINES: { key: string; label: string; pnl: boolean; in: boole
   { key: 'salaries', label: 'Salaires', pnl: true, in: false },
   { key: 'rent', label: 'Loyer', pnl: true, in: false },
   { key: 'servers', label: 'Serveurs', pnl: true, in: false },
+  { key: 'infra', label: 'Matériel informatique', pnl: true, in: false },
   { key: 'marketing', label: 'Marketing', pnl: true, in: false },
   { key: 'recruiting', label: 'Recrutement', pnl: true, in: false },
   { key: 'training', label: 'Formation', pnl: true, in: false },

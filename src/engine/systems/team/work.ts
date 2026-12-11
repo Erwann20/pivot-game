@@ -8,6 +8,7 @@ import { addAwareness, applyWork, boardIdle, boardTaskFor, workIncident, workOf 
 import { coordinationFactor, FOUNDER_ADMIN, founderManagementShare, hasArrived, traitMul } from './rules';
 import { recordOutput } from './output';
 import { interviewHour, revealCandidate } from './recruiting';
+import { infraWork } from '../infra/life';
 
 // ——— tuning ———
 
@@ -121,14 +122,16 @@ export const LEAD_REPUTATION_CAP = 85;
 /** what a person drops everything for this hour: an incident on a product they work on (developers and the founder),
  *  or, for the founder, an incident on a product no developer looks after */
 export function incidentFor(s: GameState, p: Person): Product | null {
-  if (p.skills.dev < 3 || (p.role !== 'developer' && !p.founder)) return null;
+  if (p.skills.dev < 3 || (p.role !== 'developer' && p.role !== 'sysadmin' && !p.founder)) return null;
   const task = p.task;
   if (!task || task.kind === 'rest' || task.kind === 'training') return null;
   for (const product of s.products) {
     if (product.stage !== 'live' || !product.ops?.incidents.length) continue;
     if ('productId' in task && task.productId === product.id) return product;
+    // infra: system administrators look after every product's servers
+    if (p.role === 'sysadmin') return product;
     if (p.founder) {
-      const devs = s.people.some((x) => x.role === 'developer' && hasArrived(s, x) && x.task && 'productId' in x.task && x.task.productId === product.id);
+      const devs = s.people.some((x) => (x.role === 'sysadmin' || (x.role === 'developer' && x.task && 'productId' in x.task && x.task.productId === product.id)) && hasArrived(s, x));
       if (!devs) return product;
     }
   }
@@ -246,6 +249,11 @@ export function workHour(s: GameState, ctx: Ctx): void {
         tire(p, DRAIN_PER_HOUR * 0.9);
         break;
       }
+      case 'infra':
+        // the machines: installations, repairs, upgrades, product moves, routine maintenance (systems/infra)
+        infraWork(s, ctx, p, (p.skills.dev / 5) * personFactor(s, data, p));
+        tire(p, DRAIN_PER_HOUR);
+        break;
       case 'board': {
         // the board: the first card in priority order that needs this person's skills
         const sub = boardTaskFor(s, data, p, task.productId);
