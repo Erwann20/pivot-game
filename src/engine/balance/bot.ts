@@ -245,7 +245,9 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       if (p.marketing !== 0) run(s, { type: 'product/setMarketing', productId: p.id, budget: 0 }, data);
       const active = activeCampaigns(p);
       const budgetMonthly = monthly * 1.5;
-      if (active.length < 2 && !active.some((c) => c.status === 'prep') && s.company.cash > budgetMonthly * 4) {
+      // a careful player only spends on campaigns with half a year of runway left
+      const spare = fastHiring(strategy) || runwayMonths(s, data) > 6;
+      if (spare && active.length < 2 && !active.some((c) => c.status === 'prep') && s.company.cash > budgetMonthly * 4) {
         const channel = pickChannel(s, data, p);
         const ch = channel ? openChannels(s, data).find((c) => c.id === channel) : undefined;
         if (ch) {

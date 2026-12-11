@@ -159,9 +159,11 @@ export function hireOutlook(s: GameState, data: GameData, role: Role): string[] 
     }
     case 'manager': {
       const n = unmanagedCount(s);
+      const total = staff(s).filter((p) => p.role !== 'manager').length;
       const loss = Math.round((1 - coordinationFactor(s)) * 100);
       if (n > FOUNDER_SPAN) out.push(`${n} personnes sans manager : productivité −${loss} %, moral en baisse. Un manager confirmé en encadre ${MANAGER_SPAN.confirmed}.`);
-      else out.push(`${n} salarié${n > 1 ? 's' : ''} aujourd’hui : un manager devient utile au-delà de ${FOUNDER_SPAN}.`);
+      else if (have) out.push(`${managedCount(s)} personnes encadrées, ${n} sans manager. Un manager de plus devient utile quand plus de ${FOUNDER_SPAN} personnes restent sans manager.`);
+      else out.push(`${total} salarié${total > 1 ? 's' : ''} aujourd’hui : un manager devient utile au-delà de ${FOUNDER_SPAN}.`);
       break;
     }
     case 'product':
@@ -170,6 +172,6 @@ export function hireOutlook(s: GameState, data: GameData, role: Role): string[] 
     case 'founder':
       break;
   }
-  if (have && role !== 'developer') out.push('Tu as déjà quelqu’un à ce poste : un deuxième double la capacité.');
+  if (have && role !== 'developer' && role !== 'manager') out.push('Tu as déjà quelqu’un à ce poste : un deuxième double la capacité.');
   return out;
 }

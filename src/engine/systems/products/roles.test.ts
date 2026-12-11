@@ -7,7 +7,7 @@ import { DATA } from '../../data';
 import { dispatch, simulateDays } from '../../game';
 import { applyWork } from '.';
 import { churnRate } from '../market/model';
-import { campaignsCredit, campaignsDay, channelBudget, openChannels, workCampaign } from './campaigns';
+import { CAMPAIGN_DAYS, campaignsCredit, campaignsDay, channelBudget, openChannels, workCampaign } from './campaigns';
 import { signChance } from './crafts';
 import { contractRevenue, dealsDay, newLead, openLeads, workDeals } from './deals';
 import { adviseQueues, answerTickets, ensureOps, opsDay, queues, satisfactionTarget, ticketRate, waitDays, workIncident } from './ops';
@@ -194,6 +194,8 @@ describe('marketing campaigns', () => {
     expect(ids).toContain('press');
     expect(ids).not.toContain('social');
     expect(ids).not.toContain('influencers');
+    // every channel's usual duration can be chosen
+    for (const c of DATA.campaignChannels ?? []) expect(CAMPAIGN_DAYS, c.id).toContain(c.days);
   });
 
   it('are prepared, run while steered, then end with a report', () => {
