@@ -732,6 +732,9 @@ export function eligibleEvents(s: GameState, data: GameData): EventDef[] {
   });
 }
 
+/** events the crises system (systems/crises) plays in a fuller form: outage, data leak, outcry, key person leaving */
+const REPLACED_BY_CRISES = new Set(['outage', 'hack', 'press-bad', 'poached']);
+
 /** opens one event with a decision, at most once a day, rarely */
 export function maybeEvent(s: GameState, ctx: Ctx): void {
   if (s.event || s.clock.hour !== DAY_EVENT_HOUR || isWeekend(s.clock.day)) return;
@@ -739,7 +742,9 @@ export function maybeEvent(s: GameState, ctx: Ctx): void {
   const last = s.fired[LAST_EVENT] ?? s.company.foundedDay;
   if (s.clock.day - last < (big ? MIN_GAP_BIG : MIN_GAP)) return;
   if (!ctx.rng.chance(big ? DAILY_CHANCE_BIG : DAILY_CHANCE)) return;
-  const list = eligibleEvents(s, ctx.data);
+  // once the crises system has taken over (a first crisis came), it plays these events in their fuller form
+  const replaced = s.crises?.fired.last !== undefined;
+  const list = eligibleEvents(s, ctx.data).filter((e) => !replaced || !REPLACED_BY_CRISES.has(e.id));
   if (!list.length) return;
   openEvent(s, ctx, pickWeighted(ctx, list.map((e) => [e, weightOf(e, s)])));
 }

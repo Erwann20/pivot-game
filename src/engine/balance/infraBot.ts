@@ -62,8 +62,9 @@ const keep = (s: GameState, data: GameData, fast: boolean) => monthlyCosts(s, da
 function buy(s: GameState, data: GameData, site: InfraSite, role: MachineRole, fast: boolean, urgent = false): boolean {
   const model = machinesOnSale(s.clock.day, role)[0];
   if (!model) return false;
-  // a saturated role costs customers every day: then a quarter of a month of costs is enough of a cushion
-  const cushion = urgent ? monthlyCosts(s, data) * 0.25 : keep(s, data, fast);
+  // a saturated role costs customers every day: then a month of costs is enough of a cushion (less, and the salaries
+  // of the month-end close may not be paid)
+  const cushion = urgent ? monthlyCosts(s, data) : keep(s, data, fast);
   if (site.kind !== 'dedicated' && s.company.cash - model.price < cushion) return false;
   if (site.kind === 'dedicated' && s.company.cash < model.rent * 6) return false;
   let r = run(s, { type: 'infra/buy', siteId: site.id, model: model.id }, data);

@@ -6,6 +6,7 @@ import { store, useStore } from '../../game/store';
 import OfficeScene from '../../scene/OfficeScene';
 import { toast, Toaster, useIsPhone } from '../kit';
 import { EndScreens } from './EndScreens';
+import { CrisisBanner, CrisisDialog } from '../panels/crises/CrisisDialog';
 import { EventDialog } from './EventDialog';
 import { FirstDay } from './FirstDay';
 import { Nav } from './Nav';
@@ -71,7 +72,7 @@ export default function GameScreen() {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
       const s = store.get();
-      if (!s.game || s.game.event || s.game.status !== 'playing') return;
+      if (!s.game || s.game.event || s.game.crises?.focus || s.game.status !== 'playing') return;
       if (e.key === ' ' && (e.target as HTMLElement)?.tagName !== 'BUTTON') {
         e.preventDefault();
         store.togglePause();
@@ -120,6 +121,8 @@ export default function GameScreen() {
       {hasCard && !panelOpen && <PersonCard ref={sheetRef} phone={phone} />}
       <FirstDay phone={phone} />
       <EventDialog />
+      <CrisisDialog phone={phone} />
+      <CrisisBanner phone={phone} hidden={panelOpen || hasCard} />
       <EndScreens />
       <Toaster />
     </div>

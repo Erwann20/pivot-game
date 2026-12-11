@@ -73,6 +73,17 @@ Seul, on lance un produit ; on ne fait pas grandir une société. Le temps du fo
 - **Responsables par domaine** (`team/heads.ts`) : technique, produit, marketing, ventes. Ils décident à la place du joueur, avec un jugement qui dépend de leur management et de leur métier : cartes de bugs, de dette et de performances, cadence des courses ; pilotage automatique des tableaux sans chef de produit ; campagnes dans une enveloppe mensuelle ; support et commerciaux répartis. 12 % de leur temps par domaine.
 - **Cadence** (`products/pace.ts`, remplace « soigné / rapide ») : « normal » ou « au plus vite ». Aller vite ne paie jamais seul (dette, bugs, pannes plus fréquentes). Ça paie quand un concurrent prépare la même fonctionnalité : la course a une date, le tableau montre les deux dates de livraison, et qui sort le premier prend des utilisateurs à l’autre. Le choix dépend de la file devant la carte et de qui travaille sur le tableau.
 
+## 6. Crises et imprévus
+
+Le monde réagit à ce que tu construis (`src/engine/systems/crises`, écran « Crises » dans les actualités). Chaque crise propose 2 à 4 réponses dont le coût, le risque et l’effet durable sont écrits sur la carte ; aucune n’est la bonne à tous les coups (payer cher, risquer gros, perdre des utilisateurs ou du temps). Sans réponse avant l’échéance, une réponse par défaut s’applique, souvent la pire.
+
+- **Ce qui les déclenche** : l’état de la partie. Grosse panne selon la fiabilité de l’hébergement, la charge, la dette et les machines en panne ; fuite de données selon l’époque, la dette et les bugs (moins après un audit) ; bad buzz selon la satisfaction, l’agacement face à la publicité et les bugs ; départ d’un pilier selon le moral et l’ancienneté ; procès en brevet (à partir de 2002) ou sur les données personnelles (2006, RGPD en 2018) ; enquête de presse ; régie qui coupe ses tarifs ; client d’une brique qui renégocie.
+- **Concurrents qui agissent** : guerre des prix, copie de ta fonctionnalité phare, rachat d’un concurrent par un autre, concurrent au bord de la faillite, offre de rachat hostile. Chacun passe dans les actualités.
+- **Bonnes surprises** : vague de tendance, article élogieux, partenariat (revenus pendant un an), investisseur intéressé (une vraie offre dans les finances), prix de l’innovation.
+- **Krachs datés** : avril 2000, septembre 2008, mai 2022 ; tenir, couper les coûts, attaquer pendant que les autres reculent ou baisser les salaires.
+- **Rythme** : rien pour un fondateur seul avec un petit produit ; puis une crise tous les deux à trois mois, plus souvent pour une grosse société et en mode Difficile ; jamais plus de deux à la fois, au plus une grave. Une société à court de trésorerie (moins de deux mois de coûts) ne reçoit que des bonnes surprises : le jeu n’enfonce pas un joueur à terre.
+- **Écran** : une crise grave arrête le temps et affiche sa carte (« Décider plus tard » la laisse attendre) ; une crise mineure est un simple message, puis un rappel sous la barre du temps. Le journal des crises garde la décision prise et son bilan mesuré (argent, utilisateurs, réputation).
+
 ## Ordre de développement
 
 1. Métiers (en cours).

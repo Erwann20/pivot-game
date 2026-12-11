@@ -1,6 +1,6 @@
 // The engine entry points: create a game, advance it hour by hour, apply the player's commands.
 // Everything here mutates the GameState in place; the UI store (src/game) handles re-rendering and saving.
-import type { Command, CommandResult } from './core/commands';
+import type { Command, CommandResult, WorldCommand } from './core/commands';
 import { fail } from './core/commands';
 import { makeCtx, type System } from './core/ctx';
 import type { Difficulty, GameData, GameState, Id, Look, SkillMap } from './core/types';
@@ -13,9 +13,10 @@ import { handleProductCommand, productsSystem } from './systems/products';
 import { handleTeamCommand, teamSystem } from './systems/team';
 import { handleWorldCommand, worldSystem } from './systems/world';
 import { handleInfraCommand, infraSystem } from './systems/infra';
+import { crisesSystem, handleCrisisCommand, isCrisisCommand } from './systems/crises';
 
 /** hour and day order: work first, then what it produces, then the market, money and the world */
-const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem];
+const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem];
 /** month order: finance first, it books the recurring costs and closes the previous month */
 const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem];
 
@@ -140,7 +141,9 @@ export function dispatch(s: GameState, cmd: Command, data: GameData = DATA): Com
     case 'finance':
       return handleFinanceCommand(s, ctx, cmd as Extract<Command, { type: `finance/${string}` }>);
     case 'world':
-      return handleWorldCommand(s, ctx, cmd as Extract<Command, { type: `world/${string}` }>);
+      // crises (systems/crises) share the world's prefix
+      if (isCrisisCommand(cmd)) return handleCrisisCommand(s, ctx, cmd);
+      return handleWorldCommand(s, ctx, cmd as WorldCommand);
     case 'infra':
       return handleInfraCommand(s, ctx, cmd as Extract<Command, { type: `infra/${string}` }>);
   }

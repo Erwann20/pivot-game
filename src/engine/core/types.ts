@@ -3,6 +3,7 @@
 // Money is in euros (numbers, rounded only for display). Days count from 1 January 2000 (day 0, a Saturday).
 
 import type { HostState, InfraState } from './infraTypes';
+import type { CrisesState } from './crisisTypes';
 
 export type Id = string;
 
@@ -666,6 +667,8 @@ export interface GameState {
   infra?: InfraState;
   /** added by the ecosystem system: regulators' inquiries and memory of the notices; absent in older saves */
   ecosystem?: EcosystemState;
+  /** added by the crises system: crises open and past, their lasting effects; absent in older saves */
+  crises?: CrisesState;
   /** added by the team system (organisation, org.ts): heads of domain, their decisions, the founder's load alerts;
    *  absent in older saves */
   org?: OrgState;

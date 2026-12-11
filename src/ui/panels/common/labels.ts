@@ -78,6 +78,7 @@ export const LEDGER_LINES: { key: string; label: string; pnl: boolean; in: boole
   { key: 'recruiting', label: 'Recrutement', pnl: true, in: false },
   { key: 'training', label: 'Formation', pnl: true, in: false },
   { key: 'interest', label: 'Intérêts d’emprunt', pnl: true, in: false },
+  { key: 'crises', label: 'Crises et imprévus', pnl: true, in: false },
   { key: 'other', label: 'Divers', pnl: true, in: false },
   { key: 'equity', label: 'Apports en capital', pnl: false, in: true },
   { key: 'loanIn', label: 'Prêts reçus', pnl: false, in: true },
