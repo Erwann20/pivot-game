@@ -21,6 +21,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   support: 'Support',
   manager: 'Manager',
   product: 'Chef de produit',
+  sysadmin: 'Administrateur système',
 };
 
 /** « Recruter un support », for the buttons that lead to a job post */
@@ -33,6 +34,7 @@ export const ROLE_HIRE: Record<Role, string> = {
   support: 'Recruter un support',
   manager: 'Recruter un manager',
   product: 'Recruter un chef de produit',
+  sysadmin: 'Recruter un administrateur système',
 };
 
 export const SENIORITY_LABEL: Record<Seniority, string> = { junior: 'Junior', confirmed: 'Confirmé', senior: 'Senior' };

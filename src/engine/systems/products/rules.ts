@@ -17,6 +17,13 @@ export const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 /** capacity of the reference stack (PHP 4 + MySQL), used to scale the hosting capacity by the stack */
 const REF_LANG_CAPACITY = 15;
 const REF_DB_CAPACITY = 20;
+/** loaded servers answer slowly before they break down: 0 up to a load of 0.8, 1 at 1.2 (quality and conversion fall) */
+export function slowdown(p: Product): number {
+  return p.stage === 'live' ? clamp((p.load - 0.8) / 0.4, 0, 1) : 0;
+}
+/** quality points and share of the new users lost to a fully slow product */
+export const SLOW_QUALITY = 8;
+export const SLOW_CONVERSION = 0.25;
 /** load above which the player is warned, and below which the warning is re-armed */
 export const LOAD_WARN = 0.85;
 export const LOAD_REARM = 0.7;
@@ -36,13 +43,19 @@ export function featureDef(data: GameData, p: Product, featureId: Id): FeatureDe
 
 // ——— infrastructure ———
 
-/** active users one server (or hosting plan) handles with this product's stack */
-export function usersPerServer(data: GameData, p: Product): number {
-  const hosting = findTech(data, p.stack.hosting);
+/** how many more users than the reference stack (PHP 4 + MySQL) each machine handles: language, database, performance
+ *  work, inventions (also read by the infra system) */
+export function stackFactor(data: GameData, p: Product): number {
   const lang = findTech(data, p.stack.lang);
   const db = findTech(data, p.stack.db);
   const stack = Math.sqrt(((lang?.capacity ?? REF_LANG_CAPACITY) / REF_LANG_CAPACITY) * ((db?.capacity ?? REF_DB_CAPACITY) / REF_DB_CAPACITY));
-  return (hosting?.capacity ?? 0) * 1000 * stack * perfFactor(p) * inventionEffects(data, p).capacity;
+  return stack * perfFactor(p) * inventionEffects(data, p).capacity;
+}
+
+/** active users one server (or hosting plan) handles with this product's stack */
+export function usersPerServer(data: GameData, p: Product): number {
+  const hosting = findTech(data, p.stack.hosting);
+  return (hosting?.capacity ?? 0) * 1000 * stackFactor(data, p);
 }
 
 /** active users the product's servers handle */
@@ -67,6 +80,8 @@ export function licenceCost(data: GameData, stack: Record<TechCategory, Id>): nu
 
 export function computeLoad(data: GameData, p: Product): number {
   if (p.stage !== 'live') return 0;
+  // on the company's infrastructure (systems/infra): the load of the bottleneck machine role
+  if (p.host && p.hostState) return p.hostState.load;
   const cap = capacity(data, p);
   return cap > 0 ? p.users / cap : p.users > 0 ? 9.99 : 0;
 }
@@ -152,7 +167,7 @@ export function qualityTarget(s: GameState, data: GameData, p: Product): number 
   const careful = built.length ? built.filter((f) => f.mode === 'careful').length / built.length : 1;
   const bugPenalty = 30 * (1 - Math.exp(-p.bugs / 20));
   const debtPenalty = p.debt * 0.15;
-  const downPenalty = (p.downtime ?? 0) * 35;
+  const downPenalty = (p.downtime ?? 0) * 35 + slowdown(p) * SLOW_QUALITY;
   // users left without any support see a worse product; good support lifts it a little
   const support = p.stage === 'live' ? 10 * supportCoverage(p) - 6 : 0;
   const invented = inventionEffects(data, p, s.lab).quality;
@@ -182,7 +197,7 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     audience: type ? featureAudience(type, p) : 0,
     satisfaction: p.ops?.satisfaction,
     awareness: p.ops?.awareness ?? 0,
-    conversion: 1 + REDESIGN_CONVERSION * (p.redesign ?? 0),
+    conversion: (1 + REDESIGN_CONVERSION * (p.redesign ?? 0)) * (1 - SLOW_CONVERSION * slowdown(p)),
     marketingReturn: BASIC_MARKETING,
   };
 }

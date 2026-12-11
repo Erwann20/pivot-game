@@ -4,6 +4,8 @@ import type { System } from '../../core/ctx';
 import type { GameData, GameState } from '../../core/types';
 import { productsDay, productsHour, productsMonth } from './life';
 import { serverMonthlyCost } from './rules';
+import { platformEffects } from '../platforms/effects';
+import { infraMonthlyCost } from '../infra/rules';
 
 export const productsSystem: System = {
   id: 'products',
@@ -18,9 +20,11 @@ export { handleProductCommand } from './commands';
  *  points: work points produced this hour per skill (1 point = 1 hour of a skill-5 person in good shape). */
 export { applyWork } from './work';
 
-/** monthly cost of every server of every open product (hosting + per-server licences), € — billed by the finance at the month close */
+/** monthly cost of every server of every open product (hosting + per-server licences), plus the infrastructure (rents,
+ *  electricity, bandwidth, cloud: systems/infra), platform effects applied, € — billed by the finance at the month close */
 export function monthlyServerCost(s: GameState, data: GameData): number {
-  return s.products.reduce((a, p) => (p.stage === 'closed' ? a : a + p.servers * serverMonthlyCost(data, p)), 0);
+  const offers = s.products.reduce((a, p) => (p.stage === 'closed' || p.host ? a : a + p.servers * serverMonthlyCost(data, p) * platformEffects(s, data, p).serverCost), 0);
+  return offers + infraMonthlyCost(s, data);
 }
 
 /** monthly marketing budget of the live products, € — billed by the finance at the month close */

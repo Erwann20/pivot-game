@@ -28,6 +28,7 @@ export const ROLE_NAMES: Record<Role, string> = {
   support: 'support',
   manager: 'manager',
   product: 'chef de produit',
+  sysadmin: 'administrateur système',
 };
 
 /** first weekday on or after a day */
@@ -54,6 +55,7 @@ const AFFINITY: Partial<Record<Role, Partial<SkillMap>>> = {
   manager: { sales: 2, dev: 1 },
   product: { design: 2, sales: 1, dev: 1 },
   sales: { management: 1 },
+  sysadmin: { sales: 1 },
 };
 
 /** day the first candidates of a post arrive: the channel's delay, shortened by recruiting effort (at most by half) */

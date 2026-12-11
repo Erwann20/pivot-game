@@ -12,6 +12,7 @@ import { pilotPass } from './pilot';
 import { adviseQueues, incidentDowntime, opsDay } from './ops';
 import { campaignsCredit, campaignsDay } from './campaigns';
 import { dealsDay, openLeads } from './deals';
+import { OFFER_PLAN_CAP } from '../infra/rules';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -36,7 +37,7 @@ export function productsHour(s: GameState, ctx: Ctx): void {
     const alerts = (p.alerts ??= {});
     if (alerts.outage === undefined || s.clock.day - alerts.outage >= OUTAGE_COOLDOWN) {
       alerts.outage = s.clock.day;
-      ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). Ajoute des serveurs.`, 'product', { tab: 'produits', id: p.id });
+      ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). ${p.host || p.servers >= OFFER_PLAN_CAP ? 'Renforce son infrastructure.' : 'Ajoute des serveurs.'}`, 'product', p.host || p.servers >= OFFER_PLAN_CAP ? { tab: 'produits', id: `infra:product:${p.id}` } : { tab: 'produits', id: p.id });
       ctx.log(`Panne de ${p.name}, serveurs saturés`, 'product');
     }
   }
@@ -163,6 +164,10 @@ function saturation(s: GameState, ctx: Ctx, p: Product): void {
   }
   if (p.load >= LOAD_WARN && alerts.saturation === undefined) {
     alerts.saturation = s.clock.day;
-    ctx.notify(`Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: p.id });
+    // infra: on the company's machines, or a hosting offer at its limit, the advice leads to the Infrastructure screen
+    const infra = !!p.host || p.servers >= OFFER_PLAN_CAP;
+    ctx.notify(infra
+      ? `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ${p.host ? 'ajoute une machine' : `ton offre d’hébergement est au maximum, installe ${p.name} sur ta propre infrastructure`} avant la panne.`
+      : `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: infra ? `infra:product:${p.id}` : p.id });
   }
 }

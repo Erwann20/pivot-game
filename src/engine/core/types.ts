@@ -2,6 +2,8 @@
 // The whole game state is plain JSON (no classes, Maps, functions or Dates) so it can be saved as is.
 // Money is in euros (numbers, rounded only for display). Days count from 1 January 2000 (day 0, a Saturday).
 
+import type { HostState, InfraState } from './infraTypes';
+
 export type Id = string;
 
 export type Skill = 'dev' | 'design' | 'sales' | 'management';
@@ -10,7 +12,9 @@ export type SkillMap = Record<Skill, number>;
 
 export type Role = 'founder' | 'developer' | 'designer' | 'sales' | 'marketing' | 'support' | 'manager'
   /** product manager (product board): runs the board of a few products on autopilot */
-  | 'product';
+  | 'product'
+  /** infra: system administrator, keeps the machines running (maintenance, repairs, upgrades, server incidents) */
+  | 'sysadmin';
 export type Seniority = 'junior' | 'confirmed' | 'senior';
 export type Difficulty = 'normal' | 'hard';
 
@@ -52,7 +56,9 @@ export type Task =
   /** products system (campaigns): prepares and steers the marketing campaigns of a product */
   | { kind: 'marketing'; productId: Id }
   /** team system (roles): the founder leads the company (investors, partners, press, senior hires); founder only */
-  | { kind: 'lead' };
+  | { kind: 'lead' }
+  /** infra: installs, repairs, upgrades and maintains the machines, moves the products between hosts */
+  | { kind: 'infra' };
 
 export interface Person {
   id: Id;
@@ -288,6 +294,10 @@ export interface Product {
   deals?: Deal[];
   /** added by the products system (board): visual redesign level 0 to 3 (designers), raises conversion */
   redesign?: number;
+  /** added by the infra system: where the product runs (InfraSite id or 'cloud'); absent = its hosting offer (servers) */
+  host?: Id;
+  /** added by the infra system: load and reliability on that host, refreshed every hour */
+  hostState?: HostState;
 }
 
 /** what the users of a live product ask of the team, and how they feel (products system, ops.ts) */
@@ -572,6 +582,8 @@ export interface GameState {
   lab?: InnovationLab;
   /** added by the team system (roles): what each role brought in the last closed month (one line per role) */
   teamReport?: TeamReport;
+  /** added by the infra system: sites, machines, moves; absent in older saves (every product on its hosting offer) */
+  infra?: InfraState;
 }
 
 export interface TeamReport {

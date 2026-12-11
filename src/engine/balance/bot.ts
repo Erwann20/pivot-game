@@ -24,6 +24,8 @@ import {
 } from '../systems/products';
 import { yearOf } from '../core/util';
 import type { InventionAngle } from '../core/types';
+import { infraBotDay } from './infraBot';
+import { infraOf } from '../systems/infra';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -117,7 +119,7 @@ export const HIRE_PLANS: Record<Strategy, Role[]> = {
   solo: [],
   prudent: ['developer', 'support', 'marketing', 'sales', 'designer', 'developer', 'support', 'manager', 'developer', 'marketing', 'developer', 'designer'],
   inventor: ['developer', 'designer', 'support', 'marketing', 'sales', 'developer', 'manager', 'support', 'developer', 'designer', 'developer', 'marketing'],
-  aggressive: ['developer', 'developer', 'support', 'product', 'designer', 'marketing', 'sales', 'developer', 'manager', 'support', 'developer', 'designer'],
+  aggressive: ['developer', 'developer', 'support', 'product', 'designer', 'marketing', 'sales', 'sysadmin', 'developer', 'manager', 'support', 'developer'],
   balanced: ['developer', 'support', 'designer', 'marketing', 'sales', 'developer', 'manager', 'support'],
   devs: ['developer', 'developer', 'developer', 'developer', 'developer', 'developer', 'developer', 'developer'],
 };
@@ -146,6 +148,8 @@ export function pressingRole(s: GameState): Role | null {
     marketing: count('marketing') ? 0 : (p.ops?.satisfaction ?? 0) >= 60 && waitDays(p) < 2 ? 1 : 0.3,
     designer: count('designer') ? 0 : p.quality < 65 ? 0.8 : 0.4,
     manager: count('manager') === 0 && staff >= 5 ? 1.5 : 0,
+    // infra: a system administrator once the company runs a dozen machines of its own
+    sysadmin: count('sysadmin') === 0 && infraOf(s).machines.filter((m) => !m.rented).length >= 12 ? 0.9 : 0,
   };
   const best = (Object.entries(score) as [Role, number][]).sort((a, b) => b[1] - a[1])[0];
   return best && best[1] >= 0.5 ? best[0] : null;
@@ -238,7 +242,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       const r = run(s, { type: 'product/planCard', productId: p.id, kind: 'bugs' }, data);
       if (r.ok && r.id) run(s, { type: 'product/moveCard', productId: p.id, cardId: r.id, to: 'top' }, data);
     }
-    if (p.load > 0.85) run(s, { type: 'product/addServer', productId: p.id }, data);
+    if (p.load > 0.85 && !p.host) run(s, { type: 'product/addServer', productId: p.id }, data);
     // marketing: campaigns when someone from marketing is there, else the basic budget
     const monthly = Math.round((fastHiring(strategy) ? 3000 : 800) * countryScale(s, data).money);
     if (has('marketing')) {
@@ -262,6 +266,11 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   // work: everyone at their craft. Developers on the board (bugs when many), designers on the board, support on the
   // tickets, marketing on the campaigns, sales on the pipeline; the founder on what presses most; a product manager
   // leads the board on autopilot
+  // infrastructure: at the hosting offer's limit, the bot moves to its own machines and keeps them up (infraBot.ts);
+  // without a system administrator, a developer spends the day on them when work waits
+  const infraBusy = p.stage === 'live' && infraBotDay(s, data, fastHiring(strategy));
+  const hasSysadmin = s.people.some((x) => x.role === 'sysadmin' && x.hiredDay <= s.clock.day);
+  let infraDev = infraBusy && !hasSysadmin ? s.people.find((x) => x.role === 'developer' && x.hiredDay <= s.clock.day) : undefined;
   const lead = s.people.find((x) => x.role === 'product');
   const devsOnSupport = strategy === 'devs' && p.stage === 'live' && waitDays(p) >= 5 && (p.ops?.tickets ?? 0) >= 30;
   let supportDev = devsOnSupport ? s.people.find((x) => x.role === 'developer' && x.hiredDay <= s.clock.day) : undefined;
@@ -291,6 +300,9 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       case 'manager':
         task = { kind: 'recruiting' };
         break;
+      case 'sysadmin':
+        task = { kind: 'infra' };
+        break;
       default: {
         const fixer = !auto && p.bugs > 25 && person.role === 'developer';
         task = fixer ? { kind: 'bugs', productId: p.id } : { kind: 'board', productId: p.id };
@@ -298,6 +310,9 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
         if (person === supportDev) {
           task = { kind: 'support', productId: p.id };
           supportDev = undefined;
+        } else if (person === infraDev) {
+          task = { kind: 'infra' };
+          infraDev = undefined;
         }
       }
     }
