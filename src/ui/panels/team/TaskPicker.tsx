@@ -6,6 +6,7 @@ import type { GameState, Person, SkillMap, Task } from '../../../engine/core/typ
 import { availableTechs } from '../../../engine/core/techs';
 import { formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
+import { infraBacklog, infraOf } from '../../../engine/systems/infra';
 import { activeCampaigns, boardCards, boardTaskFor, cardStarted, cardTitle, cardWork, openLeads, remainingOf, waitDays } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
 import { Chip } from '../../kit';
@@ -93,6 +94,7 @@ export function TaskPicker({ g, person: p }: { g: GameState; person: Person }) {
           {p.founder && row('lead', { kind: 'lead' }, 'Diriger la société', ['Investisseurs, partenaires, presse, recrutements : ta réputation et la notoriété des produits montent', 'Ton temps vaut plus ici quand l’équipe grandit'], { management: 1, sales: 1 })}
           {row('recruiting', { kind: 'recruiting' }, 'Recrutement', ['Trier les candidatures : plus de candidats et de meilleurs profils'], { management: 1 })}
           {p.role === 'product' && row('pm', { kind: 'pm' }, 'Pilotage des produits', [pmLine(g, p)], { management: 1 })}
+          {(infraOf(g).machines.length > 0 || infraOf(g).moves.length > 0 || p.role === 'sysadmin') && row('infra', { kind: 'infra' }, 'Infrastructure : machines et serveurs', [infraLine(g), p.role === 'sysadmin' ? 'Son métier : 1,6 fois plus rapide sur les machines' : ''], { dev: 1 })}
         </div>
       </Section>
       <Section title="Se former">
@@ -131,6 +133,12 @@ function campaignLine(p: GameState['products'][number]): string {
   if (!a.length) return 'Aucune campagne : notoriété du produit';
   const prep = a.filter((c) => c.status === 'prep').length;
   return `${a.length} campagne${a.length > 1 ? 's' : ''}${prep ? `, dont ${prep} à préparer` : ''}`;
+}
+
+function infraLine(g: GameState): string {
+  const b = infraBacklog(g);
+  const h = Math.round(b.jobs + b.moves + b.care);
+  return h ? `Installations, réparations, déménagements, entretien : ${formatNumber(h)} h en attente` : 'Rien en attente : entretien courant des machines';
 }
 
 function leadsLine(g: GameState): string {

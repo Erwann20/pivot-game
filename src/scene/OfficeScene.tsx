@@ -13,6 +13,7 @@ import { layoutFor } from './layouts';
 import { eveningOf, Lights } from './Lights';
 import { ActorView, Cat, Desks, DeskView, Room, Screens } from './Office';
 import { officeView, type Actor } from './people';
+import { ServerRoom } from './serverRoom';
 import './scene.css';
 
 export interface OfficeSceneProps {
@@ -77,6 +78,7 @@ export default function OfficeScene({ selected, onSelect, inset, onRecruit, onCa
           <Desks layout={layout} desks={view.desks} />
           <Screens layout={layout} desks={view.desks} />
           <Cat layout={layout} />
+          <ServerRoom layout={layout} />
           {view.desks.map((d) => (
             <DeskView key={`${layout.id}:${d.index}`} desk={d} selected={!!d.owner && d.owner === selected} detail={detail} onSelect={onSelect} onRecruit={onRecruit} />
           ))}

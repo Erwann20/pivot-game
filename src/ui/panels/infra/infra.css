@@ -1,0 +1,38 @@
+/* Infrastructure screen: the room grid (44 px cells at least), rack slots, load bars by role. */
+
+.if-gridwrap { overflow-x: auto; margin: 0 -14px; padding: 2px 14px 6px; scrollbar-width: thin; }
+.if-grid { display: grid; gap: 6px; width: max-content; }
+.if-cell {
+  width: 56px; height: 56px; min-width: 44px; min-height: 44px; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10px; font-weight: 800; line-height: 1; position: relative;
+  background: var(--track); color: var(--muted); border: 2px dashed var(--line);
+}
+.if-cell.rack { background: #4f4a6e; color: #fff; border: 2px solid #4f4a6e; }
+.if-cell.cooling { background: #dff1ff; color: #1f5f8a; border: 2px solid #b9dcf5; }
+.if-cell.ups { background: #fff1cf; color: #8a5a00; border: 2px solid #f3d790; }
+.if-cell.sel { outline: 3px solid var(--accent); outline-offset: 2px; }
+.if-cell.target { border-color: var(--accent); color: var(--accent); background: var(--soft); }
+.if-cell.hot::after, .if-cell.broken::after {
+  content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 99px; background: var(--warn);
+}
+.if-cell.broken::after { background: var(--bad); }
+.if-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 700px) {
+  .if-cell { width: 64px; height: 64px; }
+}
+
+/* the slots of a rack, as a short column of dots */
+.if-slots { display: grid; grid-template-columns: repeat(4, 6px); gap: 2px; }
+.if-slots > span { width: 6px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.if-slots > span.on { background: #5dff8f; }
+.if-slots > span.busy { background: #ffcf4a; }
+.if-slots > span.off { background: #ff6b6b; }
+
+.if-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.if-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.if-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+.if-role { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.if-role > .k-bar { grid-column: 1 / -1; }
+.if-role.bottleneck .pn-name { color: var(--bad); }

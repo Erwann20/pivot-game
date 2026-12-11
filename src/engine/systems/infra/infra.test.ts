@@ -136,7 +136,7 @@ describe('infrastructure', () => {
     const before = p.outageHours ?? 0;
     simulateDays(s, 10);
     // without a UPS the breaker trips about one day in three
-    expect((p.outageHours ?? 0) - before + p.downtime).toBeGreaterThan(0);
+    expect((p.outageHours ?? 0) - before + (p.downtime ?? 0)).toBeGreaterThan(0);
   });
 
   it('old, hot and overloaded machines fail more often; two machines per role avoid the cut', () => {

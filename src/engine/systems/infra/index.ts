@@ -15,3 +15,4 @@ export const infraSystem: System = {
 export { handleInfraCommand } from './commands';
 export { breakMachine, finishMove, infraBacklog, infraWork, machineName, refreshInfra, servedBy } from './life';
 export * from './rules';
+export { offerFull, sysadminOutlook } from './advice';

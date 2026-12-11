@@ -73,6 +73,7 @@ export const LEDGER_LINES: { key: string; label: string; pnl: boolean; in: boole
   { key: 'salaries', label: 'Salaires', pnl: true, in: false },
   { key: 'rent', label: 'Loyer', pnl: true, in: false },
   { key: 'servers', label: 'Serveurs', pnl: true, in: false },
+  { key: 'infra', label: 'Matériel informatique', pnl: true, in: false },
   { key: 'marketing', label: 'Marketing', pnl: true, in: false },
   { key: 'recruiting', label: 'Recrutement', pnl: true, in: false },
   { key: 'training', label: 'Formation', pnl: true, in: false },

@@ -1,6 +1,7 @@
 // List of the company's products, with their stage, users, revenue, quality and alerts.
 import type { GameState } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
+import { infraOf } from '../../../engine/systems/infra';
 import { store } from '../../../game/store';
 import { Btn, Chip, Tile } from '../../kit';
 import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
@@ -26,6 +27,17 @@ export function ProductList({ g }: { g: GameState }) {
           <p className="pn-title">Ton premier produit</p>
           <Empty>Choisis un type de site, une pile technique et les fonctionnalités de départ. Ensuite, affecte-toi dessus depuis sa fiche pour le développer.</Empty>
         </Section>
+      )}
+      {g.products.some((p) => p.stage === 'live') && (
+        <button className="k-card" style={{ textAlign: 'left' }} onClick={() => store.open('produits', 'infra')} aria-label="Ouvrir l’infrastructure">
+          <div className="k-between">
+            <div className="pn-col pn-min0" style={{ gap: 2 }}>
+              <span className="pn-name">Infrastructure</span>
+              <span className="k-muted pn-ellipsis">{infraSummary(g)}</span>
+            </div>
+            <Icon name="chevron" size={18} />
+          </div>
+        </button>
       )}
       {products.map((p) => {
         const type = productType(p.typeId);
@@ -70,6 +82,14 @@ export function ProductList({ g }: { g: GameState }) {
       })}
     </Screen>
   );
+}
+
+/** one line on the machines: how many, how many down, or where the products run */
+function infraSummary(g: GameState): string {
+  const infra = infraOf(g);
+  const broken = infra.machines.filter((m) => m.broken).length;
+  if (!infra.machines.length) return 'Tes produits tournent sur une offre d’hébergement';
+  return `${infra.machines.length} machine${infra.machines.length > 1 ? 's' : ''}${broken ? `, ${broken} en panne` : ''} · ${infra.sites.length} site${infra.sites.length > 1 ? 's' : ''}`;
 }
 
 function Mini({ label, value }: { label: string; value: string }) {

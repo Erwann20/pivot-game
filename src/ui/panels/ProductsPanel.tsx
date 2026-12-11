@@ -1,6 +1,7 @@
 // Panel « produits »: list · new (creation in 3 steps) · <productId> (product sheet) · <productId>:features (add features) ·
 // <productId>:board (product board) · <productId>:invent (invent a feature) · <productId>:research (breakthrough innovations) ·
-// <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts).
+// <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
+// infra, infra:site:<id>, infra:machine:<id>, infra:product:<id> (the Infrastructure screen, src/ui/panels/infra).
 import type { GameState } from '../../engine/core/types';
 import { useStore } from '../../game/store';
 import { AddFeatures } from './products/AddFeatures';
@@ -12,9 +13,11 @@ import { Invent } from './products/Invent';
 import { Research } from './products/Research';
 import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
+import { InfraView } from './infra/InfraView';
 
 export function ProductsView({ g, sub }: { g: GameState; sub: string | null }) {
   if (sub === 'new') return <CreateProduct g={g} />;
+  if (sub === 'infra' || sub?.startsWith('infra:')) return <InfraView g={g} sub={sub} />;
   if (sub) {
     const [id, part] = sub.split(':');
     const product = g.products.find((p) => p.id === id);
