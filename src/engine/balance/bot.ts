@@ -316,7 +316,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   // the prudent player only hires when 9 months of runway remain with the new salary
   const affordable = () => {
     const burn = monthlyCosts(s, data) + HIRE_SALARY - monthlyRevenue(s);
-    return burn <= 0 || s.company.cash / burn > 9;
+    return burn <= 0 || s.company.cash / burn > 6;
   };
   const wanted = () => s.people.length < maxTeam && (fastHiring(strategy) || !!opts.plus || affordable());
   const role = nextRole(s, strategy, opts);

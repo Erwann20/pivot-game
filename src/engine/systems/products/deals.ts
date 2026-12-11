@@ -21,7 +21,7 @@ export const DEAL_KINDS: Record<Deal['kind'], { name: string; plural: string; wo
 /** users from which key accounts look at the product */
 export const KEY_USERS = 20000;
 /** signed contracts can add at most this share of the automatic revenue (the next ones are worth less) */
-export const CONTRACT_CAP = 0.8;
+export const CONTRACT_CAP = 0.5;
 /** days a lead waits before going elsewhere */
 const LEAD_DAYS: [number, number] = [30, 45];
 /** deals kept in the history */

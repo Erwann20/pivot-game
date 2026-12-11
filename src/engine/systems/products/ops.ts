@@ -11,7 +11,7 @@ import { craftMul } from './crafts';
 
 /** support requests per day for 1 000 users (before the revenue model, bugs and outages); grows a bit slower than the
  *  users (TICKETS_EXP): a big product has a help page and a community */
-export const TICKETS_PER_K = 1.1;
+export const TICKETS_PER_K = 0.95;
 export const TICKETS_EXP = 0.9;
 /** tickets one support point answers (1 point = 1 hour of a person with sales 5) */
 export const TICKETS_PER_POINT = 3;
@@ -21,7 +21,7 @@ export const GIVE_UP = 0.06;
 export const LEAVE_PER_ABANDON = 0.4;
 /** bugs reported per day by 1 000 users (more with debt); grows like the square root of the users (the same bugs are
  *  reported many times) */
-export const BUGS_PER_K = 0.25;
+export const BUGS_PER_K = 0.15;
 /** chance of a server incident per day for 1 000 users (more when the servers are loaded); square root of the users */
 export const INCIDENTS_PER_K = 0.02;
 /** dev points to solve an incident */

@@ -23,7 +23,7 @@ export const SALES_USERS = 5;
 /** return of the basic advertising budget (no marketer, no campaign) compared with a steered campaign at the era's cost */
 export const BASIC_MARKETING = 0.6;
 /** organic discovery multiplier at full notoriety: 1 + AWARENESS_GAIN */
-export const AWARENESS_GAIN = 1.8;
+export const AWARENESS_GAIN = 1.3;
 
 // ——— lookups ———
 
