@@ -6,6 +6,7 @@ import type { GameState, Person, Product, ProductOps, Role } from '../../core/ty
 import { clamp, formatNumber, monthIndex } from '../../core/util';
 import { recordOutput } from '../team/output';
 import { craftMul } from './crafts';
+import { featureMood, moneyMood } from './featureSignals';
 
 // ——— tuning ———
 
@@ -83,7 +84,8 @@ export function openIncidents(p: Product): number {
 export function satisfactionTarget(p: Product): number {
   const wait = waitDays(p);
   const incidents = Math.min(3, openIncidents(p));
-  return clamp(0.6 * p.quality + 36 - 34 * (1 - Math.exp(-wait / 4)) - 7 * incidents + 2 * (p.redesign ?? 0), 3, 100);
+  // living features (improved or rebuilt: up, worn: down) and monetization (ad pressure, strict free tier: down)
+  return clamp(0.6 * p.quality + 36 - 34 * (1 - Math.exp(-wait / 4)) - 7 * incidents + 2 * (p.redesign ?? 0) + featureMood(p) + moneyMood(p), 3, 100);
 }
 
 /** support coverage 0..1 from the wait (1 = answered the same day) */

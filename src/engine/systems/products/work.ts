@@ -5,6 +5,7 @@ import { SKILLS } from '../../core/types';
 import { clamp } from '../../core/util';
 import { featureDef, missingCore } from './rules';
 import { finishCard } from './board';
+import { featureWentLive } from './featureLife';
 import { inventionLive, noteCraft } from './invent';
 import { inventionOf } from './invent-rules';
 import { researchDone } from './innovations';
@@ -188,6 +189,7 @@ function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): v
   const inv = inventionOf(p, f.id);
   if (inv?.research && researchDone(s, ctx, p, inv) === 'failed') return;
   f.status = 'live';
+  featureWentLive(s, p, f);
   const name = featureDef(ctx.data, p, f.id)?.name ?? f.id;
   if (inv && inventionLive(s, ctx, p, inv)) return;
   if (p.stage === 'live') {

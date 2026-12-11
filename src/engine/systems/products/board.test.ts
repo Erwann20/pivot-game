@@ -153,7 +153,7 @@ describe('product board: cards and priorities', () => {
 });
 
 describe('product board: improvements, fixes, refactoring, performance', () => {
-  it('improves a live feature to levels 2 and 3, for less work and some more value', () => {
+  it('improves a live feature level by level up to 5, for less work and some more value', () => {
     const s = game();
     const p = launched(s);
     const type = productType(DATA, p.typeId)!;
@@ -177,6 +177,13 @@ describe('product board: improvements, fixes, refactoring, performance', () => {
     expect(p.board!.cards.find((c) => c.id === id3)?.level).toBe(3);
     workOn(s, p, { kind: 'card', productId: p.id, cardId: id3 }, { dev: 30, design: 30 }, 10);
     expect(f.level).toBe(3);
+    // living features: up to level 5, each level dearer
+    for (const level of [4, 5]) {
+      const idn = run(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: 'listings' });
+      expect(p.board!.cards.find((c) => c.id === idn)?.level).toBe(level);
+      workOn(s, p, { kind: 'card', productId: p.id, cardId: idn }, { dev: 60, design: 60 }, 10);
+      expect(f.level).toBe(level);
+    }
     const r = dispatch(s, { type: 'product/planCard', productId: p.id, kind: 'improve', featureId: 'listings' });
     expect(r.ok).toBe(false);
   });

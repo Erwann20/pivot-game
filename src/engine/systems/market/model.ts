@@ -139,7 +139,7 @@ export function featureWeight(f: FeatureDef, year: number): number {
 
 /** feature level of each segment for a product, 0..MAX_FEATURE_LEVEL (diminishing returns, see FEATURE_CURVE) */
 export function featureLevels(type: ProductTypeDef, product: Product, year: number): Record<Id, number> {
-  // live feature id -> value multiplier of its level (product board improvements: 1, 1.07, 1.12)
+  // live feature id -> value multiplier of its level (levels 1 to 5 of the product board: 1, 1.15, 1.27, 1.36, 1.42)
   // (a feature designed by a designer is more attractive: POLISH_VALUE)
   const polished = (f: Product['features'][number]) => (f.total.design ?? 0) > 0 && (f.byDesigner ?? 0) >= (f.total.design ?? 0) * 0.5;
   const live = new Map(product.features.filter((f) => f.status === 'live').map((f) => [f.id, (LEVEL_VALUE[f.level ?? 1] ?? 1) * (polished(f) ? POLISH_VALUE : 1)]));
@@ -167,10 +167,11 @@ export function featureAudience(type: ProductTypeDef, product: Product): number 
 
 /** value multiplier of a live feature whose design was done by a designer */
 export const POLISH_VALUE = 1.12;
-/** value multiplier of a live feature by level (index = level), see the product board */
-export const LEVEL_VALUE = [0, 1, 1.07, 1.12];
+/** value multiplier of a live feature by level (index = level 1 to 5), see the product board and featureLife.ts:
+ *  diminishing returns, but each level still shows (+15 %, +12 %, +9 %, +6 %) */
+export const LEVEL_VALUE = [0, 1, 1.15, 1.27, 1.36, 1.42];
 /** improvements can lift a segment's feature level above 1 (everything built), up to this */
-export const MAX_FEATURE_LEVEL = 1.08;
+export const MAX_FEATURE_LEVEL = 1.2;
 
 /** per segment, share of the market's feature value competitors already offer: they adopt a new wave with a lag */
 export function rivalAdoption(type: ProductTypeDef, year: number): Record<Id, number> {

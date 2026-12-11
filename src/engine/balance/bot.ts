@@ -24,6 +24,7 @@ import {
 } from '../systems/products';
 import { yearOf } from '../core/util';
 import type { InventionAngle } from '../core/types';
+import { advertiserContracts, moneySettings } from '../systems/monetization';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -86,14 +87,32 @@ function run(s: GameState, cmd: Command, data: GameData) {
   return dispatch(s, cmd, data);
 }
 
-/** the live feature most worth improving (highest total value), or null */
+/** the live feature most worth improving (highest total value, weighted by its usage), or null */
 function bestImprovement(s: GameState, data: GameData, productId: string): string | null {
   const p = s.products.find((x) => x.id === productId);
   const type = p && data.productTypes.find((t) => t.id === p.typeId);
   if (!p || !type) return null;
-  const value = (id: string) => Object.values(type.features.find((d) => d.id === id)?.value ?? {}).reduce((a, v) => a + v, 0);
+  const used = (id: string) => 0.4 + 1.2 * (p.features.find((f) => f.id === id)?.life?.use ?? 0.5);
+  const value = (id: string) => Object.values(type.features.find((d) => d.id === id)?.value ?? {}).reduce((a, v) => a + v, 0) * used(id);
   const options = p.features.filter((f) => !cardRefusal(s, data, p, 'improve', f.id)).sort((a, b) => value(b.id) - value(a.id));
   return options[0]?.id ?? null;
+}
+
+/** simple monetization settings, like a player who reads the Monetization screen once in a while: sponsored links once
+ *  they exist, the house sales team once advertiser contracts come in, a trial and a yearly plan for a subscription,
+ *  paid boosts for the sellers of a marketplace. The pressure and the price stay at their usual level. */
+function botMoney(s: GameState, data: GameData, p: Product): void {
+  const st = moneySettings(p);
+  const set = (settings: Parameters<typeof moneySettings>[0]['money']) => run(s, { type: 'product/setMonetization', productId: p.id, settings: settings ?? {} }, data);
+  if (p.revenueModel === 'ads') {
+    if (yearOf(s.clock.day) >= 2002 && !st.formats.includes('sponsored')) set({ formats: [...st.formats, 'sponsored'] });
+    const seller = s.people.some((x) => x.role === 'sales' && x.hiredDay <= s.clock.day);
+    if (st.sales === 'network' && seller && advertiserContracts(p, s.clock.day) >= 2) set({ sales: 'house' });
+  } else if (p.revenueModel === 'subscription') {
+    if (st.trialDays !== 14 || st.annual !== 0.2) set({ trialDays: 14, annual: 0.2 });
+  } else if (p.revenueModel === 'commission') {
+    if (!st.options.includes('boost')) set({ options: [...st.options, 'boost'] });
+  }
 }
 
 /** what the bot builds: a product type and its revenue model (default: classifieds with ads) */
@@ -239,6 +258,7 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       if (r.ok && r.id) run(s, { type: 'product/moveCard', productId: p.id, cardId: r.id, to: 'top' }, data);
     }
     if (p.load > 0.85) run(s, { type: 'product/addServer', productId: p.id }, data);
+    botMoney(s, data, p);
     // marketing: campaigns when someone from marketing is there, else the basic budget
     const monthly = Math.round((fastHiring(strategy) ? 3000 : 800) * countryScale(s, data).money);
     if (has('marketing')) {

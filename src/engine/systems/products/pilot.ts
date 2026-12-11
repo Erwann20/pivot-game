@@ -24,7 +24,9 @@ import {
   PERF_WORK,
   REDESIGN_WORK,
   remainingOf,
+  reworkRefusal,
 } from './board';
+import { featureHealth, featureSignal, REWORK_WORK } from './featureLife';
 import { featureBlock, featureDef, typeOf } from './rules';
 import { inventionBenefit, pmInvent } from './invent';
 import { inventionOf } from './invent-rules';
@@ -60,6 +62,8 @@ interface Option {
   level?: number;
   idea?: BoardIdea;
   card?: BoardCard;
+  /** living features: rebuild the feature instead of raising its level */
+  rework?: boolean;
   /** skills the work needs */
   skills: Skill[];
   score: number;
@@ -79,7 +83,7 @@ function valueGain(data: GameData, s: GameState, p: Product, def: FeatureDef, le
 }
 
 /** score of a piece of work for a heading, before the product manager's errors */
-export function workScore(s: GameState, data: GameData, p: Product, heading: Heading, o: Pick<Option, 'kind' | 'featureId' | 'level' | 'idea' | 'card'>): number {
+export function workScore(s: GameState, data: GameData, p: Product, heading: Heading, o: Pick<Option, 'kind' | 'featureId' | 'level' | 'idea' | 'card' | 'rework'>): number {
   const def = o.featureId ? featureDef(data, p, o.featureId) : undefined;
   let benefit = 0;
   let work = 1;
@@ -94,11 +98,22 @@ export function workScore(s: GameState, data: GameData, p: Product, heading: Hea
     }
     case 'improve': {
       if (!def) return 0;
+      // living features: what is used counts more, what disappoints asks for work
+      const sig = featureSignal(p, def.id);
+      const used = 0.4 + 1.2 * sig.use;
+      const own = Object.values(def.work).reduce((a, v) => a + (v ?? 0), 0);
+      if (o.rework || o.card?.rework) {
+        const f = p.features.find((x) => x.id === def.id);
+        const h = f ? featureHealth(s, p, f) : { debt: 0, bugs: 0 };
+        benefit = (0.25 * h.debt + 15 * sig.letdown + 0.5 * Math.min(20, h.bugs)) * used;
+        work = own * REWORK_WORK;
+        break;
+      }
       const level = o.level ?? 2;
       const inv = inventionOf(p, def.id);
-      const gain = LEVEL_VALUE[level] - LEVEL_VALUE[level - 1];
-      benefit = inv ? inventionBenefit(s, data, p, inv, heading) * gain : 100 * valueGain(data, s, p, def, gain);
-      work = Object.values(def.work).reduce((a, v) => a + (v ?? 0), 0) * (IMPROVE_WORK[level] ?? 0.5);
+      const gain = (LEVEL_VALUE[level] ?? 0) - (LEVEL_VALUE[level - 1] ?? 0);
+      benefit = (inv ? inventionBenefit(s, data, p, inv, heading) * gain : 100 * valueGain(data, s, p, def, gain)) * used * (1 + 0.5 * sig.letdown);
+      work = own * (IMPROVE_WORK[level] ?? 0.5);
       break;
     }
     case 'bugs':
@@ -142,14 +157,22 @@ function options(s: GameState, data: GameData, p: Product, heading: Heading): Op
   const year = yearOf(s.clock.day);
   const have = p.features.map((f) => f.id);
   const add = (o: Omit<Option, 'score' | 'skills'>) => {
-    if (out.some((x) => x.kind === o.kind && x.featureId === o.featureId)) return;
-    if (cardRefusal(s, data, p, o.kind, o.featureId)) return;
+    if (out.some((x) => x.kind === o.kind && x.featureId === o.featureId && !!x.rework === !!o.rework)) return;
+    if (o.rework ? reworkRefusal(data, p, o.featureId ?? '') : cardRefusal(s, data, p, o.kind, o.featureId)) return;
     const def = o.featureId ? featureDef(data, p, o.featureId) : undefined;
     out.push({ ...o, skills: skillsOf(def, o.kind), score: workScore(s, data, p, heading, o) });
   };
   for (const idea of b.ideas) add({ kind: idea.kind, featureId: idea.featureId, level: idea.level, idea });
   for (const def of type.features) if (!have.includes(def.id) && !featureBlock(type, def, have, year)) add({ kind: 'feature', featureId: def.id });
   for (const f of p.features) if (f.status === 'live' && featureLevel(f) < MAX_LEVEL) add({ kind: 'improve', featureId: f.id, level: featureLevel(f) + 1 });
+  // living features: rebuild what is used but worn (heavy debt) or disappointing
+  if (p.stage === 'live') {
+    for (const f of p.features) {
+      if (f.status !== 'live' || !f.life || f.life.use < 0.15) continue;
+      const sig = featureSignal(p, f.id);
+      if (featureHealth(s, p, f).debt >= 35 || sig.letdown >= 0.4) add({ kind: 'improve', featureId: f.id, level: featureLevel(f), rework: true });
+    }
+  }
   if (p.bugs >= 5) add({ kind: 'bugs' });
   if (p.debt >= 10) add({ kind: 'debt' });
   // performance also when incidents keep happening (ops: fewer incidents with more performance)
@@ -191,7 +214,7 @@ function errorOf(seed: number, key: string): number {
   return (g - 2) * 1.7320508;
 }
 
-const keyOf = (o: { kind: CardKind; featureId?: string }) => `${o.kind}:${o.featureId ?? ''}`;
+const keyOf = (o: { kind: CardKind; featureId?: string; rework?: boolean }) => `${o.kind}:${o.featureId ?? ''}${o.rework ? ':rework' : ''}`;
 
 /** a product manager's daily pass on a board (weekdays): fills « À faire », sorts the ideas, orders the cards.
  *  Returns the decisions taken, in French. */
@@ -210,7 +233,7 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   }
   const seed = marks.seed;
   const sigma = 1.4 * (1 - judgement(pm));
-  const scoreOf = (o: Pick<Option, 'kind' | 'featureId' | 'level' | 'idea' | 'card'>) =>
+  const scoreOf = (o: Pick<Option, 'kind' | 'featureId' | 'level' | 'idea' | 'card' | 'rework'>) =>
     workScore(s, data, p, heading, o) * urgency(p, o.kind) * Math.exp(sigma * errorOf(seed, keyOf(o)));
   const decisions: string[] = [];
 
@@ -230,7 +253,7 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   const take = (o: Option) => {
     // fast only for new features, on a growth heading, while bugs and debt are low
     const mode = heading === 'growth' && o.kind === 'feature' && p.stage === 'live' && p.debt < 20 && p.bugs < 15 ? 'fast' : 'careful';
-    const r = addCard(s, ctx, p, o.kind, { featureId: o.featureId, mode, by: 'pm', from: o.idea });
+    const r = addCard(s, ctx, p, o.kind, { featureId: o.featureId, mode, by: 'pm', from: o.idea, rework: o.rework });
     pool.splice(pool.indexOf(o), 1);
     if (typeof r !== 'string') decisions.push(`ajoute « ${cardTitle(data, p, r)} »`);
   };
@@ -263,7 +286,7 @@ export function pilotPass(s: GameState, ctx: Ctx, p: Product): string[] {
   const started = mine.filter((c) => !urgentCards.includes(c) && cardStarted(p, c));
   const rest = mine
     .filter((c) => !urgentCards.includes(c) && !started.includes(c))
-    .map((c) => ({ c, score: scoreOf({ kind: c.kind, featureId: c.featureId, level: c.level, card: c }) }))
+    .map((c) => ({ c, score: scoreOf({ kind: c.kind, featureId: c.featureId, level: c.level, card: c, rework: c.rework }) }))
     .sort((a, z) => z.score - a.score)
     .map((x) => x.c);
   b.cards = [...player, ...urgentCards, ...started, ...rest];

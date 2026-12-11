@@ -265,6 +265,13 @@ function QualityCard({ g, product: p }: { g: GameState; product: Product }) {
   );
 }
 
+/** the button to the monetization screen, by revenue model */
+const MONEY_LINK: Record<string, string> = {
+  ads: 'Publicité : formats, régie, ciblage',
+  subscription: 'Formules, essai gratuit, annuel',
+  commission: 'Commission et options des vendeurs',
+};
+
 function MoneyCard({ product: p }: { product: Product }) {
   const type = productType(p.typeId);
   const model = revenueModel(p.revenueModel);
@@ -305,6 +312,11 @@ function MoneyCard({ product: p }: { product: Product }) {
           {priceCmd.error && <Alert>{priceCmd.error}</Alert>}
           {price !== p.price && <Btn onClick={() => priceCmd.run({ type: 'product/setPrice', productId: p.id, price })}>Appliquer {fmtPrice(price)}</Btn>}
         </div>
+      )}
+      {model && (
+        <Btn kind="soft" onClick={() => store.open('produits', `${p.id}:money`)}>
+          {MONEY_LINK[model.id] ?? 'Réglages de monétisation'}
+        </Btn>
       )}
       <div style={{ height: 4 }} />
       <Stepper label="Publicité basique par mois" value={budget} onChange={setBudget} step={250} max={100000} suffix="€" />
