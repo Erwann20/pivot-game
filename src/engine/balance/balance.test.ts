@@ -21,6 +21,8 @@ describe('balance', () => {
         out('année  trésorerie  utilisateurs  revenus/mois  équipe  fortune     qualité  satisf.  contrats  métiers');
         for (const row of r.rows) out([row.year, row.cash, row.users, row.revenue, row.people, row.fortune, row.quality, row.satisfaction, row.contracts].map((v) => String(v).padStart(11)).join(' ') + '  ' + row.roles);
         if (r.inventions || r.innovations.length) out(`inventions en ligne : ${r.inventions} · innovations : ${r.innovations.join(', ') || 'aucune'}`);
+        const k = r.crises;
+        out(`crises : ${k.count} (${k.grave} graves, ${k.good} bonnes surprises, ${k.expired} sans réponse) · bilan direct ${k.money} € et ${k.users} utilisateurs · ${k.ids.join(', ') || 'aucune'}`);
         if (r.brick !== undefined) out(r.brick ? `brique : lancée ${r.brick.launchDay === null ? 'jamais' : formatDate(r.brick.launchDay)} · ${r.brick.clients} clients B2B (${r.brick.contracts} € par mois) · ${r.brick.leads} prospects · ${r.brick.lost} départs ou fins · revenus du dernier mois ${r.brick.revenue} €` : 'brique : jamais commencée');
       }
       if (strategy !== 'passive') {
@@ -29,6 +31,34 @@ describe('balance', () => {
       }
     }, 120000);
   }
+
+  it('crises: how often they come and what they cost, with and without', () => {
+    // same bot, same seeds: a game with crises against the same game without any (flags.calm)
+    out('\ncrises · 5 ans · graines 1 à 3 · même joueur avec et sans crises');
+    out('stratégie    difficulté  graine  crises/an  graves  bonnes  bilan direct €  utilisateurs   trésorerie 2004 (sans)      fortune 2004 (sans)   statut');
+    const byType = new Map<string, { n: number; money: number; users: number }>();
+    for (const strategy of ['prudent', 'aggressive'] as Strategy[]) {
+      for (const difficulty of ['normal', 'hard'] as const) {
+        for (const seed of [1, 2, 3]) {
+          const r = playBot(strategy, seed, 5, DATA, undefined, { difficulty });
+          const calm = playBot(strategy, seed, 5, DATA, undefined, { difficulty, noCrises: true });
+          const k = r.crises;
+          const last = r.rows.at(-1);
+          const lastCalm = calm.rows.at(-1);
+          const years = Math.max(1, r.rows.length);
+          out([strategy.padEnd(12), difficulty.padEnd(10), String(seed).padStart(6), (k.count / years).toFixed(1).padStart(10), String(k.grave).padStart(7), String(k.good).padStart(7), String(k.money).padStart(15), String(k.users).padStart(13), `${last?.cash ?? 0} (${lastCalm?.cash ?? 0})`.padStart(26), `${last?.fortune ?? 0} (${lastCalm?.fortune ?? 0})`.padStart(24), `  ${r.status}`].join(' '));
+          for (const id of k.ids) {
+            const t = byType.get(id) ?? { n: 0, money: 0, users: 0 };
+            t.n++;
+            byType.set(id, t);
+          }
+          // a reasonable player is never driven to bankruptcy by the crises
+          expect(r.status, `${strategy} ${difficulty} ${seed}`).toBe('playing');
+        }
+      }
+    }
+    out('\ncrises par type (toutes les parties ci-dessus) : ' + [...byType.entries()].sort((a, b) => b[1].n - a[1].n).map(([id, t]) => `${id} ${t.n}`).join(' · '));
+  }, 1_800_000);
 
   it('every product type open in 2000, prudent player over 3 years', () => {
     // the catalogue's balance: same player, same marketing, each type with its best paying revenue model

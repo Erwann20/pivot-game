@@ -28,6 +28,8 @@ import { platformBotDay, platformTask, playerBrick } from './platform-bot';
 import { advertiserContracts, moneySettings } from '../systems/monetization';
 import { infraBotDay } from './infraBot';
 import { infraOf } from '../systems/infra';
+import { botCrises, crisisSummary, type CrisisSummary } from './crisisBot';
+import { crisesOf } from '../systems/crises';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -154,6 +156,10 @@ export interface BotOptions {
   plus?: Role;
   /** roles hired after the strategy's plan */
   also?: Role[];
+  /** a game without crises (to measure what they cost) */
+  noCrises?: boolean;
+  /** difficulty of the game (default: normal) */
+  difficulty?: NewGameSetup['difficulty'];
 }
 
 /** the team strategies hire as fast as the aggressive player and spend like it (same pace, different roles) */
@@ -235,6 +241,8 @@ function founderTask(s: GameState, data: GameData, strategy: Strategy, p: Produc
 /** one decision pass, called once per in-game day */
 export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): void {
   if (strategy === 'passive') return;
+  // crises: answered with a simple rule (crisisBot.ts)
+  botCrises(s, data);
   const type = data.productTypes.find((t) => t.id === product.typeId)!;
   if (!s.products.length) {
     run(s, { type: 'product/create', name: 'Troczone', typeId: type.id, stack: { lang: 'php4', db: 'mysql', hosting: 'shared-hosting' }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: product.revenueModel }, data);
@@ -412,11 +420,14 @@ export interface BotReport {
   innovations: string[];
   /** platform strategy: the brick, its launch, clients and contracts at the end, and its revenue over the last month */
   brick?: { launchDay: number | null; clients: number; contracts: number; revenue: number; leads: number; lost: number } | null;
+  /** crises of the game and what they gave */
+  crises: CrisisSummary;
 }
 
 /** plays `years` years with a strategy and returns one line per year */
 export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): BotReport {
-  const s = newGame({ ...BOT_SETUP, seed }, data);
+  const s = newGame({ ...BOT_SETUP, seed, difficulty: opts.difficulty ?? BOT_SETUP.difficulty }, data);
+  if (opts.noCrises) crisesOf(s).flags.calm = 1e9;
   const rows: BotReport['rows'] = [];
   const months: BotReport['months'] = [];
   let hireDay: number | null = null;
@@ -442,7 +453,7 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   const innovations = all.filter((x) => x.innovationId).map((x) => `${x.innovationId}${s.lab?.states[x.innovationId!]?.by === 'player' ? ' (inventée)' : ''}`);
   const b = playerBrick(s);
   const brick = b ? { launchDay: b.launchDay, clients: (b.deals ?? []).filter((d) => d.status === 'won').length, contracts: Math.round(contractRevenue(b, s.clock.day)), revenue: Math.round(b.history.at(-1)?.revenue ?? 0), leads: (b.deals ?? []).filter((d) => d.status === 'lead').length, lost: (b.deals ?? []).filter((d) => d.status === 'ended' && d.endDay !== undefined && !d.cutDay).length } : null;
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined };
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, crises: crisisSummary(s) };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;
