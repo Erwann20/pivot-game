@@ -5,6 +5,7 @@ import { store } from '../../../game/store';
 import { Btn, Chip, Tile } from '../../kit';
 import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
 import { Empty, Header, Icon, Screen, Section } from '../common/ui';
+import { EcosystemEntry } from '../ecosystem/Ecosystem';
 
 export function ProductList({ g }: { g: GameState }) {
   const products = [...g.products].sort((a, b) => (a.stage === 'closed' ? 1 : 0) - (b.stage === 'closed' ? 1 : 0));
@@ -21,6 +22,7 @@ export function ProductList({ g }: { g: GameState }) {
           </Btn>
         }
       />
+      <EcosystemEntry g={g} />
       {!products.length && (
         <Section>
           <p className="pn-title">Ton premier produit</p>

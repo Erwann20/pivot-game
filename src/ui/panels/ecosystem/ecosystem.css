@@ -1,0 +1,15 @@
+/* Ecosystem screens (panels/ecosystem): the map of products and bricks on wide screens. */
+
+.eco-map { position: relative; width: 100%; }
+.eco-map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.eco-map path { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 5 5; }
+.eco-map path.on { stroke: var(--accent); stroke-dasharray: none; }
+.eco-col { position: absolute; top: 0; bottom: 0; width: 36%; }
+.eco-col.left { left: 0; }
+.eco-col.right { right: 0; }
+.eco-node { position: absolute; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 14px; background: #fff; border: 2px solid var(--line); font-weight: 800; font-size: 14px; text-align: left; min-width: 0; }
+.eco-node.brick { border-color: var(--accent); background: var(--soft); }
+.eco-node.brick.dim { border-style: dashed; }
+.eco-node:focus-visible, .eco-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.eco-link { text-align: left; min-height: 44px; justify-content: center; flex: 1; }
+.eco-client + .eco-client { border-top: 1.5px solid var(--line); padding-top: 10px; }

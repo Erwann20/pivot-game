@@ -14,6 +14,7 @@ import { productColor, coreReady, productFeature, featureProgress, initial, LIFE
 import { pct, plural, ROLE_HIRE } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
+import { BricksCard } from '../ecosystem/Ecosystem';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
 
 export function ProductSheet({ g, product: p }: { g: GameState; product: Product }) {
@@ -32,6 +33,7 @@ export function ProductSheet({ g, product: p }: { g: GameState; product: Product
       <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
       {p.stage !== 'closed' && <QualityCard g={g} product={p} />}
       {p.stage !== 'closed' && <MoneyCard product={p} />}
+      {p.stage !== 'closed' && <BricksCard g={g} product={p} />}
       {p.stage !== 'closed' && <InfraCard product={p} />}
       {p.stage !== 'closed' && <CloseCard product={p} />}
     </Screen>

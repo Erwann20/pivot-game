@@ -1,8 +1,10 @@
 // Panel « produits »: list · new (creation in 3 steps) · <productId> (product sheet) · <productId>:features (add features) ·
 // <productId>:board (product board) · <productId>:invent (invent a feature) · <productId>:research (breakthrough innovations) ·
-// <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts).
+// <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
+// ecosystem (bricks and their links) · ecosystem:<productId> (a brick, or the bricks plugged into a product).
 import type { GameState } from '../../engine/core/types';
 import { useStore } from '../../game/store';
+import { EcosystemView } from './ecosystem/Ecosystem';
 import { AddFeatures } from './products/AddFeatures';
 import { Board } from './products/Board';
 import { Campaigns } from './products/Campaigns';
@@ -15,6 +17,7 @@ import { ProductSheet } from './products/ProductSheet';
 
 export function ProductsView({ g, sub }: { g: GameState; sub: string | null }) {
   if (sub === 'new') return <CreateProduct g={g} />;
+  if (sub === 'ecosystem' || sub?.startsWith('ecosystem:')) return <EcosystemView g={g} sub={sub} />;
   if (sub) {
     const [id, part] = sub.split(':');
     const product = g.products.find((p) => p.id === id);

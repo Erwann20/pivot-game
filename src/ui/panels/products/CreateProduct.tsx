@@ -12,6 +12,7 @@ import { competitionLevel, competitorsOf, country, founderPerson, hourlyRate, HO
 import { formatPeople, SKILL_SHORT, TECH_CATEGORY_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE, workDuration } from '../common/labels';
 import { Alert, CategoryPills, Header, Option, Screen, Section, Steps, useCommand } from '../common/ui';
 import { FEATURE_GROUPS, groupOf, isNew } from './featureGroups';
+import { BrickNote } from '../ecosystem/Ecosystem';
 
 const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
 const STEP_TITLES = ['Quel type de produit ?', 'Avec quelle technique ?', 'Ce que tu lances'];
@@ -109,6 +110,7 @@ function TypeStep({ g, typeId, onPick }: { g: GameState; typeId: Id | null; onPi
                   <Chip key={m}>{revenueModel(m)?.name ?? m}</Chip>
                 ))}
               </div>
+              <BrickNote g={g} typeId={t.id} />
             </Option>
           );
         })}
