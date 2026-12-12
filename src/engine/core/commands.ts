@@ -1,7 +1,7 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
 import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
-import type { SiteKind, UpgradeKind } from './infraTypes';
+import type { DelegationMode, Reliability, SiteKind, UpgradeKind } from './infraTypes';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -119,7 +119,12 @@ export type InfraCommand =
   /** a machine for one product only, or shared (null) */
   | { type: 'infra/assign'; machineId: Id; productId: Id | null }
   /** moves a product to a site, to the cloud ('cloud') or back to its hosting offer (null) */
-  | { type: 'infra/host'; productId: Id; host: Id | null };
+  | { type: 'infra/host'; productId: Id; host: Id | null }
+  /** delegation (steward.ts): who runs the infrastructure, how reliable, with what monthly envelope (null: the
+   *  manager's estimate) */
+  | { type: 'infra/delegate'; mode?: DelegationMode; reliability?: Reliability; budget?: number | null }
+  /** answers a big spending the manager proposed (datacenter, cloud) */
+  | { type: 'infra/proposal'; proposalId: Id; accept: boolean };
 
 /** crises (systems/crises), routed with the world's prefix */
 export type CrisisCommand =

@@ -93,6 +93,81 @@ export interface InfraState {
   month?: { failures: number; cuts: number; hot: number };
   /** memory of the notices already sent (key -> day) */
   alerts?: Record<string, number>;
+  /** added by the delegation (steward.ts): who runs the infrastructure and how; absent in older saves (then the head
+   *  of technology or the system administrators run it, asking before the big spending) */
+  delegation?: InfraDelegation;
+}
+
+/** who decides on the infrastructure: the player alone, the manager asking before the big spending (datacenter,
+ *  cloud), or the manager alone */
+export type DelegationMode = 'manual' | 'approve' | 'auto';
+/** how much reliability the manager buys: thrifty, balanced, bulletproof */
+export type Reliability = 'lean' | 'balanced' | 'solid';
+
+/** a big spending the manager asks the player to approve */
+export interface InfraProposal {
+  id: Id;
+  kind: 'dc' | 'cloud';
+  /** cloud: the product to move */
+  productId?: Id;
+  /** one-off cost, € */
+  cost: number;
+  /** what it adds to the monthly bill (estimate), € */
+  monthly: number;
+  day: number;
+  /** why, in French */
+  text: string;
+}
+
+/** what the infrastructure did in a month, for the player's monthly report */
+export interface InfraReport {
+  /** month index (monthIndex) of the month reported */
+  month: number;
+  /** the manager's name then, null when the player ran it */
+  manager: string | null;
+  failures: number;
+  cuts: number;
+  /** hours a room ran too hot */
+  hot: number;
+  /** machines bought or rented, replaced, upgraded; room equipment; machines given back or sold */
+  bought: number;
+  replaced: number;
+  upgraded: number;
+  equipment: number;
+  returned: number;
+  /** € spent from the envelope, the envelope of the month */
+  spent: number;
+  budget: number;
+  /** purchases put off for lack of budget or cash */
+  deferred: number;
+  /** € spent on machines nobody needed (a poor manager over-buys) */
+  waste: number;
+  /** users lost or missed because of the outages */
+  outage: number;
+  /** share of the time the products were up, weighted by their users (0..1) */
+  uptime: number;
+  /** the infrastructure's bill of the month (rents, electricity, bandwidth, cloud), € */
+  bill: number;
+}
+
+export interface InfraDelegation {
+  mode: DelegationMode;
+  reliability: Reliability;
+  /** monthly envelope for purchases and works, €; absent = the manager's estimate (see suggestedBudget) */
+  budget?: number;
+  /** envelope left (what is not spent carries over, up to three months) */
+  bank: number;
+  /** running month (reset after the report) */
+  month: Omit<InfraReport, 'month' | 'manager' | 'failures' | 'cuts' | 'hot' | 'budget' | 'outage' | 'uptime' | 'bill'> & { downHours: number; userHours: number };
+  proposals: InfraProposal[];
+  /** proposals the player turned down (kind -> day): not asked again for a while */
+  refused: Record<string, number>;
+  /** monthly reports, newest first */
+  reports: InfraReport[];
+  /** the manager's last decisions, newest first */
+  log: { day: number; text: string }[];
+  /** day of the manager's last pass */
+  lastPass?: number;
 }
 
 /** the product's state on its host, refreshed every hour by the infra system (absent on the hosting offers) */

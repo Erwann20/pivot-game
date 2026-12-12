@@ -23,7 +23,7 @@ function line(r: BotReport, temper: string): string {
   const all = Object.values(k.notices).reduce((a, v) => a + v, 0);
   const per = (v: number) => (v / m).toFixed(1);
   return [
-    `${r.strategy}/${temper}`.padEnd(22),
+    `${r.strategy}/${temper}`.padEnd(30),
     String(r.seed).padStart(3),
     `${r.status} ${formatDate(r.endDay)}`.padEnd(22),
     String(k.failures).padStart(8),
@@ -44,12 +44,14 @@ function line(r: BotReport, temper: string): string {
 describe('delegation', () => {
   it('servers and products of a growing company over 6 years', () => {
     out('délégation · 6 ans · joueurs avec ambitions');
-    out('joueur                 gr. fin                     pannes  /mois  messages  /mois  surchauffe  chaud  saturés  util.perdus  prod.2005  prod.fin  utilisateurs  revenus/mois');
+    out('joueur                         gr. fin                     pannes  /mois  messages  /mois  surchauffe  chaud  saturés  util.perdus  prod.2005  prod.fin  utilisateurs  revenus/mois');
     for (const [strategy, temper, seed] of GAMES) {
-      const r = playBot(strategy, seed, 6, DATA, BOT_PRODUCT, { ambition: temper });
-      out(line(r, temper));
-      out(`  notices : ${Object.entries(r.infra.notices).map(([k, v]) => `${k} ${v}`).join(' · ')} · produits par an : ${r.infra.products.join(', ')}`);
-      expect(r.launchDay).not.toBeNull();
+      for (const manual of [true, false]) {
+        const r = playBot(strategy, seed, 6, DATA, BOT_PRODUCT, { ambition: temper, manualInfra: manual });
+        out(line(r, `${temper}${manual ? ' (avant)' : ''}`));
+        out(`  notices : ${Object.entries(r.infra.notices).map(([k, v]) => `${k} ${v}`).join(' · ')} · produits par an : ${r.infra.products.join(', ')}`);
+        expect(r.launchDay).not.toBeNull();
+      }
     }
   }, 1_800_000);
 });

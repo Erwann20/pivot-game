@@ -35,7 +35,7 @@ export const DOMAIN_NAME: Record<Domain, string> = { tech: 'Technique', product:
 
 /** what a head decides in the player's place */
 export const DOMAIN_DOES: Record<Domain, string> = {
-  tech: 'Ajoute les corrections de bugs, les refontes du code et les performances quand il le faut, choisit la cadence des cartes en course contre un concurrent, remet au travail les développeurs sans tâche.',
+  tech: 'Ajoute les corrections de bugs, les refontes du code et les performances quand il le faut, choisit la cadence des cartes en course contre un concurrent, remet au travail les développeurs sans tâche, et gère l’infrastructure dans l’enveloppe et la fiabilité que tu fixes (écran Infrastructure).',
   product: 'Pilote le tableau des produits qui n’ont pas de chef de produit, avec le cap que tu fixes sur chaque tableau.',
   marketing: 'Lance les campagnes dans l’enveloppe mensuelle que tu fixes et remet au travail le marketing sans tâche.',
   sales: 'Répartit commerciaux et supports entre les prospects et les demandes des utilisateurs.',

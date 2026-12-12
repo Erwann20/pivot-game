@@ -16,6 +16,7 @@ import { dealsDay, openLeads } from './deals';
 import { featuresDay } from './featureLife';
 import { monetizationDay } from '../monetization';
 import { OFFER_PLAN_CAP } from '../infra/rules';
+import { infraDelegated } from '../infra/delegation';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -38,6 +39,8 @@ export function productsHour(s: GameState, ctx: Ctx): void {
     if (!ctx.rng.chance(outageChance(p.load))) continue;
     p.outageHours = (p.outageHours ?? 0) + 1;
     const alerts = (p.alerts ??= {});
+    // a manager runs the infrastructure: the outage goes to the monthly report (delegation.ts)
+    if (infraDelegated(s)) continue;
     if (alerts.outage === undefined || s.clock.day - alerts.outage >= OUTAGE_COOLDOWN) {
       alerts.outage = s.clock.day;
       ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). ${p.host || p.servers >= OFFER_PLAN_CAP ? 'Renforce son infrastructure.' : 'Ajoute des serveurs.'}`, 'product', p.host || p.servers >= OFFER_PLAN_CAP ? { tab: 'produits', id: `infra:product:${p.id}` } : { tab: 'produits', id: p.id });
@@ -173,6 +176,7 @@ function saturation(s: GameState, ctx: Ctx, p: Product): void {
   }
   if (p.load >= LOAD_WARN && alerts.saturation === undefined) {
     alerts.saturation = s.clock.day;
+    if (infraDelegated(s)) return;
     // infra: on the company's machines, or a hosting offer at its limit, the advice leads to the Infrastructure screen
     const infra = !!p.host || p.servers >= OFFER_PLAN_CAP;
     ctx.notify(infra

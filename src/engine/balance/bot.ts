@@ -29,7 +29,7 @@ import type { InventionAngle } from '../core/types';
 import { platformBotDay, platformTask, playerBrick } from './platform-bot';
 import { advertiserContracts, moneySettings } from '../systems/monetization';
 import { infraBotDay } from './infraBot';
-import { infraOf } from '../systems/infra';
+import { infraDelegated, infraManager, infraOf } from '../systems/infra';
 import { isBrick } from '../systems/platforms/rules';
 import { botCrises, crisisSummary, type CrisisSummary } from './crisisBot';
 import { crisesOf } from '../systems/crises';
@@ -170,6 +170,9 @@ export interface BotOptions {
   ambition?: AmbitionTemper;
   /** ambition decisions taken (command types), filled when given */
   decisions?: string[];
+  /** the infrastructure stays in the bot's own hands (infraBot.ts): no head of technology, no delegation (the
+   *  « before » of the delegation report) */
+  manualInfra?: boolean;
 }
 
 /** the team strategies hire as fast as the aggressive player and spend like it (same pace, different roles) */
@@ -202,6 +205,11 @@ function nextRole(s: GameState, strategy: Strategy, opts: BotOptions): Role | nu
   if ((strategy === 'prudent' || strategy === 'inventor' || strategy === 'platform') && s.people.length < 9) {
     const r = pressingRole(s);
     if (r) return r;
+  }
+  // a big infrastructure: one more system administrator for each fifty machines of the company's own
+  if (!opts.manualInfra && strategy !== 'solo') {
+    const own = infraOf(s).machines.filter((m) => !m.rented).length;
+    if (own > 50 * (1 + s.people.filter((x) => x.role === 'sysadmin').length)) return 'sysadmin';
   }
   const plan = [...HIRE_PLANS[strategy], ...(opts.also ?? [])];
   const have: Partial<Record<Role, number>> = {};
@@ -285,6 +293,25 @@ function botOrg(s: GameState, data: GameData): void {
   run(s, { type: 'team/arrangeOrg' }, data);
 }
 
+/** delegation: once the company has a few people, the best developer becomes head of technology and runs the
+ *  infrastructure (systems/infra/steward.ts) on their own (fast players) or asking before the big spending (the bot
+ *  accepts a datacenter it can afford three times over, and the cloud) */
+function botDelegate(s: GameState, data: GameData, strategy: Strategy): void {
+  const arrived = s.people.filter((x) => !x.founder && x.hiredDay <= s.clock.day);
+  if (!s.org?.heads.tech && arrived.length >= 4) {
+    const best = arrived.filter((x) => x.role === 'developer' || x.role === 'sysadmin').sort((a, b) => b.skills.dev + b.skills.management - (a.skills.dev + a.skills.management))[0];
+    if (best) run(s, { type: 'team/setHead', domain: 'tech', personId: best.id }, data);
+  }
+  if (!infraManager(s)) return;
+  const mode = fastHiring(strategy) ? 'auto' : 'approve';
+  const d = s.infra?.delegation;
+  if (!d || d.mode !== mode) run(s, { type: 'infra/delegate', mode, reliability: 'balanced' }, data);
+  for (const q of [...(s.infra?.delegation?.proposals ?? [])]) {
+    const yes = q.kind === 'dc' ? s.company.cash > q.cost * 3 : s.company.cash > q.monthly * 6;
+    run(s, { type: 'infra/proposal', proposalId: q.id, accept: yes }, data);
+  }
+}
+
 /** one decision pass, called once per in-game day */
 export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): void {
   if (strategy === 'passive') return;
@@ -354,7 +381,9 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   // leads the board on autopilot
   // infrastructure: at the hosting offer's limit, the bot moves to its own machines and keeps them up (infraBot.ts);
   // without a system administrator, a developer spends the day on them when work waits
-  const infraBusy = p.stage === 'live' && infraBotDay(s, data, fastHiring(strategy));
+  if (!opts.manualInfra && strategy !== 'solo') botDelegate(s, data, strategy);
+  else if (opts.manualInfra && infraManager(s) && s.infra?.delegation?.mode !== 'manual') run(s, { type: 'infra/delegate', mode: 'manual' }, data);
+  const infraBusy = p.stage === 'live' && !infraDelegated(s) && infraBotDay(s, data, fastHiring(strategy));
   const hasSysadmin = s.people.some((x) => x.role === 'sysadmin' && x.hiredDay <= s.clock.day);
   let infraDev = infraBusy && !hasSysadmin ? s.people.find((x) => x.role === 'developer' && x.hiredDay <= s.clock.day) : undefined;
   const lead = s.people.find((x) => x.role === 'product');
