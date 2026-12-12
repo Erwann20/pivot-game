@@ -26,7 +26,7 @@ function screens(g: GameState): [string, () => string][] {
   const competitor = g.competitors[0]?.id;
   return [
     ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y', `${product ?? 'x'}:campaigns`, `${product ?? 'x'}:deals`, `${product ?? 'x'}:money`, ...g.products.map((p) => `${p.id}:money`), ...g.products.flatMap((p) => p.features.filter((f) => f.status === 'live').map((f) => `${p.id}:feature:${f.id}`)), `${product ?? 'x'}:feature:nothing`], ProductsView),
-    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
+    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office', 'recrutement', 'org', `org:${person}`, 'filtre:idle', 'filtre:watch', 'filtre:developer'], TeamView),
     ...subs([null, 'funding', 'loan', 'angels', 'captable', `offer:${offer ?? 'x'}`], FinancesView),
     ...subs([null, `competitor:${competitor ?? 'x'}`], MarketView),
     ['moi', r(<MeView g={g} />)],
@@ -50,7 +50,12 @@ describe('panels render', () => {
     const g = demoGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Troczone');
     expect(renderToStaticMarkup(<ProductsView g={g} sub="p1" />)).toContain('Comptes membres');
-    expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Inès Morel');
+    // the team is one dense list: who does what, on which product; candidates wait in the recruitment tab
+    const team = renderToStaticMarkup(<TeamView g={g} sub={null} />);
+    expect(team).toContain('Léa');
+    expect(team).toContain('Recherche par catégorie');
+    expect(team).toContain('3 candidats attendent');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Inès Morel');
     expect(renderToStaticMarkup(<FinancesView g={g} sub="offer:o1" />)).toContain('23,1');
     expect(renderToStaticMarkup(<MarketView g={g} sub={null} />)).toContain('Bazardo');
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain('Effet : ');
@@ -86,7 +91,7 @@ describe('panels render', () => {
   it('gives useful empty states', () => {
     const g = emptyGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Ton premier produit');
-    expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Publie une annonce');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Publie une annonce');
     // a new game opens with the news of its first day; the empty state is for a game without any
     expect(g.news.length).toBeGreaterThan(0);
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);

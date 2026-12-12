@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Command, CommandResult } from '../../../engine/core/commands';
 import { store } from '../../../game/store';
-import { Btn, Card, Kicker } from '../../kit';
+import { Btn, Card, Kicker, useSplitPanel } from '../../kit';
 import './panels.css';
 
 type IconName = 'back' | 'chevron' | 'plus' | 'minus' | 'check' | 'alert';
@@ -225,4 +225,15 @@ export function useCommand() {
     return r;
   };
   return { run, error, clear: () => setError(null) };
+}
+
+/** a list and a sheet side by side (large screens): the panel takes the room beside the rail, each column scrolls */
+export function Split({ list, detail }: { list: ReactNode; detail: ReactNode }) {
+  useSplitPanel(true);
+  return (
+    <div className="pn-split">
+      <div className="pn-split-list">{list}</div>
+      <div className="pn-split-detail">{detail}</div>
+    </div>
+  );
 }

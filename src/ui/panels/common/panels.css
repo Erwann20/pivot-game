@@ -128,3 +128,11 @@ button.pn-item:focus-visible, .pn-option:focus-visible, .pn-back:focus-visible {
 .pn-tag { font-size: 12px; font-weight: 800; color: var(--muted); }
 .pn-news-effect { padding: 8px 10px; border-radius: 12px; background: var(--soft); font-weight: 700; font-size: 13px; }
 
+
+/* list and sheet side by side (Split) */
+.g-panel-body > .pn-split { flex: 1 1 auto; min-height: 0; }
+.pn-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); gap: 16px; height: 100%; min-height: 0; }
+.pn-split-list, .pn-split-detail, .pn-split-pane { min-height: 0; height: 100%; }
+.pn-split-list > .pn-screen, .pn-split-pane > .pn-screen { padding: 4px 4px 28px; }
+.pn-split-detail { border-radius: 24px; background: color-mix(in srgb, var(--card) 45%, transparent); }
+.pn-split-detail .pn-screen { padding: 8px 10px 28px; }

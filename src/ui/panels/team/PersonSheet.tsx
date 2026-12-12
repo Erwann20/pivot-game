@@ -5,9 +5,10 @@ import { techDef, techStage } from '../../../engine/core/techs';
 import { SKILLS, type GameState, type Person } from '../../../engine/core/types';
 import { formatDate, formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { describeOutput, DOMAIN_NAME, headedBy, isLead, lastMonthOutput, leadEffect, leadOf, reportsOf, ROLE_INFO, spanOf, thisMonthOutput } from '../../../engine/systems/team';
+import { describeOutput, DOMAIN_NAME, headedBy, isAbove, isLead, lastMonthOutput, leadEffect, leadOf, reportsOf, ROLE_INFO, spanOf, thisMonthOutput } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
-import { Bar, Btn, Chip, Tile } from '../../kit';
+import { Bar, Btn, Chip, Concept, MenuButton, Tile } from '../../kit';
+import { personMenu, taskMenu } from './actions';
 import { firstName, initial, personColor, shortName, taskLabel, taskProgress, techName, usualSalary } from '../common/derive';
 import { pct, ROLE_LABEL, SENIORITY_LABEL, SKILL_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stepper, useCommand } from '../common/ui';
@@ -18,14 +19,16 @@ export function PersonSheet({ g, person: p }: { g: GameState; person: Person }) 
   const prog = taskProgress(g, p.task);
   return (
     <Screen>
-      <Header title={p.founder ? `${p.name} (toi)` : p.name} sub={`${ROLE_LABEL[p.role]}${p.founder ? '' : ` ${SENIORITY_LABEL[p.seniority].toLowerCase()}`} · depuis le ${formatDate(p.hiredDay)}`} onBack={() => store.open('equipe', null)} action={<Tile letter={initial(shortName(p))} color={personColor(p)} size={44} />} />
+      <Header title={p.founder ? `${p.name} (toi)` : p.name} sub={`${ROLE_LABEL[p.role]}${p.founder ? '' : ` ${SENIORITY_LABEL[p.seniority].toLowerCase()}`} · depuis le ${formatDate(p.hiredDay)}`} onBack={() => store.open('equipe', null)} action={<span className="k-row" style={{ gap: 6 }}><MenuButton label={`Actions pour ${shortName(p)}`} groups={() => personMenu(g, p)} /><Tile letter={initial(shortName(p))} color={personColor(p)} size={44} /></span>} />
       <Section title="Tâche">
         <div className="k-between">
           <span className="pn-name" style={{ color: p.task ? undefined : 'var(--warn)' }}>{taskLabel(g, p.task)}</span>
           {prog !== null && <b className="pn-accent pn-num">{pct(Math.round(prog))}</b>}
         </div>
         {prog !== null && <Bar pct={prog} />}
-        <Btn kind="primary" onClick={() => store.open('equipe', `task:${p.id}`)}>Changer de tâche</Btn>
+        <MenuButton kind="primary" label={`Changer la tâche de ${shortName(p)}`} groups={() => taskMenu(g, [p])} width={340}>
+          Changer de tâche
+        </MenuButton>
       </Section>
       <OutputCard g={g} person={p} />
       {p.founder ? <LoadCard g={g} compact /> : <OrgCard g={g} person={p} />}
@@ -105,17 +108,33 @@ function OutputCard({ g, person: p }: { g: GameState; person: Person }) {
   );
 }
 
-/** where the person sits in the org chart, and what their lead brings them */
+/** where the person sits in the org chart, what their lead brings them, and the moves in one click: team lead or not,
+ *  under whom, head of a domain */
 function OrgCard({ g, person: p }: { g: GameState; person: Person }) {
+  const { run, error } = useCommand();
   const up = leadOf(g, p);
   const mine = reportsOf(g, p);
   const heads = headedBy(g, p);
+  const lead = isLead(p);
+  const leads = g.people.filter((l) => isLead(l) && l !== p && !isAbove(g, p, l));
   return (
-    <Section title="Organisation">
+    <Section title={<>Organisation <Concept id="lead" /></>}>
+      {error && <Alert>{error}</Alert>}
       {up && <span className="pn-text">Remonte à {up.founder ? 'toi' : shortName(up)}{p.hiredDay <= g.clock.day ? ` : ${effectText(leadEffect(g, p))}.` : '.'}</span>}
-      {isLead(p) && <span className="pn-text">Responsable d’équipe : encadre {mine.length} personne{mine.length > 1 ? 's' : ''}, en suit bien {spanOf(p)}.</span>}
+      {lead && <span className="pn-text">Responsable d’équipe : encadre {mine.length} personne{mine.length > 1 ? 's' : ''}, en suit bien {spanOf(p)}.</span>}
       {heads.length > 0 && <span className="k-muted">Responsable {heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(' et ')}.</span>}
-      <Btn onClick={() => store.open('equipe', `org:${p.id}`)}>Placer dans l’organigramme</Btn>
+      <div className="pn-field">
+        <label className="pn-label" htmlFor={`under-${p.id}`}>Remonte à</label>
+        <select id={`under-${p.id}`} className="pn-input pn-select" value={up?.id ?? ''} onChange={(e) => run({ type: 'team/setReportsTo', personId: p.id, leadId: e.target.value })}>
+          {leads.map((l) => (
+            <option key={l.id} value={l.id}>{l.founder ? 'Toi' : shortName(l)} · {reportsOf(g, l).length} sur {spanOf(l)}</option>
+          ))}
+        </select>
+      </div>
+      <div className="pn-btns">
+        <Btn kind={lead ? 'soft' : 'primary'} onClick={() => run({ type: 'team/setLead', personId: p.id, on: !lead })}>{lead ? 'Retirer son rôle de responsable' : 'Nommer responsable d’équipe'}</Btn>
+        <Btn onClick={() => store.open('equipe', `org:${p.id}`)}>Organigramme</Btn>
+      </div>
     </Section>
   );
 }

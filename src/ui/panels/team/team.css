@@ -1,0 +1,79 @@
+/* Team list (TeamTable.tsx): one dense row per person; a table when the panel is wide enough (container query). */
+.tm-tools { display: flex; align-items: center; gap: 6px; }
+.tm-filter { flex: 1 1 0; min-width: 0; }
+.tm-filter select { width: 100%; min-height: 44px; padding: 0 30px 0 12px; border: 0; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 13px; color: var(--ink); appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px; background-repeat: no-repeat; text-overflow: ellipsis; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tm-loadlink { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+.tm-load { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; font-weight: 700; color: var(--muted); }
+.tm-load b { font-weight: 900; color: var(--ink); }
+.tm-toggle { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 13px; }
+.tm-toggle.on { background: var(--accent); color: #fff; }
+.tm-banner { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 14px; background: var(--soft); color: var(--accent); font-weight: 800; font-size: 13px; text-align: left; }
+
+.tm-root { container-type: inline-size; display: flex; flex-direction: column; padding: 6px 12px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
+.tm-head { display: none; }
+.tm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 40px;
+  grid-template-areas: 'who state menu' 'task task task';
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1.5px solid var(--line);
+}
+.tm-head + .tm-row, .tm-head + .pn-empty + .tm-row, .tm-group-head + div > .tm-row:first-child { border-top: 0; }
+.tm-root.checks .tm-row { grid-template-columns: 28px minmax(0, 1fr) 96px 40px; grid-template-areas: 'check who state menu' 'check task task task'; }
+.tm-check { grid-area: check; display: flex; align-items: center; justify-content: center; }
+.tm-root:not(.checks) .tm-check { display: none; }
+.tm-check input { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+.tm-who { grid-area: who; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; text-align: left; border-radius: 12px; }
+.tm-who b { font-size: 15px; font-weight: 900; }
+.tm-lead { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--soft); color: var(--accent); font-size: 11px; font-weight: 800; vertical-align: 1px; }
+.tm-task.k-menubtn-row { grid-area: task; width: auto; min-width: 0; min-height: 40px; background: var(--soft); padding: 4px 10px; margin: 0; }
+.tm-load-in { margin-left: auto; flex: none; font-size: 11px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.tm-load-in.warn { color: var(--warn); }
+.tm-load-in.bad { color: var(--bad); }
+.tm-load-in.ok { color: var(--ok); }
+.tm-task.k-menubtn-row:hover { background: #e8dcf8; }
+.tm-task.idle b { color: var(--warn); }
+.tm-task-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tm-task-line b { font-size: 13px; font-weight: 800; }
+.tm-task-line .k-chip { flex: none; padding: 2px 8px; font-size: 11px; background: var(--card); }
+.tm-state { grid-area: state; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tm-mini { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 10px; font-weight: 800; color: var(--muted); }
+.tm-mini > span:first-child { width: 38px; }
+.tm-mini .k-bar { flex: 1; min-width: 30px; }
+.tm-load-cell { grid-area: load; display: none; font-size: 12px; font-weight: 800; color: var(--muted); text-align: right; white-space: nowrap; }
+.tm-load-cell.warn { color: var(--warn); }
+.tm-load-cell.bad { color: var(--bad); }
+.tm-load-cell.ok { color: var(--ok); }
+.tm-row > .k-btn.icon { grid-area: menu; width: 40px; min-width: 40px; min-height: 40px; background: transparent; box-shadow: none; color: var(--muted); }
+.tm-row > .k-btn.icon:hover { background: var(--soft); color: var(--accent); }
+.tm-row.sel { background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+.tm-row.current { background: var(--soft); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 12px; }
+.tm-row[draggable='true'] { cursor: grab; }
+
+@container (min-width: 600px) {
+  .tm-head, .tm-row, .tm-root.checks .tm-row { display: grid; grid-template-columns: 24px minmax(130px, 1fr) minmax(170px, 1.6fr) 110px 96px 40px; grid-template-areas: 'check who task state load menu'; column-gap: 10px; align-items: center; }
+  .tm-row { padding: 4px 0; }
+  .tm-root:not(.checks) .tm-check { display: flex; }
+  .tm-head { padding: 6px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .tm-head > span:nth-child(5) { text-align: right; }
+  .tm-load-in { display: none; }
+  .tm-load-cell { display: block; }
+}
+
+.tm-group { border-radius: 14px; }
+.tm-group + .tm-group { margin-top: 6px; }
+.tm-group-head { display: flex; align-items: baseline; gap: 10px; padding: 10px 6px 4px; border-bottom: 2px solid var(--line); }
+.tm-group-head b { font-size: 15px; font-weight: 900; }
+.tm-group-head.drop { border-bottom-style: dashed; }
+.tm-group.over { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+
+.tm-bulk { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 18px; background: var(--ink); color: #fff; box-shadow: var(--shadow-lg); }
+.tm-bulk b { flex: 1; font-weight: 900; }
+.tm-bulk .k-btn.plain { background: transparent; color: #fff; box-shadow: none; }
+
+/* recruitment */
+.rc-quick { display: flex; flex-wrap: wrap; gap: 6px; }

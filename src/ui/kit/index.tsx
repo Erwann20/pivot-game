@@ -6,7 +6,9 @@ export { Icon, type IconName } from './icons';
 export { Avatar, shade } from './Avatar';
 export { toast, act, clearToasts, Toaster, type ToastTone } from './toast';
 export { Modal, confirmDialog, DialogHost } from './dialog';
-export { useIsPhone, useWidePanel, PHONE_MAX } from './hooks';
+export { useIsPhone, useWidePanel, useCanSplit, useSplitPanel, PHONE_MAX, SPLIT_MIN } from './hooks';
+export { Menu, MenuButton, Popover, type MenuItem, type MenuGroup } from './menu';
+export { Concept, ScreenHelp } from './help';
 export { SKILL_LABEL, SKILL_ICON, SKILL_COLOR, plural, roleName, personTitle, firstName, colorFor, taskInfo, formatRunway, type TaskInfo } from './labels';
 
 export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {

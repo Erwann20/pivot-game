@@ -48,3 +48,7 @@
 .og-head { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1.5px solid var(--line); }
 .og-head:first-of-type { border-top: none; padding-top: 0; }
 .og-select { width: auto; flex: 0 1 60%; min-width: 0; font-size: 15px; }
+
+/* drag and drop: a lead under the pointer */
+.og-node.over { box-shadow: 0 0 0 3px var(--accent), var(--shadow); background: var(--soft); }
+.og-node[draggable='true'] { cursor: grab; }
