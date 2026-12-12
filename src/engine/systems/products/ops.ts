@@ -48,7 +48,7 @@ export function ensureOps(p: Product): ProductOps {
 }
 
 /** month counters of the running month */
-function monthOps(p: Product) {
+export function monthOps(p: Product) {
   const o = ensureOps(p);
   return (o.month ??= { answered: 0, abandoned: 0, lostUsers: 0, incidents: 0, bugsIn: 0 });
 }

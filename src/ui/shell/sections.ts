@@ -45,6 +45,7 @@ export const SECTIONS: Section[] = [
     sub: null,
     pages: [
       { id: 'list', label: 'Produits', tab: 'produits', sub: null },
+      { id: 'portfolio', label: 'Portefeuille', tab: 'produits', sub: 'portfolio' },
       { id: 'services', label: 'Services maison', tab: 'produits', sub: 'ecosystem' },
       { id: 'infra', label: 'Infrastructure', tab: 'produits', sub: 'infra' },
     ],
@@ -137,7 +138,7 @@ export function ownerPage(tab: UiTab, sub: string | null): Page | null {
     return sec.pages[0];
   }
   if (tab === 'produits') {
-    if (sub?.startsWith('infra')) return sec.pages[2];
+    if (sub?.startsWith('infra')) return sec.pages.find((x) => x.id === 'infra') ?? sec.pages[0];
     return sec.pages[0];
   }
   if (tab === 'actus' && sub?.startsWith('crise')) return sec.pages[2];

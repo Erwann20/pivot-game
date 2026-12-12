@@ -3,7 +3,8 @@
 // <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
 // ecosystem (« Services maison »: the player's own services, engine bricks) · ecosystem:<productId> (old route: the sheet) ·
 // <productId>:money (monetization settings) · <productId>:feature:<featureId> (sheet of a live feature) ·
-// infra, infra:site:<id>, infra:machine:<id>, infra:product:<id> (the Infrastructure screen, src/ui/panels/infra).
+// infra, infra:site:<id>, infra:machine:<id>, infra:product:<id>, infra:delegation (the Infrastructure screen,
+// src/ui/panels/infra) · portfolio (the products side by side, their course and teams: products/Portfolio.tsx).
 // On large screens the list stays on the left of a product's sheet (Split).
 import type { GameState } from '../../engine/core/types';
 import { useStore } from '../../game/store';
@@ -18,6 +19,7 @@ import { FeatureSheet } from './products/FeatureSheet';
 import { Monetization } from './products/Monetization';
 import { CreateProduct } from './products/CreateProduct';
 import { Invent } from './products/Invent';
+import { Portfolio } from './products/Portfolio';
 import { Research } from './products/Research';
 import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
@@ -32,6 +34,7 @@ export function ProductsView({ g, sub: route, split = false }: { g: GameState; s
     return <Split sheet list={<ProductList g={g} selectedId={p.id} />} detail={<div key={p.id} className="pn-split-pane"><ProductSheet g={g} product={p} back={false} /></div>} />;
   }
   if (sub === 'new') return <CreateProduct g={g} />;
+  if (sub === 'portfolio') return <Portfolio g={g} />;
   if (sub === 'ecosystem' || sub === 'ecosystem:') return <EcosystemView g={g} />;
   if (sub === 'infra' || sub?.startsWith('infra:')) return <InfraView g={g} sub={sub} />;
   if (sub) {

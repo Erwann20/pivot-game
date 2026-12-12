@@ -10,12 +10,14 @@ import { cleanupInventions, teamIdeas } from './invent';
 import { innovationsDay } from './innovations';
 import { pilotPass } from './pilot';
 import { racesDay } from './pace';
-import { adviseQueues, incidentDowntime, opsDay } from './ops';
+import { adviseQueues, ensureOps, incidentDowntime, monthOps, opsDay } from './ops';
 import { campaignsCredit, campaignsDay } from './campaigns';
 import { dealsDay, openLeads } from './deals';
 import { featuresDay } from './featureLife';
 import { monetizationDay } from '../monetization';
 import { OFFER_PLAN_CAP } from '../infra/rules';
+import { infraDelegated } from '../infra/delegation';
+import { portfolioMonth, portfolioUsers } from './portfolio';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -38,6 +40,8 @@ export function productsHour(s: GameState, ctx: Ctx): void {
     if (!ctx.rng.chance(outageChance(p.load))) continue;
     p.outageHours = (p.outageHours ?? 0) + 1;
     const alerts = (p.alerts ??= {});
+    // a manager runs the infrastructure: the outage goes to the monthly report (delegation.ts)
+    if (infraDelegated(s)) continue;
     if (alerts.outage === undefined || s.clock.day - alerts.outage >= OUTAGE_COOLDOWN) {
       alerts.outage = s.clock.day;
       const fix = p.host || p.servers >= OFFER_PLAN_CAP ? 'Renforce son infrastructure.' : 'Ajoute des serveurs.';
@@ -93,9 +97,12 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     const before = p.users;
     const campaigns = campaignsDay(s, ctx, p);
     if (m) {
-      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct, campaigns.reduce((a, x) => a + x.base, 0));
+      // the portfolio: users of the company's other products who discover this one, the wave of a new market
+      const portfolio = portfolioUsers(s, data, p, m.potential);
+      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct + portfolio, campaigns.reduce((a, x) => a + x.base, 0));
       p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost - leaving));
       campaignsCredit(s, ctx, p, campaigns, flow.campaign);
+      countOutageLoss(p, flow.gain, flow.lost);
     }
     p.gain = p.users - before;
     milestones(s, ctx, p, before);
@@ -132,6 +139,8 @@ export function productsDay(s: GameState, ctx: Ctx): void {
 }
 
 export function productsMonth(s: GameState, ctx: Ctx): void {
+  // a market that runs out of new customers (before the counters of the month go)
+  portfolioMonth(s, ctx);
   const month = monthIndex(s.clock.day) - 1;
   for (const p of s.products) {
     if (p.stage === 'live' || p.monthRevenue > 0) {
@@ -174,10 +183,26 @@ function saturation(s: GameState, ctx: Ctx, p: Product): void {
   }
   if (p.load >= LOAD_WARN && alerts.saturation === undefined) {
     alerts.saturation = s.clock.day;
+    if (infraDelegated(s)) return;
     // infra: on the company's machines, or a hosting offer at its limit, the advice leads to the Infrastructure screen
     const infra = !!p.host || p.servers >= OFFER_PLAN_CAP;
     ctx.notify(infra
       ? `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ${p.host ? 'ajoute une machine' : `ton offre d’hébergement est au maximum, installe ${p.name} sur ta propre infrastructure`} avant la panne.`
       : `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: infra ? `infra:product:${p.id}` : p.id }, { level: 'act', key: `saturation:${p.id}` });
   }
+}
+
+/** users an outage cost today: the extra departures (churn x (1 + 4 x downtime), market model) and the sign-ups that
+ *  failed (gain x (1 - 0.7 x downtime)); kept on the product and in the month (infrastructure report, portfolio) */
+export function countOutageLoss(p: Product, gain: number, lost: number): number {
+  const d = p.downtime ?? 0;
+  if (d <= 0) return 0;
+  const departed = (lost * 4 * d) / (1 + 4 * d);
+  const missed = d < 1 ? (gain * 0.7 * d) / (1 - 0.7 * d) : 0;
+  const n = departed + missed;
+  const o = ensureOps(p);
+  o.outageLost = (o.outageLost ?? 0) + n;
+  const m = monthOps(p);
+  m.outage = (m.outage ?? 0) + n;
+  return n;
 }

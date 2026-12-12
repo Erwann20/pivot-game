@@ -5,6 +5,7 @@
 // A leaf module (core and org only): the products system and the interface read it.
 import type { GameState, Role } from '../../core/types';
 import { founderOf, reportsOf } from './org';
+import { infraDelegated } from '../infra/delegation';
 
 export type LoadKey = 'admin' | 'team' | 'products' | 'users' | 'servers' | 'deals' | 'campaigns';
 
@@ -123,7 +124,9 @@ function computeLoad(s: GameState): FounderLoad {
     const admins = has(s, 'sysadmin');
     const k = admins ? 0.2 / admins : has(s, 'developer') ? 0.5 : 1;
     const raw = Math.min(INCIDENTS_MAX, incidents * PER_INCIDENT) + MACHINES_K * Math.log2(1 + machines / MACHINES_SCALE);
-    add({ key: 'servers', share: raw * k * (head('tech') ? 0.7 : 1), label: `Veiller sur les serveurs${incidents ? ` (${plural(incidents, 'incident', 'incidents')})` : ''}`, relief: 'Un développeur ou un administrateur système s’en charge.', hire: has(s, 'developer') ? 'sysadmin' : 'developer' });
+    // a manager runs the infrastructure (delegation): the founder reads a report once a month
+    const delegated = infraDelegated(s);
+    add({ key: 'servers', share: raw * k * (delegated ? 0.35 : head('tech') ? 0.7 : 1), label: `Veiller sur les serveurs${incidents ? ` (${plural(incidents, 'incident', 'incidents')})` : ''}`, relief: delegated ? 'Ton responsable gère l’infrastructure et t’envoie un rapport chaque mois.' : 'Un responsable technique ou un administrateur système peut gérer l’infrastructure à ta place.', hire: has(s, 'developer') ? 'sysadmin' : 'developer' });
   }
 
   // deals: prospects to answer, contracts to follow; a salesperson takes them

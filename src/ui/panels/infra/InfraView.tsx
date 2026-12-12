@@ -1,18 +1,20 @@
 // The Infrastructure screen, inside the « produits » panel (docs/v1.md section 6):
 // infra (overview: products, sites, work, tiers to open) · infra:site:<id> (the room grid or the rented machines) ·
-// infra:machine:<id> (one machine: upgrades, replacement, resale, product) · infra:product:<id> (load by role, host).
+// infra:machine:<id> (one machine: upgrades, replacement, resale, product) · infra:product:<id> (load by role, host) ·
+// infra:delegation (who runs the machines in the player's place: Delegation.tsx).
 import { useState } from 'react';
 import type { InfraSite } from '../../../engine/core/infraTypes';
 import type { GameState } from '../../../engine/core/types';
 import { formatNumber, yearOf } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { CLOUD, ROOM_BY_OFFICE, SITES } from '../../../engine/data/machines';
-import { infraBacklog, infraOf, infraMonthlyCost, siteDef, siteMetrics } from '../../../engine/systems/infra';
+import { infraBacklog, infraDelegated, infraOf, infraMonthlyCost, siteDef, siteMetrics } from '../../../engine/systems/infra';
 import { store } from '../../../game/store';
 import { Btn, Chip } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { pct, plural } from '../common/labels';
 import { Alert, Header, Item, Screen, Section, Stat, useCommand } from '../common/ui';
+import { DelegationCard, DelegationScreen } from './Delegation';
 import { MachineScreen } from './MachineScreen';
 import { ProductHost } from './ProductHost';
 import { SiteScreen } from './SiteScreen';
@@ -30,6 +32,7 @@ export function InfraView({ g, sub }: { g: GameState; sub: string }) {
     const m = infra.machines.find((x) => x.id === id);
     if (m) return <MachineScreen g={g} machine={m} />;
   }
+  if (kind === 'delegation') return <DelegationScreen g={g} />;
   if (kind === 'product') {
     const p = g.products.find((x) => x.id === id);
     if (p) return <ProductHost g={g} product={p} />;
@@ -45,7 +48,8 @@ function InfraHome({ g }: { g: GameState }) {
   return (
     <Screen>
       <Header title="Infrastructure" sub={`${plural(infra.machines.length, 'machine', 'machines')} · ${money(monthly)} par mois`} />
-      {broken > 0 && <Alert>{plural(broken, 'machine en panne', 'machines en panne')} : ouvre le site pour voir laquelle.</Alert>}
+      {broken > 0 && !infraDelegated(g) && <Alert>{plural(broken, 'machine en panne', 'machines en panne')} : ouvre le site pour voir laquelle.</Alert>}
+      <DelegationCard g={g} />
       <div className="pn-stats">
         <Stat label="Coût par mois" value={money(monthly)} sub="Locations, électricité, bande passante" />
         <Stat label="Pannes ce mois" value={formatNumber(infra.month?.failures ?? 0)} sub={infra.month?.cuts ? `${plural(infra.month.cuts, 'coupure', 'coupures')} de courant` : 'Aucune coupure de courant'} tone={(infra.month?.failures ?? 0) > 0 ? 'warn' : 'ok'} />

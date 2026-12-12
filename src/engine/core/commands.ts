@@ -1,7 +1,7 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
-import type { SiteKind, UpgradeKind } from './infraTypes';
+import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Stance, Task, TechCategory } from './types';
+import type { DelegationMode, Reliability, SiteKind, UpgradeKind } from './infraTypes';
 import type { WealthCommand } from './wealthTypes';
 import type { BrandCommand, DecorCommand } from './identityTypes';
 
@@ -48,7 +48,10 @@ export type TeamCommand =
   /** the team `fromId` joins the team `intoId`; its lead steps down and joins too */
   | { type: 'team/mergeTeams'; fromId: Id; intoId: Id }
   /** the team is undone: its lead steps down, its people go to the lead above */
-  | { type: 'team/dissolveTeam'; teamId: Id };
+  | { type: 'team/dissolveTeam'; teamId: Id }
+  /** portfolio (products/portfolio.ts): spreads developers, designers, supports and marketers among the live
+   *  products, by their course (invest, keep, harvest) and what they need */
+  | { type: 'team/spread' };
 
 export type ProductCommand =
   | { type: 'product/create'; name: string; typeId: Id; stack: Record<TechCategory, Id>; featureIds: Id[]; revenueModel: Id }
@@ -98,7 +101,14 @@ export type ProductCommand =
   | { type: 'product/reworkFeature'; productId: Id; featureId: Id }
   // monetization (systems/monetization): the price itself stays product/setPrice
   /** changes some monetization settings of a product (ad formats, sales of the slots, targeting, tiers, options) */
-  | { type: 'product/setMonetization'; productId: Id; settings: MonetizationSettings };
+  | { type: 'product/setMonetization'; productId: Id; settings: MonetizationSettings }
+  // portfolio (products system, portfolio.ts)
+  /** the product's course in the portfolio: invest, keep, harvest */
+  | { type: 'product/setStance'; productId: Id; stance: Stance }
+  /** sells the product to a buyer of its market (its users go with it) */
+  | { type: 'product/sell'; productId: Id }
+  /** closes the product and brings part of its users into another of the player's products */
+  | { type: 'product/merge'; productId: Id; intoId: Id };
 
 /** the settings of MonetizationState the player chooses (the cached fields are left out) */
 export type MonetizationSettings = Partial<Omit<MonetizationState, 'mood'>>;
@@ -143,7 +153,12 @@ export type InfraCommand =
   /** a machine for one product only, or shared (null) */
   | { type: 'infra/assign'; machineId: Id; productId: Id | null }
   /** moves a product to a site, to the cloud ('cloud') or back to its hosting offer (null) */
-  | { type: 'infra/host'; productId: Id; host: Id | null };
+  | { type: 'infra/host'; productId: Id; host: Id | null }
+  /** delegation (steward.ts): who runs the infrastructure, how reliable, with what monthly envelope (null: the
+   *  manager's estimate) */
+  | { type: 'infra/delegate'; mode?: DelegationMode; reliability?: Reliability; budget?: number | null }
+  /** answers a big spending the manager proposed (datacenter, cloud) */
+  | { type: 'infra/proposal'; proposalId: Id; accept: boolean };
 
 /** crises (systems/crises), routed with the world's prefix */
 export type CrisisCommand =

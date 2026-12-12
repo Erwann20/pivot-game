@@ -25,6 +25,7 @@ import { arrange, createTeam, defaultTask, dissolveTeam, followLead, forgetLead,
 import { answerRaise, setTitle } from './titles';
 import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
 import { loadChanged } from './load';
+import { spreadTeam } from '../products/portfolio';
 import { orgDay, orgMonth } from './orgLife';
 
 export { freeDesks, officeOf } from './rules';
@@ -130,7 +131,7 @@ export const teamSystem: System = {
   },
 };
 
-const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam'] as const;
+const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam'] as const;
 type OrgCommand = Extract<TeamCommand, { type: (typeof ORG_COMMANDS)[number] }>;
 const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => (ORG_COMMANDS as readonly string[]).includes(cmd.type);
 
@@ -414,6 +415,12 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       loadChanged(s);
       ctx.log(`Équipe dissoute : ${t.name}`, 'team');
       return ok(t.id);
+    }
+    case 'team/spread': {
+      // the portfolio: developers, designers, supports and marketers among the products, by their course
+      const moved = spreadTeam(s);
+      if (moved.length) ctx.log(`Équipe répartie entre les produits : ${moved.length} ${moved.length > 1 ? 'personnes changent' : 'personne change'} de produit`, 'team');
+      return ok(String(moved.length));
     }
   }
 }

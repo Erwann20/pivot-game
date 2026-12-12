@@ -23,6 +23,9 @@ import {
   cardWork,
   steerPaces,
   waitDays,
+  marketingSplit,
+  STANCE_WEIGHT,
+  stanceOf,
 } from '../products';
 import { channelCpa, handleCampaign } from '../products/campaigns';
 import { addCard, ensureBoard } from '../products/board';
@@ -37,9 +40,9 @@ export const DOMAIN_NAME: Record<Domain, string> = { tech: 'Technique', product:
 
 /** what a head decides in the player's place */
 export const DOMAIN_DOES: Record<Domain, string> = {
-  tech: 'Ajoute les corrections de bugs, les refontes du code et les performances quand il le faut, choisit la cadence des cartes en course contre un concurrent, remet au travail les développeurs sans tâche.',
+  tech: 'Ajoute les corrections de bugs, les refontes du code et les performances quand il le faut, choisit la cadence des cartes en course contre un concurrent, remet au travail les développeurs sans tâche, et gère l’infrastructure dans l’enveloppe et la fiabilité que tu fixes (écran Infrastructure).',
   product: 'Pilote le tableau des produits qui n’ont pas de chef de produit, avec le cap que tu fixes sur chaque tableau.',
-  marketing: 'Lance les campagnes dans l’enveloppe mensuelle que tu fixes et remet au travail le marketing sans tâche.',
+  marketing: 'Répartit l’enveloppe mensuelle que tu fixes et les gens du marketing entre tes produits, selon leur cap dans le portefeuille, et lance leurs campagnes.',
   sales: 'Répartit commerciaux et supports entre les prospects et les demandes des utilisateurs.',
 };
 
@@ -90,7 +93,8 @@ const main = (s: GameState) => [...liveProducts(s)].sort((a, b) => b.users - a.u
 
 /** the product whose board waits most for a skill (live first) */
 function busiestBoard(s: GameState, skill: 'dev' | 'design'): Product | undefined {
-  const left = (p: Product) => boardCards(p).reduce((a, c) => a + (remainingOf(cardWork(p, c))[skill] ?? 0), 0);
+  // the work waiting, weighted by the product's course in the portfolio (invest, keep, harvest)
+  const left = (p: Product) => boardCards(p).reduce((a, c) => a + (remainingOf(cardWork(p, c))[skill] ?? 0), 0) * STANCE_WEIGHT[stanceOf(p)];
   return s.products.filter((p) => p.stage !== 'closed' && left(p) > 0).sort((a, b) => Number(b.stage === 'live') - Number(a.stage === 'live') || left(b) - left(a))[0];
 }
 
@@ -144,24 +148,39 @@ function productPass(s: GameState, head: Person): void {
 
 function marketingPass(s: GameState, ctx: Ctx, head: Person): void {
   const data = ctx.data;
-  const p = main(s);
   const o = ensureOrg(s);
-  for (const x of s.people) if (idle(s, x) && x.role === 'marketing' && p) assign(s, head, 'marketing', x, { kind: 'marketing', productId: p.id }, `sur les campagnes de ${p.name}`);
-  if (!p || activeCampaigns(p).length) return;
-  if (!s.people.some((x) => x.role === 'marketing' && x.hiredDay <= s.clock.day)) return;
+  // the portfolio: each product's share of the marketers and of the envelope follows its course (invest, keep,
+  // harvest) and the room left in its market
+  const split = marketingSplit(s, data);
+  const on = (p: Product) => s.people.filter((x) => x.role === 'marketing' && x.task?.kind === 'marketing' && x.task.productId === p.id).length;
+  const lacking = () => [...split].sort((a, b) => on(a.product) / a.share - on(b.product) / b.share)[0]?.product;
+  for (const x of s.people) {
+    if (x.founder || x.role !== 'marketing' || x.hiredDay > s.clock.day) continue;
+    const at = x.task?.kind === 'marketing' ? split.find((y) => y.product.id === (x.task as { productId: string }).productId) : undefined;
+    // idle, or on a product that gets no marketing any more (harvested, closed)
+    if (x.task && (x.task.kind !== 'marketing' || at)) continue;
+    const t = lacking();
+    if (t) assign(s, head, 'marketing', x, { kind: 'marketing', productId: t.id }, `sur les campagnes de ${t.name}`);
+  }
+  if (!split.length || !s.people.some((x) => x.role === 'marketing' && x.hiredDay <= s.clock.day)) return;
   const envelope = o.marketingBudget ?? DEFAULT_MARKETING_BUDGET;
   if (envelope <= 0 || runwayMonths(s, data) < 4 || s.company.cash < envelope * 3) return;
-  // the channel with the cheapest users, not the one used last time
-  const last = (p.campaigns ?? [])[0]?.channel;
-  const channels = openChannels(s, data).sort((a: CampaignChannelDef, b: CampaignChannelDef) => channelCpa(s, data, a) - channelCpa(s, data, b));
-  const ch = channels.find((c) => c.id !== last) ?? channels[0];
-  if (!ch) return;
   const days = 30;
-  const [lo, hi] = channelBudget(s, data, ch);
-  const budget = Math.round(clamp(envelope, lo, hi) / 100) * 100;
-  if (budget > envelope * 1.5) return;
-  const r = handleCampaign(s, ctx, p, { type: 'product/launchCampaign', productId: p.id, channel: ch.id, budget, days });
-  if (r.ok) decide(s, head, 'marketing', `lance une campagne « ${ch.name} » pour ${p.name} (${budget.toLocaleString('fr-FR')} € sur ${days} jours)`);
+  for (const { product: p, share } of split) {
+    if (activeCampaigns(p).length || !on(p)) continue;
+    const part = envelope * share;
+    // the channel with the cheapest users, not the one used last time
+    const last = (p.campaigns ?? [])[0]?.channel;
+    const channels = openChannels(s, data).sort((a: CampaignChannelDef, b: CampaignChannelDef) => channelCpa(s, data, a) - channelCpa(s, data, b));
+    const ch = channels.find((c) => c.id !== last) ?? channels[0];
+    if (!ch) continue;
+    const [lo, hi] = channelBudget(s, data, ch);
+    const budget = Math.round(clamp(part, lo, hi) / 100) * 100;
+    // a share too small for the cheapest channel waits
+    if (budget > part * 1.5) continue;
+    const r = handleCampaign(s, ctx, p, { type: 'product/launchCampaign', productId: p.id, channel: ch.id, budget, days });
+    if (r.ok) decide(s, head, 'marketing', `lance une campagne « ${ch.name} » pour ${p.name} (${budget.toLocaleString('fr-FR')} € sur ${days} jours${split.length > 1 ? `, ${Math.round(share * 100)} % de l’enveloppe` : ''})`);
+  }
 }
 
 function salesPass(s: GameState, head: Person): void {

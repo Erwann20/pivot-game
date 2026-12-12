@@ -156,7 +156,7 @@ export const SITES: SiteDef[] = [
   {
     kind: 'dc', name: 'Datacenter à toi', short: 'Datacenter', fromYear: 2000,
     blurb: 'Un bâtiment entier pour tes machines : énorme investissement et des mois de travaux, puis le coût par utilisateur le plus bas et l’électricité au prix de gros.',
-    openCost: 250000, openDays: 90, monthly: 3000, failure: 0.75, incidents: 0.8, care: 1, hostRepairs: false, power: 0.7, expandCost: 6000, maxExpansions: 6, bandwidth: 0, passiveCooling: 0, gridCuts: 0.0015,
+    openCost: 250000, openDays: 90, monthly: 3000, failure: 0.75, incidents: 0.8, care: 1, hostRepairs: false, power: 0.7, expandCost: 6000, maxExpansions: 12, bandwidth: 0, passiveCooling: 0, gridCuts: 0.0015,
   },
 ];
 

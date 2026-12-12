@@ -360,7 +360,13 @@ export interface Product {
   platform?: PlatformState;
   /** added by the identity system (brand.ts): logo, brand colour, quality of the identity; absent = generated from the name */
   brand?: Brand;
+  /** added by the products system (portfolio.ts): the player's course for this product in the portfolio (invest,
+   *  keep, harvest), read by the heads and by « Répartir l'équipe »; absent = keep */
+  stance?: Stance;
 }
+
+/** a product's course in the portfolio: invest in it, keep it running, or harvest it (portfolio.ts) */
+export type Stance = 'grow' | 'steady' | 'harvest';
 
 /** a platform brick's own state (systems/platforms) */
 export interface PlatformState {
@@ -383,8 +389,12 @@ export interface ProductOps {
   bugsIn: number;
   /** incidents opened over about the last 30 days (fading count) */
   incidentsRecent: number;
-  /** running month: tickets answered, tickets abandoned, users who left because of it, incidents, bugs reported */
-  month?: { answered: number; abandoned: number; lostUsers: number; incidents: number; bugsIn: number };
+  /** running month: tickets answered, tickets abandoned, users who left because of it, incidents, bugs reported;
+   *  outage: users lost or missed because the product was down (added by the delegation work, absent in older saves) */
+  month?: { answered: number; abandoned: number; lostUsers: number; incidents: number; bugsIn: number; outage?: number };
+  /** added by the products system: users lost (extra departures) or missed (sign-ups that failed) because the product
+   *  was down, since its launch; absent in older saves */
+  outageLost?: number;
 }
 
 /** a marketing campaign: prepared by marketing work, then run for some days with a budget (campaigns.ts) */

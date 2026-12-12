@@ -12,6 +12,7 @@ import {
   RESALE, RESALE_YEARS, siteDef, upgradePrice, facilitiesOnSale, placed,
 } from './rules';
 import { finishMove, machineName, refreshInfra } from './life';
+import { handleDelegation } from './steward';
 
 const ALREADY: Record<InfraSite['kind'], string> = {
   dedicated: 'Tu as déjà un contrat de serveurs dédiés : loues-y une machine de plus.',
@@ -246,6 +247,10 @@ function run(s: GameState, ctx: Ctx, cmd: InfraCommand): CommandResult {
       m.productId = cmd.productId;
       return ok(m.id);
     }
+
+    case 'infra/delegate':
+    case 'infra/proposal':
+      return handleDelegation(s, ctx, cmd);
 
     case 'infra/host': {
       const p = s.products.find((x) => x.id === cmd.productId);

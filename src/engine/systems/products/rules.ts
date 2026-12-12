@@ -9,6 +9,7 @@ import { moneyArpu, moneyEffects } from '../monetization/effects';
 import { expansionReach } from '../ambition/expansion';
 import { brandConversion } from '../identity/brand';
 import { projectArpu } from '../ambition/perks';
+import { portfolioChurn } from './portfolio';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -199,7 +200,8 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     features,
     // ambition system: foreign countries opened by the company
     reach: 1 + fx.reach + expansionReach(s, data),
-    churn: (1 - fx.churn) * pf.churn,
+    // the portfolio: users of several of the company's products leave less
+    churn: (1 - fx.churn) * pf.churn * portfolioChurn(s, p),
     // the price, and what the monetization adds to it (ad annoyance, free tier, sellers' fees): the price alone by default
     priceLevel: model ? moneyEffects(s, data, p).priceLevel : 0.5,
     marketing: p.marketing,
