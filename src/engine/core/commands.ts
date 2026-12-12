@@ -2,6 +2,11 @@
 // Each command family is handled by one system (see the router in game.ts).
 import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
 import type { SiteKind, UpgradeKind } from './infraTypes';
+import type { WealthCommand } from './wealthTypes';
+import type { BrandCommand, DecorCommand } from './identityTypes';
+
+export type { WealthCommand } from './wealthTypes';
+export type { BrandCommand, DecorCommand } from './identityTypes';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
@@ -151,7 +156,9 @@ export type AmbitionCommand =
   /** the company's course: specialist of its market, diversified group, or neither */
   | { type: 'finance/setStrategy'; strategy: 'none' | 'focus' | 'diversify' };
 
-export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand | AmbitionCommand;
+export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand | AmbitionCommand
+  /** the founder's personal money (systems/wealth), logos (systems/identity/brand.ts), office decoration (systems/identity/decor.ts) */
+  | WealthCommand | BrandCommand | DecorCommand;
 
 export type CommandResult = { ok: true; id?: Id } | { ok: false; reason: string };
 

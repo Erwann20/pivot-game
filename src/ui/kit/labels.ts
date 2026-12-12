@@ -99,6 +99,8 @@ export function taskInfo(g: GameState, task: Task | null): TaskInfo {
       return { title: 'Diriger la société', detail: 'Investisseurs, partenaires, presse, recrutements', pct: null, icon: 'task' };
     case 'infra':
       return { title: 'Infrastructure', detail: 'Installations, réparations, entretien des machines', pct: null, icon: 'code' };
+    case 'brand':
+      return { title: 'Identité visuelle', detail: task.target === 'company' ? 'Logo de la société' : `Logo de ${g.products.find((p) => p.id === task.target)?.name ?? 'Produit'}`, pct: null, icon: 'code' };
   }
 }
 

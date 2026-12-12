@@ -15,11 +15,13 @@ import { handleWorldCommand, worldSystem } from './systems/world';
 import { handleInfraCommand, infraSystem } from './systems/infra';
 import { crisesSystem, handleCrisisCommand, isCrisisCommand } from './systems/crises';
 import { ambitionGate, ambitionSystem, handleAmbitionCommand, isAmbitionCommand } from './systems/ambition';
+import { handleWealthCommand, isWealthCommand, wealthSystem } from './systems/wealth';
+import { handleIdentityCommand, identitySystem, isIdentityCommand } from './systems/identity';
 
 /** hour and day order: work first, then what it produces, then the market, money and the world */
-const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem, ambitionSystem];
+const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem, ambitionSystem, wealthSystem, identitySystem];
 /** month order: finance first, it books the recurring costs and closes the previous month */
-const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem, ambitionSystem];
+const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem, ambitionSystem, wealthSystem, identitySystem];
 
 export const START_DAY = dateToDay(2000, 1, 3); // Monday 3 January 2000
 
@@ -133,7 +135,8 @@ export function simulateDays(s: GameState, days: number, data: GameData = DATA, 
 export function dispatch(s: GameState, cmd: Command, data: GameData = DATA): CommandResult {
   const ctx = makeCtx(s, data);
   const family = cmd.type.split('/')[0];
-  if (s.status !== 'playing' && family !== 'world' && cmd.type !== 'finance/restart') return fail('La partie est arrêtée.');
+  // after a bankruptcy (normal difficulty) the personal money is still the founder's: investments, way of life, gifts
+  if (s.status !== 'playing' && family !== 'world' && cmd.type !== 'finance/restart' && !(s.status === 'bankrupt' && family === 'wealth')) return fail('La partie est arrêtée.');
   // ambition system: what the company's stage does not allow yet (offices)
   const gate = ambitionGate(s, data, cmd);
   if (gate) return gate;
@@ -151,6 +154,13 @@ export function dispatch(s: GameState, cmd: Command, data: GameData = DATA): Com
       return handleWorldCommand(s, ctx, cmd as WorldCommand);
     case 'infra':
       return handleInfraCommand(s, ctx, cmd as Extract<Command, { type: `infra/${string}` }>);
+    case 'wealth':
+      if (isWealthCommand(cmd)) return handleWealthCommand(s, ctx, cmd);
+      break;
+    case 'brand':
+    case 'decor':
+      if (isIdentityCommand(cmd)) return handleIdentityCommand(s, ctx, cmd);
+      break;
   }
   return fail('Commande inconnue.');
 }

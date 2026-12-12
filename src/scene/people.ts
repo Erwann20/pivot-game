@@ -93,6 +93,7 @@ export function taskLabel(task: Task | null, s: GameState, data: GameData, short
     case 'marketing': return 'campagnes';
     case 'lead': return 'direction';
     case 'infra': return 'serveurs';
+    case 'brand': return 'logo';
   }
 }
 

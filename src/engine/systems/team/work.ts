@@ -11,6 +11,7 @@ import { founderLoad, founderStrain } from './load';
 import { recordOutput } from './output';
 import { interviewHour, revealCandidate } from './recruiting';
 import { infraWork } from '../infra/life';
+import { brandTaskOver, brandWork } from '../identity/brand';
 
 // ——— tuning ———
 
@@ -154,6 +155,7 @@ export function taskIsOver(s: GameState, data: GameData, task: Task): boolean {
     return false;
   }
   if (task.kind === 'training') return !data.techs.some((t) => t.id === task.techId);
+  if (task.kind === 'brand') return brandTaskOver(s, task.target);
   return false;
 }
 
@@ -292,6 +294,11 @@ export function workHour(s: GameState, ctx: Ctx): void {
         tire(p, DRAIN_PER_HOUR * 0.7);
         break;
       }
+      case 'brand':
+        // identity system (brand.ts): a designer redesigns the logo and the identity of a product or of the company
+        brandWork(s, ctx, p, task.target, (p.skills.design / 5) * personFactor(s, data, p));
+        tire(p, DRAIN_PER_HOUR * 0.9);
+        break;
       case 'rest': {
         const before = p.energy;
         p.energy = clamp(p.energy + REST_PER_HOUR, 0, 100);

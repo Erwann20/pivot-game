@@ -255,6 +255,8 @@ export function taskLabel(s: GameState, t: Task | null): string {
       return 'Diriger la société';
     case 'infra':
       return 'Infrastructure : entretien des machines';
+    case 'brand':
+      return t.target === 'company' ? 'Identité de la société' : `Identité de ${s.products.find((p) => p.id === t.target)?.name ?? 'produit'}`;
   }
 }
 

@@ -11,6 +11,8 @@ import { founderPerson } from './common/derive';
 import { pct, reputationLabel } from './common/labels';
 import { axisMonth } from './common/time';
 import { Empty, Header, Screen, Section, Stat } from './common/ui';
+import { CompanyBrandCard, CompanyBrandScreen } from './brand/BrandScreens';
+import { WealthOverview, wealthScreen } from './me/WealthScreens';
 
 export function MeView({ g }: { g: GameState }) {
   const total = fortune(g, DATA);
@@ -59,14 +61,25 @@ export function MeView({ g }: { g: GameState }) {
         <span className="pn-text">{reputationLabel(g.founder.reputation)}.</span>
         <span className="k-muted">Elle ouvre les portes des investisseurs et attire les bons profils.{g.founder.bankruptcies ? ` Faillites passées : ${g.founder.bankruptcies}.` : ''}</span>
       </Section>
+      <WealthOverview g={g} />
+      <CompanyBrandCard g={g} />
       <RankCard g={g} />
       <Btn onClick={() => store.open('finances', null)}>Régler ton salaire dans Finances</Btn>
     </Screen>
   );
 }
 
+/** « moi » sub: null overview · brand the company's logo (identity) · lifestyle · invest · angels · angel:<id> · company ·
+ *  giving (the personal money, see me/WealthScreens) */
+export function MeScreens({ g, sub }: { g: GameState; sub: string | null }) {
+  if (sub === 'brand') return <CompanyBrandScreen g={g} />;
+  const wealth = wealthScreen(g, sub);
+  if (wealth) return <>{wealth}</>;
+  return <MeView g={g} />;
+}
+
 export default function MePanel() {
   const ui = useStore();
   if (!ui.game) return null;
-  return <MeView g={ui.game} />;
+  return <MeScreens key={ui.sub ?? ''} g={ui.game} sub={ui.sub} />;
 }

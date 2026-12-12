@@ -7,6 +7,7 @@ import { techPopularity } from '../../core/techs';
 import { worldFactor } from '../world';
 import { randomLook } from './looks';
 import { marketSalary, roundSalary, traitMul } from './rules';
+import { decorAttraction } from '../identity/decor';
 
 /** days a job post stays open */
 export const JOB_DAYS = 30;
@@ -180,7 +181,8 @@ export function revealCandidate(_s: GameState, ctx: Ctx, c: Candidate): void {
 export function acceptChance(s: GameState, c: Candidate, salary: number): number {
   const ratio = salary / c.ask;
   if (ratio >= 1) return 1;
-  const p = 0.5 + (ratio - 0.9) * 4.5 + (c.interviewed ? 0.05 : 0) + (s.founder.reputation - 30) / 400;
+  // identity system (decor.ts): a well furnished office helps convince
+  const p = 0.5 + (ratio - 0.9) * 4.5 + (c.interviewed ? 0.05 : 0) + (s.founder.reputation - 30) / 400 + decorAttraction(s);
   return clamp(p, 0.02, 0.98);
 }
 
