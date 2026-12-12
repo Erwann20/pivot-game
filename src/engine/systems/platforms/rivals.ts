@@ -94,7 +94,7 @@ export function rivalsMonth(s: GameState, ctx: Ctx): void {
 function move(s: GameState, ctx: Ctx, c: Competitor, label: string, notice: string | null): void {
   c.lastMove = label;
   c.lastMoveDay = s.clock.day;
-  if (notice) ctx.notify(notice, 'world', { tab: 'marche', id: `competitor:${c.id}` });
+  if (notice) ctx.notify(notice, 'world', { tab: 'marche', id: `competitor:${c.id}` }, { key: `rival:${c.id}`, every: 60 });
 }
 
 /** a rival platform out of cash closes; part of its clients move to the player's brick of the same market */

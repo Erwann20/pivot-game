@@ -128,7 +128,7 @@ function startCampaign(s: GameState, ctx: Ctx, p: Product, c: Campaign): void {
   c.startDay = s.clock.day;
   c.endDay = s.clock.day + c.days;
   const ch = channelsOf(ctx.data).find((x) => x.id === c.channel);
-  ctx.notify(`Campagne « ${ch?.name ?? c.channel} » lancée pour ${p.name}.`, 'product', { tab: 'produits', id: `${p.id}:campaigns` });
+  ctx.notify(`Campagne « ${ch?.name ?? c.channel} » lancée pour ${p.name}`, 'product', { tab: 'produits', id: `${p.id}:campaigns` }, { fact: 'campaign' });
 }
 
 /** users a day the running campaigns of a product bring before the market, with their steering; also spends their
@@ -184,6 +184,7 @@ function endCampaign(s: GameState, ctx: Ctx, p: Product, c: Campaign, status: 'd
   const users = Math.round(c.users);
   const cpa = users > 0 ? c.spent / users : 0;
   const text = `Bilan de la campagne « ${name} » pour ${p.name} : ${formatNumber(users)} utilisateurs pour ${formatMoney(c.spent)}${users > 0 ? ` (${cpa.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € par utilisateur)` : ''}, notoriété +${formatNumber(c.awareness)}.`;
-  ctx.notify(text, 'product', { tab: 'produits', id: `${p.id}:campaigns` });
+  // a line of the month's summary; every result stays in the Campaigns screen
+  ctx.notify(text, 'product', { tab: 'produits', id: `${p.id}:campaigns` }, { fact: 'campaignEnd' });
   ctx.log(text, 'product');
 }

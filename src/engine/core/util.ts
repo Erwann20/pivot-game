@@ -79,16 +79,21 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const DAYS_SHORT = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
 
-/** « Lun. 22 mai 2000 » */
+/** day of the month as written in French: « 1er », « 2 », « 31 » */
+export function dayOfMonth(n: number): string {
+  return n === 1 ? '1er' : String(n);
+}
+
+/** « Lun. 22 mai 2000 », « Mar. 1er août 2000 » */
 export function formatDay(day: number): string {
   const d = dayToDate(day);
-  return `${DAYS_SHORT[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${DAYS_SHORT[d.getUTCDay()]} ${dayOfMonth(d.getUTCDate())} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 /** « 22 mai 2000 » */
 export function formatDate(day: number): string {
   const d = dayToDate(day);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return `${dayOfMonth(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 /** « mai 2000 » from a month index */

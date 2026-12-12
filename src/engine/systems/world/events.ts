@@ -6,6 +6,7 @@ import type { Ctx } from '../../core/ctx';
 import { techPopularity } from '../../core/techs';
 import type { Choice, GameData, GameState, PendingEvent, Person, Product } from '../../core/types';
 import { clamp, formatMoney, formatNumber, isWeekend, yearOf } from '../../core/util';
+import { replacedByMoment } from '../crises/garage';
 
 type EventData = Record<string, string | number>;
 
@@ -744,7 +745,8 @@ export function maybeEvent(s: GameState, ctx: Ctx): void {
   if (!ctx.rng.chance(big ? DAILY_CHANCE_BIG : DAILY_CHANCE)) return;
   // once the crises system has taken over (a first crisis came), it plays these events in their fuller form
   const replaced = s.crises?.fired.last !== undefined;
-  const list = eligibleEvents(s, ctx.data).filter((e) => !replaced || !REPLACED_BY_CRISES.has(e.id));
+  // in the garage years, the trade show and the first article wait for their garage moment (systems/crises/garage.ts)
+  const list = eligibleEvents(s, ctx.data).filter((e) => (!replaced || !REPLACED_BY_CRISES.has(e.id)) && !replacedByMoment(s, e.id));
   if (!list.length) return;
   openEvent(s, ctx, pickWeighted(ctx, list.map((e) => [e, weightOf(e, s)])));
 }

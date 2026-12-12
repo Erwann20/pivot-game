@@ -179,7 +179,7 @@ export function inventionLive(s: GameState, ctx: Ctx, p: Product, inv: InventedF
     inv.revealed = p.stage === 'live';
     if (inv.research) return true;
     if (p.stage === 'live') {
-      ctx.notify(`« ${inv.name} » est en ligne sur ${p.name}.`, 'product', target(p));
+      ctx.notify(`« ${inv.name} » est en ligne sur ${p.name}.`, 'product', target(p), { key: `shipped:${p.id}`, every: 14, many: (n) => `${n} nouveautés en ligne sur ${p.name}, dont « ${inv.name} ».` });
       ctx.log(`${p.name} : « ${inv.name} » mise en ligne`, 'product');
       return true;
     }
@@ -219,7 +219,7 @@ function react(s: GameState, ctx: Ctx, p: Product, list: InventedFeature[]): voi
       p.bugs += 2;
       text = `« ${inv.name} » tombe à plat sur ${p.name} : les utilisateurs ne s’en servent presque pas.`;
     } else text = `« ${inv.name} » est en ligne sur ${p.name} : un accueil correct, sans plus.`;
-    ctx.notify(text, 'product', target(p));
+    ctx.notify(text, 'product', target(p), { key: `inventions:${p.id}`, many: (n) => `${n} inventions en ligne sur ${p.name} ce mois-ci, la dernière : ${text.charAt(0).toLowerCase()}${text.slice(1)}` });
     ctx.log(`${p.name} : « ${inv.name} » mise en ligne (${OUTCOME_NAME[inv.outcome ?? 'fair'].toLowerCase()})`, 'product');
   }
 }

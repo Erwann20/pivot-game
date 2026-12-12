@@ -604,6 +604,31 @@ export interface Notice {
   kind: 'team' | 'product' | 'money' | 'world';
   read: boolean;
   target?: UiTarget;
+  /** added by the messages system (systems/messages): 'act' asks for a decision or an action (« À faire »), 'info' is
+   *  worth knowing (the feed); absent in older saves (= info) */
+  level?: 'act' | 'info';
+  /** messages system: notices of the same key within a period are merged into one (see NoticeOpts) */
+  key?: string;
+  /** messages system: day the merging period of this notice started */
+  since?: number;
+  /** messages system: how many events this notice stands for (merged ones), absent = 1 */
+  count?: number;
+  /** messages system: extra lines under the text (the month's summary) */
+  lines?: string[];
+}
+
+/** how a notice is sent (ctx.notify): its level, and how repeats are merged or folded into the month's summary */
+export interface NoticeOpts {
+  /** 'act': asks for a decision or an action; default 'info' */
+  level?: 'act' | 'info';
+  /** a notice with the same key less than `every` days old is updated instead of a new one */
+  key?: string;
+  /** length of the merging period, days (default 30) */
+  every?: number;
+  /** text of the merged notice once it stands for n ≥ 2 events (default: the latest text) */
+  many?: (n: number) => string;
+  /** not shown as a notice: counted in the month's summary under this fact (see systems/messages FACTS) */
+  fact?: string;
 }
 
 export interface Choice {
@@ -689,6 +714,20 @@ export interface GameState {
   /** added by the team system (organisation, org.ts): heads of domain, their decisions, the founder's load alerts;
    *  absent in older saves */
   org?: OrgState;
+  /** added by the messages system: facts of the running month folded into its summary instead of notices; absent in
+   *  older saves */
+  digest?: Digest;
+}
+
+/** facts of the running month, for its summary (systems/messages) */
+export interface Digest {
+  /** month index (monthIndex) these facts belong to */
+  month: number;
+  /** fact key -> how many times, and the text of the latest one */
+  facts: Record<string, { n: number; last: string }>;
+  /** headcount and users at the start of the month (for the changes in the summary) */
+  team?: number;
+  users?: number;
 }
 
 /** the domains a head can run in the player's place (team system, heads.ts) */

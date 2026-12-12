@@ -1,19 +1,20 @@
 // The « plus » tab, section « Partie »: notifications, company journal, saves, settings (the pages are tabs at the top of
 // the panel; the old menu that held the market, the news, the ambitions and the fortune is gone: they have their sections).
 import { useState } from 'react';
-import type { LogEntry, Notice } from '../../engine/core/types';
-import { formatDate, formatDay, formatHour, formatMonth, monthIndex } from '../../engine/core/util';
+import type { LogEntry } from '../../engine/core/types';
+import { formatDate, formatMonth, monthIndex } from '../../engine/core/util';
 import { store, useGame, useStore } from '../../game/store';
 import { readPrefs, writePrefs } from '../../save/prefs';
-import { act, Btn, Card, confirmDialog, Empty, IconTile, Kicker, ListRow, plural, Switch, toast, type IconName } from '../kit';
+import { act, Btn, Card, confirmDialog, Empty, IconTile, Kicker, ListRow, Switch, toast, type IconName } from '../kit';
 import { SavesList } from '../start/SavesList';
+import { MessagesView } from '../panels/messages/MessagesView';
 
 export const PLUS_TITLES: Record<string, string> = { saves: 'Sauvegardes', settings: 'Paramètres', notices: 'Notifications', journal: 'Journal' };
 
 export function PlusPanel({ sub }: { sub: string | null }) {
   switch (sub) {
     case 'notices':
-      return <Notices />;
+      return <MessagesView />;
     case 'journal':
       return <Journal />;
     case 'saves':
@@ -25,67 +26,7 @@ export function PlusPanel({ sub }: { sub: string | null }) {
   }
 }
 
-// ——— notifications ———
-
-const KIND_ICON: Record<Notice['kind'], IconName> = { team: 'equipe', product: 'produits', money: 'finances', world: 'globe' };
-const KIND_LABEL: Record<Notice['kind'], string> = { team: 'Équipe', product: 'Produit', money: 'Argent', world: 'Monde' };
-const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produits: 'Voir le produit', equipe: 'Voir l’équipe', finances: 'Voir l’argent', marche: 'Voir le marché', moi: 'Voir ma fortune', actus: 'Lire l’actualité', plus: 'Voir', ambitions: 'Voir tes ambitions' };
-
-function openNotice(n: Notice) {
-  if (!n.read) store.dispatch({ type: 'world/readNotices', ids: [n.id] });
-  if (n.target) store.open(n.target.tab, n.target.id ?? null);
-}
-
-function Notices() {
-  const g = useGame();
-  const today = g.clock.day;
-  const list = g.notices.slice(0, 80);
-  const unread = g.notices.filter((n) => !n.read).length;
-  const groups: [string, Notice[]][] = [
-    ['Aujourd’hui', list.filter((n) => n.day === today)],
-    ['Cette semaine', list.filter((n) => n.day < today && today - n.day < 7)],
-    ['Plus tôt', list.filter((n) => today - n.day >= 7)],
-  ];
-  return (
-    <>
-      <div className="k-between g-lead">
-        <span className="k-muted">{unread ? plural(unread, 'notification non lue', 'notifications non lues') : 'Tout est lu'}</span>
-        <Btn kind="plain" icon="check" disabled={!unread} onClick={() => act({ type: 'world/readNotices' })}>Tout marquer lu</Btn>
-      </div>
-      {!list.length && (
-        <Card>
-          <Empty icon="cloche" title="Rien pour l’instant" text="Les nouvelles de ton équipe, de tes produits et de ton argent arriveront ici." />
-        </Card>
-      )}
-      {groups.map(([title, items]) =>
-        items.length ? (
-          <Card key={title}>
-            <div className="k-between">
-              <Kicker>{title}</Kicker>
-            </div>
-            {items.map((n) => (
-              <ListRow
-                key={n.id}
-                lead={<IconTile icon={KIND_ICON[n.kind]} tone={n.kind === 'money' ? 'warn' : undefined} />}
-                title={n.text}
-                detail={
-                  <>
-                    {KIND_LABEL[n.kind]}
-                    {n.target && <> · <span className="g-link">{n.target.id?.startsWith('crise:') ? 'Voir la crise' : (TARGET_LABEL[n.target.tab] ?? 'Voir')}</span></>}
-                  </>
-                }
-                trail={n.day === today ? formatHour(n.hour) : formatDay(n.day).split(' ').slice(0, 2).join(' ')}
-                unread={!n.read}
-                chevron={false}
-                onClick={() => openNotice(n)}
-              />
-            ))}
-          </Card>
-        ) : null,
-      )}
-    </>
-  );
-}
+// ——— notifications: « À faire », the month's summary and the feed (panels/messages) ———
 
 // ——— journal ———
 

@@ -167,7 +167,7 @@ export function clientsMonth(s: GameState, ctx: Ctx, b: Product): void {
     d.endDay = day;
     const rival = s.competitors.filter((x) => x.alive && x.typeId === b.typeId).sort((x, y) => y.users - x.users)[0];
     const where = rival ? ` pour ${rival.name}` : '';
-    ctx.notify(`${d.name} quitte ${b.name}${where} : ${formatMoney(d.value)} par mois en moins.`, 'money', { tab: 'produits', id: `ecosystem:${b.id}` });
+    ctx.notify(`${d.name} quitte ${b.name}${where} : ${formatMoney(d.value)} par mois en moins.`, 'money', { tab: 'produits', id: `ecosystem:${b.id}` }, { key: `clients-gone:${b.id}`, many: (n) => `${n} clients quittent ${b.name} ce mois-ci, le dernier : ${d.name} (${formatMoney(d.value)} par mois en moins).` });
     ctx.log(`${b.name} : ${d.name} part${where}`, 'money');
   }
 }
@@ -235,7 +235,7 @@ export function handleClientAccess(s: GameState, ctx: Ctx, b: Product, dealId: s
       const inquiry: Inquiry = { id: ctx.id('q'), brickId: b.id, dealId: d.id, client: d.name, day, endDay: day + INQUIRY_DAYS, status: 'open' };
       eco.inquiries.unshift(inquiry);
       if (eco.inquiries.length > 20) eco.inquiries.length = 20;
-      ctx.notify(`L’autorité de la concurrence enquête sur la coupure d’accès de ${d.name}. Décision dans ${INQUIRY_DAYS} jours, sauf si tu rétablis l’accès.`, 'money', { tab: 'produits', id: `ecosystem:${b.id}` });
+      ctx.notify(`L’autorité de la concurrence enquête sur la coupure d’accès de ${d.name}. Décision dans ${INQUIRY_DAYS} jours, sauf si tu rétablis l’accès.`, 'money', { tab: 'produits', id: `ecosystem:${b.id}` }, { level: 'act' });
       ctx.news({ title: `Enquête sur ${b.name}`, body: `Les autorités de la concurrence se penchent sur la coupure d’accès imposée à ${d.name}.`, effect: 'Une amende est possible si l’accès n’est pas rétabli.', tag: 'company' });
     }
     return ok(d.id);

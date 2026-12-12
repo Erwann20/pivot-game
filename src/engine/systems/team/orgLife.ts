@@ -57,9 +57,10 @@ function loadDay(s: GameState, ctx: Ctx): void {
     const target = { tab: 'equipe' as const, id: 'org' };
     const total = loadText(load.total);
     const free = loadText(load.production);
-    if (level === 1) ctx.notify(`Ta charge atteint ${total} : ${loadCulprits(load, 1)} te prend du temps. ${loadRelief(load)}`, 'team', target);
-    else if (level === 2) ctx.notify(`Tu es débordé (${total}) : ${loadCulprits(load)} te prennent tes journées, il te reste ${free} pour avancer. ${loadRelief(load)}`, 'team', target);
-    else ctx.notify(`Tu n’y arrives plus (${total}) : tu t’épuises et tu travailles dans l’urgence, avec plus de bugs. Recrute et délègue : ${loadRelief(load).charAt(0).toLowerCase()}${loadRelief(load).slice(1)}`, 'team', target);
+    const act = { level: 'act' as const, key: 'load' };
+    if (level === 1) ctx.notify(`Ta charge atteint ${total} : ${loadCulprits(load, 1)} te prend du temps. ${loadRelief(load)}`, 'team', target, act);
+    else if (level === 2) ctx.notify(`Tu es débordé (${total}) : ${loadCulprits(load)} te prennent tes journées, il te reste ${free} pour avancer. ${loadRelief(load)}`, 'team', target, act);
+    else ctx.notify(`Tu n’y arrives plus (${total}) : tu t’épuises et tu travailles dans l’urgence, avec plus de bugs. Recrute et délègue : ${loadRelief(load).charAt(0).toLowerCase()}${loadRelief(load).slice(1)}`, 'team', target, act);
   } else if (level < was && load.total < LOAD_LEVELS[was - 1] - LOAD_HYSTERESIS) o.marks.loadLevel = level;
 }
 
@@ -85,7 +86,7 @@ function coach(s: GameState, ctx: Ctx): void {
   if (!grown.length) return;
   const names = grown.slice(0, 3).map(firstName).join(', ');
   const more = grown.length > 3 ? ` et ${grown.length - 3} autre${grown.length - 3 > 1 ? 's' : ''}` : '';
-  ctx.notify(`${names}${more} progresse${grown.length > 1 ? 'nt' : ''} dans ${grown.length > 1 ? 'leur' : 'son'} métier, grâce à ${grown.length > 1 ? 'leurs responsables' : 'son responsable'}.`, 'team', { tab: 'equipe', id: 'org' });
+  ctx.notify(`${names}${more} progresse${grown.length > 1 ? 'nt' : ''} dans ${grown.length > 1 ? 'leur' : 'son'} métier, grâce à ${grown.length > 1 ? 'leurs responsables' : 'son responsable'}`, 'team', { tab: 'equipe', id: 'org' }, { fact: 'skill' });
 }
 
 /** the revenue stalls while the founder carries everything: say why */
@@ -111,6 +112,6 @@ function stalling(s: GameState, ctx: Ctx): void {
   const text = staff
     ? `Tes revenus plafonnent (${formatMoney(last)} par mois, ${trend}) : ${why}. Délègue davantage : ${loadRelief(load).charAt(0).toLowerCase()}${loadRelief(load).slice(1)}`
     : `Tes revenus plafonnent (${formatMoney(last)} par mois, ${trend}) : tu fais tout seul. ${why.charAt(0).toUpperCase()}${why.slice(1)}, et une seule personne ne suffit pas à faire grandir ${main?.name ?? 'ton produit'}. Recrute : ${loadRelief(load).charAt(0).toLowerCase()}${loadRelief(load).slice(1)}`;
-  ctx.notify(text, 'team', { tab: 'equipe', id: 'org' });
+  ctx.notify(text, 'team', { tab: 'equipe', id: 'org' }, { level: 'act' });
   ctx.log(`Revenus en panne : ${formatMoney(last)} par mois, charge du fondateur ${loadText(load.total)}`, 'money');
 }

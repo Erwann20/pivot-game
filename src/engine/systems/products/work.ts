@@ -86,10 +86,8 @@ export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, po
       const fixed = Math.min(p.bugs, (usable(points, ['dev']).amount / POINTS_PER_BUG) * debtSlowdown(p));
       p.bugs = Math.max(0, p.bugs - fixed);
       recordOutput(s, person, 'bugs', fixed);
-      if (p.bugs < 0.5 && fixed > 0) {
-        p.bugs = 0;
-        ctx.notify(`Plus aucun bug connu sur ${p.name}.`, 'product', { tab: 'produits', id: p.id });
-      }
+      // no notice: bugs come back soon after, the message was noise (docs/gameplay-v2.md, « Messages »)
+      if (p.bugs < 0.5 && fixed > 0) p.bugs = 0;
       return;
     }
     case 'debt': {
@@ -97,7 +95,7 @@ export function applyWork(s: GameState, ctx: Ctx, person: Person, task: Task, po
       p.debt = Math.max(0, p.debt - usable(points, ['dev']).amount * DEBT_PER_POINT);
       if (p.debt < 0.5) {
         p.debt = 0;
-        ctx.notify(`La dette technique de ${p.name} est remboursée.`, 'product', { tab: 'produits', id: p.id });
+        ctx.notify(`La dette technique de ${p.name} est remboursée.`, 'product', { tab: 'produits', id: p.id }, { fact: 'debt' });
       }
       return;
     }
@@ -203,15 +201,15 @@ function finishFeature(s: GameState, ctx: Ctx, p: Product, featureId: string): v
   const name = featureDef(ctx.data, p, f.id)?.name ?? f.id;
   if (inv && inventionLive(s, ctx, p, inv)) return;
   if (p.stage === 'live') {
-    ctx.notify(`Nouvelle fonctionnalité en ligne sur ${p.name} : « ${name} ».`, 'product', { tab: 'produits', id: p.id });
+    ctx.notify(`Nouvelle fonctionnalité en ligne sur ${p.name} : « ${name} ».`, 'product', { tab: 'produits', id: p.id }, { key: `shipped:${p.id}`, every: 14, many: (n) => `${n} nouveautés en ligne sur ${p.name}, dont « ${name} ».` });
     ctx.log(`${p.name} : « ${name} » mise en ligne`, 'product');
   } else {
-    ctx.notify(`« ${name} » est terminée sur ${p.name}.`, 'product', { tab: 'produits', id: p.id });
+    ctx.notify(`« ${name} » est terminée sur ${p.name}.`, 'product', { tab: 'produits', id: p.id }, { key: `built:${p.id}`, every: 14, many: (n) => `${n} fonctionnalités terminées sur ${p.name}, dont « ${name} ».` });
     ctx.log(`${p.name} : « ${name} » terminée`, 'product');
     const alerts = (p.alerts ??= {});
     if (missingCore(ctx.data, p).length === 0 && alerts.ready === undefined) {
       alerts.ready = s.clock.day;
-      ctx.notify(`${p.name} a tout ce qu’il faut pour être lancé.`, 'product', { tab: 'produits', id: p.id });
+      ctx.notify(`${p.name} a tout ce qu’il faut pour être lancé.`, 'product', { tab: 'produits', id: p.id }, { level: 'act', key: `ready:${p.id}` });
     }
   }
 }

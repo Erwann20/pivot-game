@@ -1,0 +1,7 @@
+/* the bell's screen: « À faire », the month's summary, the feed */
+.m-calm { margin: 0; font-size: 13px; }
+.m-trail { display: inline-flex; align-items: center; gap: 6px; }
+.m-summary-body { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; }
+.m-summary-body b { font-size: 15px; font-weight: 800; line-height: 1.3; }
+.m-summary-body span { font-size: 13px; font-weight: 600; line-height: 1.4; }
+.m-summary-body em { font-style: normal; font-weight: 800; color: var(--muted); margin-right: 6px; }

@@ -109,9 +109,10 @@ export const teamSystem: System = {
   },
   hour(s, ctx) {
     if (s.clock.hour === 8 && !isWeekend(s.clock.day)) {
-      for (const p of s.people) if (!p.founder && p.hiredDay === s.clock.day) ctx.notify(`${p.name} arrive aujourd’hui`, 'team', { tab: 'equipe', id: `person:${p.id}` });
-      const interviews = s.candidates.filter((c) => c.interviewDay === s.clock.day);
-      if (interviews.length) ctx.notify(interviews.length === 1 ? `Entretien aujourd’hui avec ${interviews[0].name}` : `${interviews.length} entretiens aujourd’hui`, 'team', { tab: 'bureau' });
+      const arrivals = s.people.filter((p) => !p.founder && p.hiredDay === s.clock.day);
+      for (const p of arrivals) ctx.notify(`${p.name} arrive aujourd’hui`, 'team', { tab: 'equipe', id: `person:${p.id}` }, { key: 'arrivals', many: (n) => `${n} arrivées dans l’équipe ce mois-ci, dont ${p.name} aujourd’hui` });
+      // the candidates stand in the office on the day of their interview: counted in the month's summary, no notice
+      for (const c of s.candidates) if (c.interviewDay === s.clock.day) ctx.notify(`Entretien avec ${c.name}`, 'team', { tab: 'bureau' }, { fact: 'interview' });
     }
     workHour(s, ctx);
   },

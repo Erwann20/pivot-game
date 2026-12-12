@@ -637,22 +637,21 @@ export function finishCard(s: GameState, ctx: Ctx, p: Product, c: BoardCard): vo
       const def = featureDef(ctx.data, p, c.featureId!);
       const name = def?.name ?? c.featureId;
       const named = def ? levelName(def, c.level ?? 2, yearOf(s.clock.day)) : name;
-      ctx.notify(`${p.name} : « ${name} » passe au niveau ${c.level} : ${named}.`, 'product', { tab: 'produits', id: `${p.id}:feature:${c.featureId}` });
+      ctx.notify(`${p.name} : « ${name} » passe au niveau ${c.level} : ${named}.`, 'product', { tab: 'produits', id: `${p.id}:feature:${c.featureId}` }, { key: `shipped:${p.id}`, every: 14, many: (n) => `${n} nouveautés en ligne sur ${p.name}, dont « ${name} » au niveau ${c.level}.` });
       ctx.log(`${p.name} : « ${name} » améliorée (niveau ${c.level})`, 'product');
       break;
     }
     case 'perf':
       p.perf = Math.max(p.perf ?? 0, c.level ?? 1);
-      ctx.notify(`${p.name} est plus rapide : chaque serveur tient ${Math.round(PERF_CAPACITY * 100 * (p.perf ?? 0))} % d’utilisateurs de plus.`, 'product', target);
+      ctx.notify(`${p.name} est plus rapide : chaque serveur tient ${Math.round(PERF_CAPACITY * 100 * (p.perf ?? 0))} % d’utilisateurs de plus.`, 'product', target, { fact: 'perf' });
       ctx.log(`${p.name} : performances améliorées (niveau ${p.perf})`, 'product');
       break;
     case 'bugs':
       ctx.log(`${p.name} : correction de bugs terminée`, 'product');
-      if (p.bugs < 0.5) ctx.notify(`Plus aucun bug connu sur ${p.name}.`, 'product', target);
       break;
     case 'debt':
       ctx.log(`${p.name} : refonte terminée`, 'product');
-      ctx.notify(`La refonte de ${p.name} est terminée : dette ${Math.round(p.debt)} sur 100.`, 'product', target);
+      ctx.notify(`La refonte de ${p.name} est terminée : dette ${Math.round(p.debt)} sur 100.`, 'product', target, { fact: 'debt' });
       break;
     case 'design':
       p.redesign = Math.max(p.redesign ?? 0, c.level ?? 1);
@@ -737,7 +736,7 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
 
   if (b.managerId && !managerOf(s, p)) {
     b.managerId = null;
-    if (b.auto && !pilotOf(s, p)) ctx.notify(`${p.name} n’a plus de chef de produit : le tableau repasse en manuel.`, 'product', { tab: 'produits', id: `${p.id}:board` });
+    if (b.auto && !pilotOf(s, p)) ctx.notify(`${p.name} n’a plus de chef de produit : le tableau repasse en manuel.`, 'product', { tab: 'produits', id: `${p.id}:board` }, { level: 'act' });
   }
   if (b.auto && !pilotOf(s, p)) b.auto = false;
 
@@ -755,7 +754,7 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
     const n = marks.newIdeas ?? 0;
     marks.ideaNotice = s.clock.day;
     marks.newIdeas = 0;
-    ctx.notify(n > 1 ? `${n} nouvelles idées pour ${p.name} sur son tableau.` : `Une nouvelle idée pour ${p.name} sur son tableau.`, 'product', { tab: 'produits', id: `${p.id}:board` });
+    ctx.notify(n > 1 ? `${n} nouvelles idées pour ${p.name} sur son tableau` : `Une nouvelle idée pour ${p.name} sur son tableau`, 'product', { tab: 'produits', id: `${p.id}:board` }, { fact: 'ideas' });
   }
 
   if (b.pending?.length && weekday(s.clock.day) === 5) {
@@ -768,14 +767,15 @@ export function boardDay(s: GameState, ctx: Ctx, p: Product, pilot: (p: Product)
   }
 }
 
-/** someone on the board found nothing to do: a notice at most every 3 days (none on autopilot, the manager fills it) */
+/** someone on the board found nothing to do: a notice to act on at most once a month (none on autopilot, the manager
+ *  fills it); the « À faire » list shows the empty board as long as it lasts (systems/messages) */
 export function boardIdle(s: GameState, ctx: Ctx, productId: Id): void {
   const p = s.products.find((x) => x.id === productId);
   if (!p || p.stage === 'closed') return;
   const b = ensureBoard(p);
   if (b.auto) return;
   const marks = (b.marks ??= {});
-  if (marks.idle !== undefined && s.clock.day - marks.idle < 3) return;
+  if (marks.idle !== undefined && s.clock.day - marks.idle < 30) return;
   marks.idle = s.clock.day;
-  ctx.notify(`Plus rien à faire sur le tableau de ${p.name} : ajoute des cartes dans « À faire ».`, 'product', { tab: 'produits', id: `${p.id}:board` });
+  ctx.notify(`Plus rien à faire sur le tableau de ${p.name} : ajoute des cartes dans « À faire ».`, 'product', { tab: 'produits', id: `${p.id}:board` }, { level: 'act', key: `board:${p.id}` });
 }

@@ -170,10 +170,23 @@ export function interviewHour(s: GameState): Candidate | null {
   return null;
 }
 
-export function revealCandidate(_s: GameState, ctx: Ctx, c: Candidate): void {
+/** from this headcount on, hiring is routine: the candidates wait in « À faire » (systems/messages), the feed only
+ *  counts them in the month's summary */
+const HIRING_ROUTINE = 8;
+
+export function revealCandidate(s: GameState, ctx: Ctx, c: Candidate): void {
   c.interviewed = true;
   c.shown = { ...c.skills };
-  ctx.notify(`Entretien avec ${c.name} terminé : ses vraies compétences sont connues`, 'team', { tab: 'equipe', id: `candidate:${c.id}` });
+  // the interview itself is already a fact of the month (team system)
+  if (s.people.length >= HIRING_ROUTINE) return;
+  ctx.notify(`Entretien avec ${c.name} terminé : ses vraies compétences sont connues`, 'team', { tab: 'equipe', id: `candidate:${c.id}` }, { level: 'act', key: 'interviewed', many: (n) => `${n} entretiens terminés ce mois-ci : leurs vraies compétences sont connues, à toi de choisir` });
+}
+
+/** the candidates waiting for an interview, by role: « 5 candidatures à examiner (développeur, support) » */
+function applicationsText(s: GameState): string {
+  const fresh = s.candidates.filter((c) => !c.interviewed);
+  const roles = [...new Set(fresh.map((c) => ROLE_NAMES[c.role].toLowerCase()))];
+  return `${fresh.length} candidatures à examiner${roles.length ? ` (${roles.join(', ')})` : ''}`;
 }
 
 /** probability 0..1 that a candidate accepts a monthly salary */
@@ -199,13 +212,15 @@ export function recruitingDay(s: GameState, ctx: Ctx): void {
     for (let i = got; i < target; i++) fresh.push(generateCandidate(s, ctx, job, q));
     s.candidates.push(...fresh);
     job.received = target;
-    if (fresh.length === 1) ctx.notify(`Nouvelle candidature : ${fresh[0].name}, ${roleName}`, 'team', { tab: 'equipe', id: `candidate:${fresh[0].id}` });
-    else ctx.notify(`${fresh.length} candidatures pour le poste de ${roleName}`, 'team', { tab: 'equipe' });
+    // one notice a month for every job post: the new candidates of the next days are added to it
+    const opts = s.people.length >= HIRING_ROUTINE ? { fact: 'applications' } : { level: 'act' as const, key: 'applications', many: () => applicationsText(s) };
+    if (fresh.length === 1) ctx.notify(`Nouvelle candidature : ${fresh[0].name}, ${roleName}`, 'team', { tab: 'equipe', id: `candidate:${fresh[0].id}` }, opts);
+    else ctx.notify(`${fresh.length} candidatures pour le poste de ${roleName}`, 'team', { tab: 'equipe' }, opts);
   }
   const ended = s.jobs.filter((j) => j.endsDay < today);
   for (const j of ended) {
     if (j.received) ctx.log(`Fin de l’annonce pour un poste de ${ROLE_NAMES[j.role]}`, 'team');
-    else ctx.notify(`Aucune candidature pour le poste de ${ROLE_NAMES[j.role]} : le salaire proposé était peut-être trop bas`, 'team', { tab: 'equipe', id: 'hire' });
+    else ctx.notify(`Aucune candidature pour le poste de ${ROLE_NAMES[j.role]} : le salaire proposé était peut-être trop bas`, 'team', { tab: 'equipe', id: 'hire' }, { level: 'act' });
   }
   s.jobs = s.jobs.filter((j) => j.endsDay >= today);
   // candidates who wait too long take another job (not before a planned interview)

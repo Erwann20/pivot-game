@@ -15,11 +15,13 @@ import { handleWorldCommand, worldSystem } from './systems/world';
 import { handleInfraCommand, infraSystem } from './systems/infra';
 import { crisesSystem, handleCrisisCommand, isCrisisCommand } from './systems/crises';
 import { ambitionGate, ambitionSystem, handleAmbitionCommand, isAmbitionCommand } from './systems/ambition';
+import { messagesSystem } from './systems/messages';
 
 /** hour and day order: work first, then what it produces, then the market, money and the world */
-const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem, ambitionSystem];
-/** month order: finance first, it books the recurring costs and closes the previous month */
-const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem, ambitionSystem];
+const SYSTEMS: System[] = [teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, financeSystem, worldSystem, crisesSystem, ambitionSystem, messagesSystem];
+/** month order: finance first, it books the recurring costs and closes the previous month; the messages last, they sum
+ *  up the month that closed */
+const MONTH_ORDER: System[] = [financeSystem, teamSystem, infraSystem, productsSystem, platformsSystem, marketSystem, worldSystem, ambitionSystem, messagesSystem];
 
 export const START_DAY = dateToDay(2000, 1, 3); // Monday 3 January 2000
 

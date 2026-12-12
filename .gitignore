@@ -6,3 +6,4 @@ dist
 .claude/worktrees
 balance-report.txt
 roles-report.txt
+messages-report.txt

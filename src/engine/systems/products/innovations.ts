@@ -336,7 +336,7 @@ export function researchDone(s: GameState, ctx: Ctx, p: Product, inv: InventedFe
       effect: 'Tu peux créer un produit de ce type avant tout le monde.',
       tag: 'market',
     });
-    ctx.notify(`Tu peux créer un produit « ${type.name} » avant tout le monde.`, 'product', { tab: 'produits', id: 'new' });
+    ctx.notify(`Tu peux créer un produit « ${type.name} » avant tout le monde.`, 'product', { tab: 'produits', id: 'new' }, { level: 'act' });
   }
   return 'live';
 }
@@ -387,7 +387,7 @@ export function innovationsDay(s: GameState, ctx: Ctx): void {
         tag: 'tech',
       });
       const mine = s.products.find((p) => p.stage !== 'closed' && isCompatible(data, def, p.typeId));
-      if (mine) ctx.notify(`${who ?? 'Un concurrent'} lance « ${def.name} » : tu peux l’ajouter à ${mine.name}.`, 'world', { tab: 'produits', id: `${mine.id}:research` });
+      if (mine) ctx.notify(`${who ?? 'Un concurrent'} lance « ${def.name} » : tu peux l’ajouter à ${mine.name}.`, 'world', { tab: 'produits', id: `${mine.id}:research` }, { key: 'innovations', every: 60, many: (n) => `${n} innovations lancées par d’autres ces derniers mois, dont « ${def.name} » : tu peux les ajouter à ${mine.name}.` });
       continue;
     }
     if (st.by === 'player' && !st.copied && st.copyDay !== undefined && s.clock.day >= st.copyDay) {

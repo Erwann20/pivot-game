@@ -211,7 +211,7 @@ export const GOOD_SURPRISES: CrisisDef[] = [
         status: 'pending',
       };
       k.s.company.offers.push(offer);
-      k.ctx.notify(`${offer.investor} te propose ${formatMoney(offer.amount)}`, 'money', { tab: 'finances', id: `offer:${offer.id}` });
+      k.ctx.notify(`${offer.investor} te propose ${formatMoney(offer.amount)}`, 'money', { tab: 'finances', id: `offer:${offer.id}` }, { level: 'act', key: `offer:${offer.id}` });
       k.say(`${offer.investor} te fait une offre de ${money(offer.amount)}, valable un mois.`);
     },
   },

@@ -132,7 +132,7 @@ describe('the queues of a live product', () => {
     ]);
   });
 
-  it('advises the role that fixes an overflowing queue once a month, with a link to hire it', () => {
+  it('advises the role that fixes an overflowing queue every other month, with a link to hire it', () => {
     const s = game();
     const p = launched(s);
     const o = ensureOps(p);
@@ -144,7 +144,7 @@ describe('the queues of a live product', () => {
     const notes = s.notices.filter((x) => x.text.includes('un support les traiterait'));
     expect(notes).toHaveLength(1);
     expect(notes[0].target).toEqual({ tab: 'equipe', id: 'hire:support' });
-    simulateDays(s, 31);
+    simulateDays(s, 62);
     o.tickets = 300;
     o.ticketsIn = 20;
     adviseQueues(s, makeCtx(s, DATA), p, 0);
@@ -224,7 +224,9 @@ describe('marketing campaigns', () => {
     expect(s.company.cash).toBeLessThan(cash - lo * 0.9);
     expect(p.ops!.awareness).toBeGreaterThan(aware);
     expect(c.users).toBeGreaterThan(0);
-    expect(s.notices.some((x) => x.text.startsWith('Bilan de la campagne') && x.text.includes('par utilisateur'))).toBe(true);
+    // the campaign's report is a fact of the month's summary (systems/messages)
+    const report = s.digest?.facts.campaignEnd?.last ?? '';
+    expect(report.startsWith('Bilan de la campagne') && report.includes('par utilisateur')).toBe(true);
     expect(m.output?.v.campaignUsers).toBeGreaterThan(0);
   });
 });

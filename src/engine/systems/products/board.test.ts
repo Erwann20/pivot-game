@@ -217,7 +217,7 @@ describe('product board: improvements, fixes, refactoring, performance', () => {
 });
 
 describe('product board: ideas', () => {
-  it('a live product gets ideas from its users, with a demand, and a grouped notice at most once a week', () => {
+  it('a live product gets ideas from its users, with a demand, counted in the month’s summary (no notice)', () => {
     const s = game(3);
     const p = launched(s);
     p.users = 8000;
@@ -229,9 +229,10 @@ describe('product board: ideas', () => {
     expect(all.length).toBeGreaterThan(2);
     expect(b.ideas.length).toBeLessThanOrEqual(8);
     expect(b.ideas.some((i) => i.source === 'users' && i.demand > 0 && i.segment)).toBe(true);
-    const ideaNotices = s.notices.slice(0, s.notices.length - noticesBefore).filter((n) => n.text.includes('idée'));
-    expect(ideaNotices.length).toBeGreaterThan(0);
-    expect(ideaNotices.length).toBeLessThanOrEqual(9);
+    // the ideas are no notice of their own: a line of the month's summary (systems/messages)
+    expect(s.notices.slice(0, s.notices.length - noticesBefore).filter((n) => n.text.includes('idée') && n.key !== 'summary')).toHaveLength(0);
+    const summed = s.notices.some((n) => n.key === 'summary' && n.lines?.some((l) => l.includes('idées')));
+    expect(summed || (s.digest?.facts.ideas?.n ?? 0) > 0).toBe(true);
     // the player can drop one
     const idea = b.ideas[0];
     run(s, { type: 'product/dismissIdea', productId: p.id, ideaId: idea.id });

@@ -125,7 +125,7 @@ export function answerRound(s: GameState, ctx: Ctx, a: AmbitionState): void {
     ctx.notify(`Les fonds refusent ta série ${series} : à ta valorisation, le montant ne les intéresse pas.`, 'money', { tab: 'finances', id: 'rounds' });
     return;
   }
-  ctx.notify(pending.length > 1 ? `Série ${series} : deux fonds te font une offre` : `Série ${series} : ${pending[0].fund} te fait une offre`, 'money', { tab: 'finances', id: 'rounds' });
+  ctx.notify(pending.length > 1 ? `Série ${series} : deux fonds te font une offre` : `Série ${series} : ${pending[0].fund} te fait une offre`, 'money', { tab: 'finances', id: 'rounds' }, { level: 'act', key: 'sheets' });
   ctx.log(`Série ${series} : ${pending.map((x) => `${x.fund} propose ${formatMoney(x.amount)}`).join(', ')}`, 'money');
 }
 
@@ -203,7 +203,7 @@ export function boardMonth(s: GameState, ctx: Ctx, a: AmbitionState): void {
   if (b.confidence < 25 && !b.saleDay) {
     if (investorShare(s) > 0.5 && b.misses >= 2) {
       b.saleDay = today + 90;
-      ctx.notify(`Ton conseil prend la main : les investisseurs, majoritaires, ont voté la vente de ${s.company.name} d’ici le ${formatDay(b.saleDay)}. Seul un vrai redressement peut l’arrêter.`, 'money', { tab: 'finances', id: 'board' });
+      ctx.notify(`Ton conseil prend la main : les investisseurs, majoritaires, ont voté la vente de ${s.company.name} d’ici le ${formatDay(b.saleDay)}. Seul un vrai redressement peut l’arrêter.`, 'money', { tab: 'finances', id: 'board' }, { level: 'act' });
       ctx.log('Le conseil vote la vente de la société', 'milestone');
     } else if (!b.frozenUntil || b.frozenUntil < today) {
       b.frozenUntil = today + 365;

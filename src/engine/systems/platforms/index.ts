@@ -36,7 +36,7 @@ export function platformsDay(s: GameState, ctx: Ctx): void {
     if (last !== undefined && day - last < OUTAGE_NOTICE_DAYS) continue;
     marks[`down:${b.id}`] = day;
     const names = served.map((p) => p.name).join(', ');
-    ctx.notify(`${b.name} est en panne : ${names} en ${served.length > 1 ? 'souffrent' : 'souffre'} (inscriptions en baisse, départs en hausse).`, 'product', { tab: 'produits', id: `ecosystem:${b.id}` });
+    ctx.notify(`${b.name} est en panne : ${names} en ${served.length > 1 ? 'souffrent' : 'souffre'} (inscriptions en baisse, départs en hausse).`, 'product', { tab: 'produits', id: `ecosystem:${b.id}` }, { level: 'act' });
   }
   if (eco) inquiriesDay(s, ctx);
 }
