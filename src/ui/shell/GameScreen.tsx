@@ -12,6 +12,7 @@ import { FirstDay } from './FirstDay';
 import { Nav } from './Nav';
 import { PanelHost, panelWidth } from './PanelHost';
 import { PersonCard } from './PersonCard';
+import { TeamDialogHost } from '../panels/team/TeamDialogs';
 import { TimeBar } from './TimeBar';
 import './shell.css';
 
@@ -118,6 +119,7 @@ export default function GameScreen() {
       <Nav phone={phone} />
       <main className="g-main">
         <PanelHost phone={phone} />
+        <TeamDialogHost />
       </main>
       {hasCard && !panelOpen && <PersonCard ref={sheetRef} phone={phone} />}
       <FirstDay phone={phone} />

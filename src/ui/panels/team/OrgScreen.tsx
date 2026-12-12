@@ -21,7 +21,9 @@ import {
   reportsOf,
   spanOf,
   teamEffect,
+  teamLedBy,
   teamOf,
+  titleOf,
   type LeadEffect,
 } from '../../../engine/systems/team';
 import { productHeadFor } from '../../../engine/systems/products';
@@ -166,7 +168,7 @@ function NodeCard({ g, p, selected, compact }: { g: GameState; p: Person; select
       <Tile letter={initial(shortName(p))} color={personColor(p)} size={compact ? 30 : 36} />
       <span className="og-node-text">
         <b className="pn-ellipsis">{who(p)}</b>
-        <span className="k-muted pn-ellipsis">{away ? 'Arrive bientôt' : ROLE_LABEL[p.role]}{heads.length ? ` · resp. ${heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(', ')}` : ''}</span>
+        <span className="k-muted pn-ellipsis">{away ? 'Arrive bientôt' : (titleOf(g, p) ?? ROLE_LABEL[p.role])}{teamLedBy(g, p) ? ` · ${teamLedBy(g, p)!.name}` : heads.length && !titleOf(g, p) ? ` · resp. ${heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(', ')}` : ''}</span>
       </span>
       {lead && (!p.founder || n > 0) && <span className={`og-count ${over ? 'over' : ''}`}>{crowdText(g, p)}</span>}
     </button>

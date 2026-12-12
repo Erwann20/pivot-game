@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../engine/core/types';
 import { dateToDay } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
+import { dispatch } from '../../engine/game';
 import { featureProgress, fitScore, lifeStage, taskLabel, typeGroups, typeState } from './common/derive';
 import { thinLabels } from './common/charts';
 import { demoGame, emptyGame } from './demo/demoState';
@@ -86,6 +87,23 @@ describe('panels render', () => {
     expect(sheet).toContain('Niveaux');
     expect(sheet).toContain('Refaire');
     expect(sheet).toContain('Utilisée par');
+  });
+
+  it('shows the named teams, the titles and the dedicated team of a product', () => {
+    const g = demoGame();
+    const [, lea, karim] = g.people;
+    const r = dispatch(g, { type: 'team/createTeam', name: 'Équipe Troczone', leadId: lea.id, memberIds: [karim.id], productId: 'p1' });
+    expect(r.ok).toBe(true);
+    dispatch(g, { type: 'team/setTitle', personId: lea.id, title: 'Lead dev' });
+    const team = renderToStaticMarkup(<TeamView g={g} sub={null} />);
+    expect(team).toContain('Équipe Troczone');
+    expect(team).toContain('Tâche pour tous');
+    expect(team).toContain('Lead dev');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={`person:${karim.id}`} />)).toContain('Intitulé et équipe');
+    const sheet = renderToStaticMarkup(<ProductsView g={g} sub="p1" />);
+    expect(sheet).toContain('Équipe dédiée');
+    expect(sheet).toContain('Recruter pour l’équipe');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={`hire:team:${r.ok ? r.id : ''}`} />)).toContain('Pour Équipe Troczone');
   });
 
   it('gives useful empty states', () => {

@@ -1,15 +1,16 @@
 // The actions of a person, shared by the team list (task menu, « ⋯ » menu, several people at once) and the other
 // screens: the usual tasks in one click (a product's board, bugs, support, campaigns, sales, recruiting, rest), the
 // organisation (team lead, head of a domain, place in the chart), the sheet, parting ways.
-import type { GameState, Person, Product, Task } from '../../../engine/core/types';
+import type { GameState, Person, Product, Task, Team } from '../../../engine/core/types';
 import { infraOf } from '../../../engine/systems/infra';
 import { boardCards, cardWork, openLeads, remainingOf, waitDays } from '../../../engine/systems/products';
-import { DOMAIN_NAME, DOMAINS, founderLoad, headedBy, isLead, reportsOf, spanOf } from '../../../engine/systems/team';
+import { DOMAIN_NAME, DOMAIN_TITLE, DOMAINS, defaultTask, founderLoad, headedBy, isLead, reportsOf, spanOf, teamLead, teamLedBy, teamMembers, teamOfPerson, teamProduct, teamsOf, titleOf } from '../../../engine/systems/team';
 import { infraBacklog } from '../../../engine/systems/infra';
 import { store } from '../../../game/store';
 import { confirmDialog, toast, type MenuGroup, type MenuItem } from '../../kit';
 import { HOURS_PER_DAY, sameTask, shortName, sumWork, taskLabel, taskProgress } from '../common/derive';
 import { formatCount, pct, plural } from '../common/labels';
+import { openCreateTeam, openRenameTeam, openTitle } from './TeamDialogs';
 
 /** products people can work on (not closed), consumer products first */
 export function workProducts(g: GameState): Product[] {
@@ -76,23 +77,44 @@ export function taskMenu(g: GameState, people: Person[]): MenuGroup[] {
   return groups;
 }
 
-/** the « ⋯ » menu of a person: sheet, organisation, head of a domain, parting ways */
+const runCmd = (cmd: Parameters<typeof store.dispatch>[0], ok: string) => {
+  const r = store.dispatch(cmd);
+  toast(r.ok ? ok : r.reason, r.ok ? 'ok' : 'bad');
+};
+
+/** the « ⋯ » menu of a person: sheet, job title, team (join, lend to another product), organisation, parting ways */
 export function personMenu(g: GameState, p: Person): MenuGroup[] {
-  const run = (cmd: Parameters<typeof store.dispatch>[0], ok: string) => {
-    const r = store.dispatch(cmd);
-    toast(r.ok ? ok : r.reason, r.ok ? 'ok' : 'bad');
-  };
+  const run = runCmd;
   const name = shortName(p);
   const lead = isLead(p);
   const heads = headedBy(g, p);
+  const title = titleOf(g, p);
+  const team = teamOfPerson(g, p);
+  const own = teamProduct(g, team);
   const groups: MenuGroup[] = [
     {
       items: [
         { label: 'Voir la fiche', icon: 'equipe', onSelect: () => store.open('equipe', `person:${p.id}`) },
+        { label: 'Intitulé de poste…', detail: title ?? 'CTO, Head of Design, Lead dev…', onSelect: () => openTitle(p.id) },
         { label: 'Placer dans l’organigramme', icon: 'management', onSelect: () => store.open('equipe', `org:${p.id}`) },
       ],
     },
   ];
+  // the teams: join one, leave, lend to another product for a while
+  const teams = teamsOf(g).filter((t) => t.id !== p.teamId);
+  const teamItems: MenuItem[] = teams.slice(0, 6).map((t) => ({ label: `Rejoindre ${t.name}`, detail: teamProduct(g, t) ? `Sur ${teamProduct(g, t)!.name}` : undefined, onSelect: () => run({ type: 'team/joinTeam', personId: p.id, teamId: t.id }, `${name} rejoint ${t.name}.`) }));
+  if (!teamLedBy(g, p)) teamItems.push({ label: team ? `Créer une autre équipe avec ${name}…` : `Créer une équipe avec ${name}…`, onSelect: () => openCreateTeam({ memberIds: [p.id], leadId: p.founder ? null : p.id }) });
+  if (team && !teamLedBy(g, p)) teamItems.push({ label: `Quitter ${team.name}`, onSelect: () => run({ type: 'team/joinTeam', personId: p.id, teamId: null }, `${name} quitte ${team.name}.`) });
+  if (own && !p.founder) {
+    const lend = workProducts(g).filter((x) => x.id !== own.id).slice(0, 4);
+    for (const x of lend) {
+      const task = defaultTask(p, x) ?? { kind: 'board', productId: x.id };
+      teamItems.push({ label: `Prêter à ${x.name}`, detail: `Reste dans ${team!.name}, revient quand tu veux`, onSelect: () => assignAll([p], task) });
+    }
+    const home = defaultTask(p, own);
+    if (home && !sameTask(p.task, home) && !('productId' in (p.task ?? {}) && (p.task as { productId: string }).productId === own.id)) teamItems.push({ label: `Revenir sur ${own.name}`, onSelect: () => assignAll([p], home) });
+  }
+  groups.push({ title: team ? `Équipe : ${team.name}` : 'Équipe', items: teamItems });
   if (!p.founder) {
     groups.push({
       title: 'Organisation',
@@ -102,10 +124,13 @@ export function personMenu(g: GameState, p: Person): MenuGroup[] {
           : { label: 'Nommer responsable d’équipe', detail: `Pourra suivre ${spanOf(p)} personnes`, onSelect: () => run({ type: 'team/setLead', personId: p.id, on: true }, `${name} devient responsable d’équipe : place-lui des personnes dans l’organigramme.`) },
         ...DOMAINS.map(
           (d): MenuItem => ({
-            label: heads.includes(d) ? `Retirer : responsable ${DOMAIN_NAME[d].toLowerCase()}` : `Responsable ${DOMAIN_NAME[d].toLowerCase()}`,
+            label: heads.includes(d) ? `Retirer : ${DOMAIN_TITLE[d]} (${DOMAIN_NAME[d].toLowerCase()})` : `Nommer ${DOMAIN_TITLE[d]}`,
             on: heads.includes(d),
-            detail: heads.includes(d) ? undefined : 'Décide à ta place dans ce domaine',
-            onSelect: () => run({ type: 'team/setHead', domain: d, personId: heads.includes(d) ? null : p.id }, heads.includes(d) ? `Tu reprends le domaine ${DOMAIN_NAME[d].toLowerCase()}.` : `${name} devient responsable ${DOMAIN_NAME[d].toLowerCase()}.`),
+            detail: heads.includes(d) ? undefined : `Décide à ta place : ${DOMAIN_NAME[d].toLowerCase()}`,
+            onSelect: () =>
+              heads.includes(d)
+                ? run({ type: 'team/setHead', domain: d, personId: null }, `Tu reprends le domaine ${DOMAIN_NAME[d].toLowerCase()}.`)
+                : run({ type: 'team/setTitle', personId: p.id, title: DOMAIN_TITLE[d] }, `${name} devient ${DOMAIN_TITLE[d]}.`),
           }),
         ),
       ],
@@ -124,6 +149,47 @@ export function personMenu(g: GameState, p: Person): MenuGroup[] {
     });
   }
   return groups;
+}
+
+/** the « ⋯ » menu of a team: rename, its product, recruit for it, merge, dissolve */
+export function teamMenu(g: GameState, t: Team): MenuGroup[] {
+  const run = runCmd;
+  const prod = teamProduct(g, t);
+  const others = teamsOf(g).filter((x) => x.id !== t.id);
+  return [
+    {
+      items: [
+        { label: 'Renommer…', onSelect: () => openRenameTeam(t.id) },
+        { label: 'Recruter pour l’équipe', detail: prod ? `La recrue commence sur ${prod.name}` : undefined, onSelect: () => store.open('equipe', `hire:team:${t.id}`) },
+        ...(teamLead(g, t) ? [] : [{ label: 'Choisir un responsable', detail: 'Dans le menu ⋯ d’un membre : « Nommer responsable »', onSelect: () => store.open('equipe', 'org') }]),
+      ],
+    },
+    {
+      title: 'Produit attitré',
+      items: [
+        ...workProducts(g).map((x): MenuItem => ({ label: x.name, on: prod?.id === x.id, onSelect: () => run({ type: 'team/setTeamProduct', teamId: t.id, productId: x.id }, `${t.name} se consacre à ${x.name}.`) })),
+        ...(prod ? [{ label: 'Aucun produit', onSelect: () => run({ type: 'team/setTeamProduct', teamId: t.id, productId: null }, `${t.name} n’a plus de produit attitré.`) }] : []),
+      ],
+    },
+    ...(others.length ? [{ title: 'Fusionner avec', items: others.map((x): MenuItem => ({ label: x.name, detail: `${t.name} rejoint ${x.name}`, onSelect: () => run({ type: 'team/mergeTeams', fromId: t.id, intoId: x.id }, `${t.name} rejoint ${x.name}.`) })) }] : []),
+    {
+      items: [
+        {
+          label: 'Dissoudre l’équipe',
+          danger: true,
+          onSelect: async () => {
+            const yes = await confirmDialog({ title: `Dissoudre ${t.name} ?`, body: 'Ses membres gardent leur tâche et remontent au responsable au-dessus. Personne ne part.', ok: 'Dissoudre' });
+            if (yes) run({ type: 'team/dissolveTeam', teamId: t.id }, `${t.name} est dissoute.`);
+          },
+        },
+      ],
+    },
+  ];
+}
+
+/** the task menu of a whole team */
+export function teamTaskMenu(g: GameState, t: Team): MenuGroup[] {
+  return taskMenu(g, teamMembers(g, t).filter((p) => !p.founder));
 }
 
 export interface Workload {

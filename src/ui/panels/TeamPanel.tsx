@@ -1,6 +1,6 @@
 // Panel « equipe » (docs/v1.md section 6): null « Personnes » (the team list) · filtre:<idle|watch|company|productId> the
 // list with a filter · person:<id> sheet · task:<id> every task · org, org:<id> « Organigramme » · recrutement
-// « Recrutement » (posts, candidates, office) · hire, hire:<role> detailed post · candidate:<id> · office.
+// « Recrutement » (posts, candidates, office) · hire, hire:<role>, hire:team:<teamId> detailed post · candidate:<id> · office.
 // On large screens the list stays on the left and the sheet opens on the right (Split).
 import type { GameState, Role } from '../../engine/core/types';
 import { useStore } from '../../game/store';
@@ -30,7 +30,7 @@ function single(g: GameState, sub: string | null) {
       if (person) return kind === 'person' ? <PersonSheet g={g} person={person} /> : <TaskPicker g={g} person={person} />;
     }
     if (kind === 'org') return <OrgScreen g={g} selectedId={g.people.some((p) => p.id === id) ? id : null} />;
-    if (kind === 'hire') return <HireForm g={g} initialRole={id as Role} />;
+    if (kind === 'hire') return id.startsWith('team:') ? <HireForm g={g} initialTeam={id.slice(5)} /> : <HireForm g={g} initialRole={id as Role} />;
     if (kind === 'candidate') {
       const c = g.candidates.find((x) => x.id === id);
       if (c) return <CandidateSheet g={g} candidate={c} />;

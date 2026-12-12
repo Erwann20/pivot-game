@@ -1,10 +1,11 @@
-// Job post: role (with what it would change today), seniority, technology, maximum salary and channel.
+// Job post: role (with what it would change today), seniority, technology, maximum salary and channel; for a named
+// team (`hire:team:<id>`), the hire joins it and starts on its product.
 import { useState } from 'react';
 import { availableTechs } from '../../../engine/core/techs';
 import type { GameState, Id, Role, Seniority } from '../../../engine/core/types';
 import { formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { freeDesks, hireOutlook, ROLE_INFO } from '../../../engine/systems/team';
+import { freeDesks, hireOutlook, ROLE_INFO, teamById, teamProduct, teamsOf } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Btn, Seg } from '../../kit';
 import { usualSalary } from '../common/derive';
@@ -13,13 +14,16 @@ import { Alert, Header, Option, Screen, Section, Stepper, useCommand } from '../
 
 const ROLES = DATA.roles.filter((r) => r.id !== 'founder');
 
-export function HireForm({ g, initialRole }: { g: GameState; initialRole?: Role }) {
+export function HireForm({ g, initialRole, initialTeam }: { g: GameState; initialRole?: Role; initialTeam?: Id }) {
   const first: Role = initialRole && ROLES.some((r) => r.id === initialRole) ? initialRole : 'developer';
   const [role, setRole] = useState<Role>(first);
   const [seniority, setSeniority] = useState<Seniority>('confirmed');
   const [techId, setTechId] = useState<Id | null>(null);
   const [salaryMax, setSalaryMax] = useState(() => usualSalary(g, first, 'confirmed'));
   const [channel, setChannel] = useState<Id>(DATA.jobChannels[0]?.id ?? 'word');
+  const [teamId, setTeamId] = useState<Id | null>(teamById(g, initialTeam)?.id ?? null);
+  const team = teamById(g, teamId);
+  const teamProd = teamProduct(g, team);
   const { run, error } = useCommand();
   const usual = usualSalary(g, role, seniority);
   const techs = availableTechs(g, DATA).filter((t) => t.category !== 'hosting');
@@ -37,8 +41,19 @@ export function HireForm({ g, initialRole }: { g: GameState; initialRole?: Role 
 
   return (
     <Screen>
-      <Header title="Recruter" sub="Publier une annonce" onBack={() => store.open('equipe', null)} />
+      <Header title="Recruter" sub={team ? `Pour ${team.name}` : 'Publier une annonce'} onBack={() => store.open('equipe', null)} />
       {free === 0 && <Alert>Aucun poste libre dans ton bureau. Tu pourras recevoir des candidats, mais il faudra déménager pour les embaucher.</Alert>}
+      {teamsOf(g).length > 0 && (
+        <Section title="Pour quelle équipe">
+          <select aria-label="Équipe de la recrue" className="pn-input pn-select" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value || null)}>
+            <option value="">Aucune équipe en particulier</option>
+            {teamsOf(g).map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+          {team && <span className="k-muted">La recrue rejoint {team.name}{teamProd ? ` et commence sur ${teamProd.name}` : ''}.</span>}
+        </Section>
+      )}
       <Section title="Le poste">
         <div className="pn-field">
           <label className="pn-label" htmlFor="hire-role">Rôle</label>
@@ -82,7 +97,7 @@ export function HireForm({ g, initialRole }: { g: GameState; initialRole?: Role 
         </div>
       </Section>
       {error && <Alert>{error}</Alert>}
-      <Btn kind="primary" onClick={() => run({ type: 'team/postJob', role, seniority, techId, salaryMax, channel }, () => store.open('equipe', null))}>
+      <Btn kind="primary" onClick={() => run({ type: 'team/postJob', role, seniority, techId, salaryMax, channel, ...(teamId ? { teamId } : {}) }, () => store.open('equipe', null))}>
         Publier l’annonce{ch?.cost ? ` (${formatMoney(ch.cost)})` : ''}
       </Btn>
     </Screen>

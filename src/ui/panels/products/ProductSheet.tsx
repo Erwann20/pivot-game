@@ -6,7 +6,7 @@ import type { GameState, Product, Role, SkillMap, Task } from '../../../engine/c
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
-import { Bar, Btn, Chip, MenuButton, ScreenHelp, Seg, Tile, type MenuGroup } from '../../kit';
+import { Bar, Btn, Chip, MenuButton, ScreenHelp, Seg, Tile, toast, type MenuGroup } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { offerFull } from '../../../engine/systems/infra';
 import { hostLabel } from '../infra/shared';
@@ -19,7 +19,9 @@ import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
 import { ServiceSections, ServicesCard } from '../ecosystem/Ecosystem';
 import { revenueWhy } from '../home/signals';
-import { assignAll, taskMenu, taskProduct, workload } from '../team/actions';
+import { assignAll, taskMenu, taskProduct, teamMenu, workload } from '../team/actions';
+import { openCreateTeam } from '../team/TeamDialogs';
+import { productTeam, teamLead, teamMembers, titleOf } from '../../../engine/systems/team';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
 import './products.css';
 
@@ -276,34 +278,65 @@ function LiveFeatures({ product: p }: { product: Product }) {
 
 /** who works on this product, each with a task menu; a menu to add someone to its board */
 function TeamCard({ g, product: p }: { g: GameState; product: Product }) {
+  const team = productTeam(g, p.id);
+  const members = team ? teamMembers(g, team) : [];
+  const lead = team ? teamLead(g, team) : undefined;
   const on = g.people.filter((x) => taskProduct(g, x.task)?.id === p.id);
+  // the team's people lent elsewhere, and the people from elsewhere who help here
+  const lent = members.filter((x) => { const t = taskProduct(g, x.task); return !!t && t.id !== p.id; });
   const others = g.people.filter((x) => !on.includes(x) && x.hiredDay <= g.clock.day);
+  const left = boardCards(p).reduce((a, c) => { const w = remainingOf(cardWork(p, c)); a.dev = (a.dev ?? 0) + (w.dev ?? 0); a.design = (a.design ?? 0) + (w.design ?? 0); return a; }, {} as Partial<SkillMap>);
   const addMenu = (): MenuGroup[] => [
     {
-      title: `Mettre sur le tableau de ${p.name}`,
-      items: others.map((x) => ({ label: x.name, detail: `${ROLE_LABEL[x.role]} · ${x.task ? taskLabel(g, x.task) : 'sans tâche'}`, onSelect: () => assignAll([x], { kind: 'board', productId: p.id }) })),
+      title: team ? `Faire rejoindre ${team.name}` : `Mettre sur le tableau de ${p.name}`,
+      items: others.map((x) => ({
+        label: x.name,
+        detail: `${titleOf(g, x) ?? ROLE_LABEL[x.role]} · ${x.task ? taskLabel(g, x.task) : 'sans tâche'}`,
+        onSelect: () => {
+          if (!team) return assignAll([x], { kind: 'board', productId: p.id });
+          const r = store.dispatch({ type: 'team/joinTeam', personId: x.id, teamId: team.id });
+          toast(r.ok ? `${shortName(x)} rejoint ${team.name}.` : r.reason, r.ok ? 'ok' : 'bad');
+        },
+      })),
     },
+    ...(team ? [{ title: 'Prêter pour un temps', items: others.filter((x) => x.teamId && x.teamId !== team.id).map((x) => ({ label: x.name, detail: 'Reste dans son équipe', onSelect: () => assignAll([x], { kind: 'board', productId: p.id }) })) }] : []),
   ];
   return (
-    <Section title="Qui travaille dessus" right={on.length ? plural(on.length, 'personne', 'personnes') : undefined}>
-      {!on.length && <span className="k-muted">Personne pour l’instant.</span>}
+    <Section title={team ? team.name : 'Qui travaille dessus'} right={team ? <MenuButton label={`Actions pour l’équipe ${team.name}`} groups={() => teamMenu(g, team)} /> : on.length ? plural(on.length, 'personne', 'personnes') : undefined}>
+      {team ? (
+        <span className="k-muted">
+          Équipe dédiée · {plural(members.length, 'personne', 'personnes')} · {lead ? `menée par ${shortName(lead)}` : 'sans responsable'}
+          {lent.length ? ` · ${plural(lent.length, 'prêtée', 'prêtées')} ailleurs` : ''}
+          {boardCards(p).length ? ` · au tableau : ${leftText(left)}` : ''}
+        </span>
+      ) : (
+        g.people.length > 1 && <span className="k-muted">Pas d’équipe dédiée : ceux qui y travaillent viennent de partout.</span>
+      )}
+      {!on.length && <span className="k-muted">Personne dessus pour l’instant.</span>}
       {on.map((x) => (
         <div key={x.id} className="pd-who">
           <button onClick={() => store.open('equipe', `person:${x.id}`)} aria-label={`Fiche de ${x.name}`}>
             <Tile letter={initial(x.name)} color={personColor(x)} size={32} />
             <span className="pn-col pn-min0" style={{ gap: 0 }}>
-              <b className="pn-ellipsis">{shortName(x)}</b>
-              <span className="k-muted pn-ellipsis">{taskLabel(g, x.task)} · {workload(g, x).text}</span>
+              <b className="pn-ellipsis">{shortName(x)}{team && x.teamId !== team.id && <span className="tm-lent">prêté</span>}</b>
+              <span className="k-muted pn-ellipsis">{titleOf(g, x) ? `${titleOf(g, x)} · ` : ''}{taskLabel(g, x.task)} · {workload(g, x).text}</span>
             </span>
           </button>
           <MenuButton label={`Changer la tâche de ${x.name}`} groups={() => taskMenu(g, [x])} kind="soft">Tâche</MenuButton>
         </div>
       ))}
-      {others.length > 0 && (
-        <MenuButton label="Ajouter quelqu’un" groups={addMenu} kind="soft">
-          Ajouter quelqu’un
-        </MenuButton>
-      )}
+      <div className="pn-btns">
+        {others.length > 0 && (
+          <MenuButton label="Ajouter quelqu’un" groups={addMenu} kind="soft">
+            Ajouter quelqu’un
+          </MenuButton>
+        )}
+        {team ? (
+          <Btn onClick={() => store.open('equipe', `hire:team:${team.id}`)}>Recruter pour l’équipe</Btn>
+        ) : (
+          g.people.length > 1 && <Btn onClick={() => openCreateTeam({ productId: p.id, name: `Équipe ${p.name}`, memberIds: on.map((x) => x.id) })}>Créer l’équipe {p.name}</Btn>
+        )}
+      </div>
     </Section>
   );
 }
