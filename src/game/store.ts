@@ -2,13 +2,16 @@
 // The engine mutates the GameState in place; `version` changes after every update so hooks re-render.
 import { useSyncExternalStore } from 'react';
 import type { Command, CommandResult } from '../engine/core/commands';
-import type { GameState, Id, Tab } from '../engine/core/types';
+import type { GameState, Id } from '../engine/core/types';
 import { isWeekend } from '../engine/core/util';
 import { DATA } from '../engine/data';
 import { dispatch as engineDispatch, newGame, step, type NewGameSetup } from '../engine/game';
 import { fortune } from '../engine/systems/finance';
 import { readPrefs } from '../save/prefs';
 import { readSave, writeSave } from '../save/storage';
+import { resolveRoute, type UiTab } from './routes';
+
+export type { UiTab } from './routes';
 
 export type Speed = 0 | 1 | 2 | 3;
 
@@ -26,7 +29,8 @@ export interface UiState {
   speed: Speed;
   /** speed to restore after an automatic pause */
   lastSpeed: Exclude<Speed, 0>;
-  tab: Tab;
+  /** open screen: an engine tab (Tab, the targets of the notifications) or a screen of the interface only (« accueil ») */
+  tab: UiTab;
   /** person selected in the office (opens their card) */
   selected: Id | null;
   /** secondary screen inside a tab (e.g. a product id or 'new'), interpreted by the panel */
@@ -36,6 +40,8 @@ export interface UiState {
   start: StartScreen;
   /** > 0 while a mounted panel asks for the wide layout (see useWidePanel in src/ui/kit) */
   panelWide: number;
+  /** > 0 while a mounted panel shows a list and a sheet side by side (see useSplitPanel in src/ui/kit) */
+  panelSplit: number;
   /** the last automatic save failed (device storage full or unavailable) */
   saveFailed: boolean;
   /** the clock was stopped by a decision (not by the player): it resumes once the decision is taken */
@@ -53,6 +59,7 @@ const state: UiState = {
   version: 0,
   start: 'title',
   panelWide: 0,
+  panelSplit: 0,
   saveFailed: false,
   autoPaused: false,
 };
@@ -156,6 +163,7 @@ function resetView() {
   state.selected = null;
   state.sub = null;
   state.panelWide = 0;
+  state.panelSplit = 0;
   state.autoPaused = false;
   acc = 0;
 }
@@ -240,9 +248,12 @@ export const store = {
     return r;
   },
 
-  open(tab: Tab, sub: string | null = null) {
-    state.tab = tab;
-    state.sub = sub;
+  /** opens a screen; old routes (notifications of saved games, links of other screens) are redirected to their place in
+   *  the navigation (see routes.ts and docs/v1.md section 6) */
+  open(tab: UiTab, sub: string | null = null) {
+    const r = resolveRoute(tab, sub);
+    state.tab = r.tab;
+    state.sub = r.sub;
     if (tab !== 'bureau') state.selected = null;
     emit();
   },
@@ -255,6 +266,12 @@ export const store = {
   /** a panel asks for (or releases) the wide layout on large screens */
   setPanelWide(on: boolean) {
     state.panelWide = Math.max(0, state.panelWide + (on ? 1 : -1));
+    emit();
+  },
+
+  /** a panel asks for (or releases) the full workspace on large screens: list and sheet side by side */
+  setPanelSplit(on: boolean) {
+    state.panelSplit = Math.max(0, state.panelSplit + (on ? 1 : -1));
     emit();
   },
 };

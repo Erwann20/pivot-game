@@ -1,4 +1,5 @@
 // Creation of a product in 3 steps: type, technical stack, then name, starting features and revenue model.
+import { openCreateTeam } from '../team/TeamDialogs';
 import { useState } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import { SKILLS, type FeatureDef, type FeatureGroup, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
@@ -39,7 +40,11 @@ export function CreateProduct({ g }: { g: GameState }) {
 
   const create = () => {
     if (!type || !stackDone || !model) return;
-    run({ type: 'product/create', name: name.trim(), typeId: type.id, stack: stack as Record<TechCategory, Id>, featureIds: picked, revenueModel: model }, (id) => store.open('produits', id ?? null));
+    run({ type: 'product/create', name: name.trim(), typeId: type.id, stack: stack as Record<TechCategory, Id>, featureIds: picked, revenueModel: model }, (id) => {
+      store.open('produits', id ?? null);
+      // its dedicated team, proposed right away when there is a team to share (the player can cancel)
+      if (id && g.people.length > 1) openCreateTeam({ productId: id, name: `Équipe ${name.trim()}`, memberIds: [] });
+    });
   };
 
   return (

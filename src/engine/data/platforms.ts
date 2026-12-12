@@ -9,7 +9,7 @@
 // internet users (reach), the rivals hold a few thousand clients each.
 import type { CompetitorSeed, FeatureDef, FeatureGroup, Id, ProductCategoryDef, ProductTypeDef, RevenueModelDef, SegmentDef, SkillMap } from '../core/types';
 
-export const PLATFORM_CATEGORY: ProductCategoryDef = { id: 'platform', name: 'Plateformes et infrastructures' };
+export const PLATFORM_CATEGORY: ProductCategoryDef = { id: 'platform', name: 'Services maison' };
 
 /** what a brick does for the products it serves */
 export type BrickFamily = 'ads' | 'payment' | 'hosting' | 'analytics' | 'identity' | 'reco' | 'messaging' | 'ai';

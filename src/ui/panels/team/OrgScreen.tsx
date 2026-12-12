@@ -21,12 +21,14 @@ import {
   reportsOf,
   spanOf,
   teamEffect,
+  teamLedBy,
   teamOf,
+  titleOf,
   type LeadEffect,
 } from '../../../engine/systems/team';
 import { productHeadFor } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
-import { Btn, Chip, Tile, useIsPhone, useWidePanel } from '../../kit';
+import { Btn, Chip, Concept, ScreenHelp, Tile, toast, useIsPhone, useWidePanel } from '../../kit';
 import { initial, personColor, shortName } from '../common/derive';
 import { ROLE_LABEL } from '../common/labels';
 import { Alert, Header, Option, Screen, Section, Stepper, useCommand } from '../common/ui';
@@ -88,13 +90,15 @@ export function OrgScreen({ g, selectedId }: { g: GameState; selectedId: string 
       <Header
         title="Organisation"
         sub={staff ? `${staff} salarié${staff > 1 ? 's' : ''} · ${leads} responsable${leads > 1 ? 's' : ''} d’équipe` : 'Toi seul pour l’instant'}
-        onBack={() => store.open('equipe', null)}
-        action={staff > 1 ? <Btn onClick={() => run({ type: 'team/arrangeOrg' })}>Répartir</Btn> : undefined}
+        action={staff > 1 ? <Btn onClick={() => run({ type: 'team/arrangeOrg' })} title="Répartit l’équipe entre les responsables, au mieux">Répartir</Btn> : undefined}
       />
       {error && <Alert>{error}</Alert>}
       {selected && <PlaceCard g={g} p={selected} />}
       <LoadCard g={g} />
-      <Section title="Organigramme" right={staff ? 'Touche une personne pour la placer' : undefined}>
+      <ScreenHelp id="org" title="Qui encadre qui">
+        Chaque personne remonte à toi ou à un responsable d’équipe. Touche une personne pour la placer, la nommer responsable ou responsable d’un domaine{phone ? '' : ' ; avec la souris, glisse-la sur un responsable'}.
+      </ScreenHelp>
+      <Section title={<>Organigramme <Concept id="lead" /></>} right={staff ? (phone ? 'Touche une personne pour la placer' : 'Glisse une personne sur un responsable') : undefined}>
         {!staff && <span className="pn-text">Tu es seul : tout te remonte. Dès la première embauche, choisis qui encadre qui. N’importe qui peut devenir responsable d’équipe, même un développeur.</span>}
         <div ref={box}>
           {founder && (tree ? (
@@ -120,7 +124,19 @@ export function OrgScreen({ g, selectedId }: { g: GameState; selectedId: string 
 
 // ——— the chart ———
 
+/** drag a person onto a team lead to place them under him (mouse); the founder stays at the top */
+function onDropOn(g: GameState, lead: Person, e: React.DragEvent) {
+  e.preventDefault();
+  const id = e.dataTransfer.getData('text/x-pivot-person');
+  const p = g.people.find((x) => x.id === id);
+  if (!p || p === lead) return;
+  const r = store.dispatch({ type: 'team/setReportsTo', personId: p.id, leadId: lead.id });
+  toast(r.ok ? `${shortName(p)} remonte maintenant à ${lead.founder ? 'toi' : shortName(lead)}.` : r.reason, r.ok ? 'ok' : 'bad');
+}
+
 function NodeCard({ g, p, selected, compact }: { g: GameState; p: Person; selected: boolean; compact?: boolean }) {
+  const [hover, setHover] = useState(false);
+  const phone = useIsPhone();
   const lead = isLead(p);
   const n = lead ? reportsOf(g, p).length : 0;
   const over = lead && n > spanOf(p);
@@ -129,7 +145,22 @@ function NodeCard({ g, p, selected, compact }: { g: GameState; p: Person; select
   return (
     <button
       type="button"
-      className={`og-node ${selected ? 'on' : ''} ${lead ? 'lead' : ''} ${compact ? 'compact' : ''}`}
+      className={`og-node ${selected ? 'on' : ''} ${lead ? 'lead' : ''} ${compact ? 'compact' : ''} ${hover ? 'over' : ''}`}
+      draggable={!phone && !p.founder}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/x-pivot-person', p.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragOver={(e) => {
+        if (!lead) return;
+        e.preventDefault();
+        setHover(true);
+      }}
+      onDragLeave={() => setHover(false)}
+      onDrop={(e) => {
+        setHover(false);
+        if (lead) onDropOn(g, p, e);
+      }}
       onClick={() => store.open('equipe', selected ? 'org' : `org:${p.id}`)}
       aria-pressed={selected}
       aria-label={`${who(p)}, ${ROLE_LABEL[p.role]}${lead ? `, encadre ${n} personne${n > 1 ? 's' : ''}` : ''}`}
@@ -137,7 +168,7 @@ function NodeCard({ g, p, selected, compact }: { g: GameState; p: Person; select
       <Tile letter={initial(shortName(p))} color={personColor(p)} size={compact ? 30 : 36} />
       <span className="og-node-text">
         <b className="pn-ellipsis">{who(p)}</b>
-        <span className="k-muted pn-ellipsis">{away ? 'Arrive bientôt' : ROLE_LABEL[p.role]}{heads.length ? ` · resp. ${heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(', ')}` : ''}</span>
+        <span className="k-muted pn-ellipsis">{away ? 'Arrive bientôt' : (titleOf(g, p) ?? ROLE_LABEL[p.role])}{teamLedBy(g, p) ? ` · ${teamLedBy(g, p)!.name}` : heads.length && !titleOf(g, p) ? ` · resp. ${heads.map((d) => DOMAIN_NAME[d].toLowerCase()).join(', ')}` : ''}</span>
       </span>
       {lead && (!p.founder || n > 0) && <span className={`og-count ${over ? 'over' : ''}`}>{crowdText(g, p)}</span>}
     </button>

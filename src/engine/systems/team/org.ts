@@ -4,7 +4,7 @@
 // of people (more with management skill); beyond it, the team loses time coordinating. Without leads, everyone reports
 // to the founder, whose span is short.
 // A leaf module (core imports only): the products system and the founder's load read it.
-import type { Domain, GameState, Id, Person, Role, Skill } from '../../core/types';
+import type { Domain, GameState, Id, Person, Product, Role, Skill, Task, Team } from '../../core/types';
 import { clamp } from '../../core/util';
 
 // ——— tuning ———
@@ -242,7 +242,10 @@ export function placeNewcomers(s: GameState): Person[] {
   // leads first (so their people can join them)
   const todo = s.people.filter((p) => !p.founder && (!p.reportsTo || !s.people.some((x) => x.id === p.reportsTo))).sort((a, b) => Number(isLead(b)) - Number(isLead(a)));
   for (const p of todo) {
-    const l = isLead(p) ? founder : bestLeadFor(s, p);
+    // a hire for a named team goes under its lead
+    const t = p.teamId ? s.org?.teams?.find((x) => x.id === p.teamId) : undefined;
+    const tl = t?.lead ? s.people.find((x) => x.id === t.lead && x !== p) : undefined;
+    const l = tl ?? (isLead(p) ? founder : bestLeadFor(s, p));
     p.reportsTo = (l ?? founder).id;
     orgChanged();
     placed.push(p);
@@ -273,4 +276,203 @@ export function releaseTeam(s: GameState, lead: Person): Person[] {
   for (const p of moved) p.reportsTo = up?.id;
   orgChanged();
   return moved;
+}
+
+// ——— named teams ———
+// A named team (org.teams, Team) has a lead and members (Person.teamId). It is the org chart seen as teams: the lead is a
+// team lead (`lead`), the members report to them (`reportsTo`), and the commands keep both sides in step. A team
+// dedicated to a product (Team.productId) works on it by default: its members go on its board (or its support, its
+// campaigns, by craft), the idle ones go back to it every day, its hires start there. Working elsewhere for a while
+// is a task on another product: the person stays in the team (« prêté »).
+
+export const TEAM_NAME_MAX = 32;
+
+export function teamsOf(s: GameState): Team[] {
+  return s.org?.teams ?? [];
+}
+
+function ensureTeams(s: GameState): Team[] {
+  const o = (s.org ??= { heads: {}, decisions: [], marks: {} });
+  return (o.teams ??= []);
+}
+
+export function teamById(s: GameState, id: Id | null | undefined): Team | undefined {
+  return id ? teamsOf(s).find((t) => t.id === id) : undefined;
+}
+
+/** the named team of a person (undefined when none) */
+export function teamOfPerson(s: GameState, p: Person): Team | undefined {
+  return teamById(s, p.teamId);
+}
+
+/** the people of a team, its lead first */
+export function teamMembers(s: GameState, t: Team): Person[] {
+  return s.people.filter((p) => p.teamId === t.id).sort((a, b) => Number(b.id === t.lead) - Number(a.id === t.lead));
+}
+
+export function teamLead(s: GameState, t: Team): Person | undefined {
+  return t.lead ? s.people.find((p) => p.id === t.lead) : undefined;
+}
+
+/** the team a person leads */
+export function teamLedBy(s: GameState, p: Person): Team | undefined {
+  return teamsOf(s).find((t) => t.lead === p.id);
+}
+
+/** the product a team is dedicated to, while it is open */
+export function teamProduct(s: GameState, t: Team | undefined): Product | undefined {
+  const p = t?.productId ? s.products.find((x) => x.id === t.productId) : undefined;
+  return p && p.stage !== 'closed' ? p : undefined;
+}
+
+/** the team dedicated to a product */
+export function productTeam(s: GameState, productId: Id): Team | undefined {
+  return teamsOf(s).find((t) => t.productId === productId);
+}
+
+/** what a member of a team dedicated to `product` does there by default, by craft (null: their craft is elsewhere) */
+export function defaultTask(p: Person, product: Product): Task | null {
+  if (p.founder) return null;
+  if (p.role === 'developer' || p.role === 'designer') return { kind: 'board', productId: product.id };
+  if (product.stage !== 'live') return null;
+  if (p.role === 'support') return { kind: 'support', productId: product.id };
+  if (p.role === 'marketing') return { kind: 'marketing', productId: product.id };
+  return null;
+}
+
+const onProduct = (t: Task | null, productId: Id) => !!t && 'productId' in t && t.productId === productId;
+
+/** puts the members of a dedicated team on their product (those already on it keep their task) */
+function toProduct(s: GameState, t: Team, people: Person[]): void {
+  const product = teamProduct(s, t);
+  if (!product) return;
+  for (const p of people) {
+    if (onProduct(p.task, product.id)) continue;
+    const task = defaultTask(p, product);
+    if (task) p.task = task;
+  }
+}
+
+function cleanName(name: string): string | { error: string } {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (!n) return { error: 'Donne un nom à l’équipe.' };
+  if (n.length > TEAM_NAME_MAX) return { error: `Un nom d’équipe tient en ${TEAM_NAME_MAX} caractères.` };
+  return n;
+}
+
+/** a person joins a team, under its lead (someone above the lead keeps their place in the chart) */
+function join(s: GameState, t: Team, p: Person): void {
+  p.teamId = t.id;
+  const lead = teamLead(s, t);
+  if (lead && p !== lead && !p.founder && !isAbove(s, p, lead)) p.reportsTo = lead.id;
+  orgChanged();
+}
+
+/** a named team: its lead (made a team lead), its members under them, its product. Returns the team or an error */
+export function createTeam(s: GameState, id: Id, name: string, lead: Person | null, members: Person[], productId?: Id | null): Team | string {
+  const n = cleanName(name);
+  if (typeof n !== 'string') return n.error;
+  if (productId && !s.products.some((p) => p.id === productId && p.stage !== 'closed')) return 'Ce produit n’existe plus.';
+  const t: Team = { id, name: n, lead: lead?.id ?? null, ...(productId ? { productId } : {}) };
+  if (lead) {
+    // a person leads one team: their former team loses its lead
+    const before = teamLedBy(s, lead);
+    if (before) before.lead = null;
+    // the lead leaves the team of one of the members (no loop): one step up
+    const above = lead.reportsTo ? members.find((m) => m.id === lead.reportsTo) : undefined;
+    if (!lead.founder && above) lead.reportsTo = (leadOf(s, above) ?? founderOf(s))?.id;
+    if (!lead.founder) lead.lead = true;
+    lead.teamId = id;
+    orgChanged();
+  }
+  ensureTeams(s).push(t);
+  for (const m of members) if (m !== lead) join(s, t, m);
+  toProduct(s, t, teamMembers(s, t));
+  return t;
+}
+
+export function renameTeam(t: Team, name: string): string | null {
+  const n = cleanName(name);
+  if (typeof n !== 'string') return n.error;
+  t.name = n;
+  return null;
+}
+
+/** dedicates a team to a product (null: to none); its members go to work on it */
+export function setTeamProduct(s: GameState, t: Team, productId: Id | null): string | null {
+  if (productId && !s.products.some((p) => p.id === productId && p.stage !== 'closed')) return 'Ce produit n’existe plus.';
+  if (productId) {
+    // one team per product: the team that had it gives it up
+    for (const o of teamsOf(s)) if (o !== t && o.productId === productId) delete o.productId;
+    t.productId = productId;
+    toProduct(s, t, teamMembers(s, t));
+  } else delete t.productId;
+  return null;
+}
+
+/** a person joins a team (null: leaves their team); on a dedicated team they go to work on its product */
+export function joinTeam(s: GameState, p: Person, t: Team | null): string | null {
+  const led = teamLedBy(s, p);
+  if (led && led !== t) return `${p.name.split(' ')[0]} mène ${led.name} : nomme d’abord quelqu’un d’autre à sa tête.`;
+  if (!t) {
+    p.teamId = undefined;
+    orgChanged();
+    return null;
+  }
+  join(s, t, p);
+  toProduct(s, t, [p]);
+  return null;
+}
+
+/** the team `from` joins `into`: its members, then its lead, who no longer leads */
+export function mergeTeams(s: GameState, from: Team, into: Team): string | null {
+  if (from === into) return 'C’est la même équipe.';
+  const lead = teamLead(s, from);
+  if (lead && !lead.founder) {
+    releaseTeam(s, lead);
+    lead.lead = false;
+  }
+  from.lead = null;
+  for (const p of teamMembers(s, from)) join(s, into, p);
+  toProduct(s, into, teamMembers(s, into));
+  ensureTeams(s).splice(ensureTeams(s).indexOf(from), 1);
+  orgChanged();
+  return null;
+}
+
+/** the team is undone: its lead steps down, its people go to the lead above */
+export function dissolveTeam(s: GameState, t: Team): Person[] {
+  const lead = teamLead(s, t);
+  const moved = lead ? releaseTeam(s, lead) : [];
+  if (lead && !lead.founder) lead.lead = false;
+  for (const p of s.people) if (p.teamId === t.id) p.teamId = undefined;
+  ensureTeams(s).splice(ensureTeams(s).indexOf(t), 1);
+  orgChanged();
+  return moved;
+}
+
+/** a lead leaves or steps down: the team they led stays, without a lead */
+export function forgetLead(s: GameState, p: Person): void {
+  for (const t of teamsOf(s)) if (t.lead === p.id) t.lead = null;
+}
+
+/** after a move in the org chart: reporting to the lead of a team is being in that team */
+export function followLead(s: GameState, p: Person, lead: Person): void {
+  const t = teamLedBy(s, lead);
+  if (t) p.teamId = t.id;
+  else if (teamOfPerson(s, p)?.lead) p.teamId = undefined;
+}
+
+/** every day: the idle members of a dedicated team go back to their product */
+export function teamsDay(s: GameState): void {
+  for (const t of teamsOf(s)) {
+    if (t.productId && !s.products.some((p) => p.id === t.productId)) delete t.productId;
+    const product = teamProduct(s, t);
+    if (!product) continue;
+    for (const p of s.people) {
+      if (p.teamId !== t.id || p.task || p.hiredDay > s.clock.day) continue;
+      const task = defaultTask(p, product);
+      if (task) p.task = task;
+    }
+  }
 }

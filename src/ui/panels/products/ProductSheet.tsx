@@ -6,36 +6,49 @@ import type { GameState, Product, Role, SkillMap, Task } from '../../../engine/c
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
-import { Bar, Btn, Chip, Seg, Tile } from '../../kit';
+import { Bar, Btn, Chip, MenuButton, ScreenHelp, Seg, Tile, toast, type MenuGroup } from '../../kit';
 import { AssignPicker } from '../common/AssignPicker';
 import { offerFull } from '../../../engine/systems/infra';
 import { hostLabel } from '../infra/shared';
 import { LineChart, thinLabels } from '../common/charts';
-import { activeCampaigns, boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, contractRevenue, featureLevel, hasRole, leadChance, managerOf, openLeads, pipelineValue, queues, remainingOf, type QueueView } from '../../../engine/systems/products';
-import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productType, revenueModel, shortName, techName, userGrowth, workersOn } from '../common/derive';
-import { pct, plural, ROLE_HIRE } from '../common/labels';
+import { activeCampaigns, boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, contractRevenue, featureLevel, hasRole, leadChance, managerOf, MAX_LEVEL, openLeads, pipelineValue, queues, remainingOf, type QueueView } from '../../../engine/systems/products';
+import { isBrick } from '../../../engine/systems/platforms/rules';
+import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, personColor, productType, revenueModel, shortName, taskLabel, techName, userGrowth, workersOn } from '../common/derive';
+import { pct, plural, ROLE_HIRE, ROLE_LABEL } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
-import { BricksCard } from '../ecosystem/Ecosystem';
+import { ServiceSections, ServicesCard } from '../ecosystem/Ecosystem';
+import { revenueWhy } from '../home/signals';
+import { assignAll, taskMenu, taskProduct, teamMenu, workload } from '../team/actions';
+import { openCreateTeam } from '../team/TeamDialogs';
+import { productTeam, teamLead, teamMembers, titleOf } from '../../../engine/systems/team';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
+import './products.css';
 
-export function ProductSheet({ g, product: p }: { g: GameState; product: Product }) {
+export function ProductSheet({ g, product: p, back = true }: { g: GameState; product: Product; back?: boolean }) {
   const type = productType(p.typeId);
   const stage = lifeStage(g, p);
   const ready = p.stage === 'building' && coreReady(p);
+  const service = isBrick(p);
   return (
     <Screen>
-      <Header title={p.name} sub={`${type?.name ?? p.typeId} · ${LIFE_LABEL[stage]}`} onBack={() => store.open('produits', null)} action={<Tile letter={initial(p.name)} color={productColor(g, p)} size={44} />} />
+      <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<Tile letter={initial(p.name)} color={productColor(g, p)} size={44} />} />
+      <ScreenHelp id="fiche-produit" title="La fiche d’un produit">
+        Tout ce qui concerne ce produit au même endroit : qui travaille dessus (change leur tâche d’un clic), pourquoi ses revenus bougent, ses fonctionnalités à améliorer, ses services et ses serveurs.
+      </ScreenHelp>
       {p.stage === 'building' && <LaunchCard g={g} product={p} ready={ready} />}
       {p.stage === 'closed' && <Alert tone="info">Ce produit est fermé : il n’a plus d’utilisateurs ni de revenus.</Alert>}
       {p.stage !== 'building' && <Figures product={p} />}
+      {p.stage !== 'closed' && <TeamCard g={g} product={p} />}
+      {p.stage === 'live' && !service && <WhyCard g={g} product={p} />}
+      {service && p.stage !== 'closed' && <ServiceSections g={g} b={p} />}
       {p.stage === 'live' && <History product={p} />}
       {p.stage === 'live' && <OpsCard g={g} product={p} />}
       {p.stage === 'live' && <GrowthCard g={g} product={p} />}
       <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
       {p.stage !== 'closed' && <QualityCard g={g} product={p} />}
-      {p.stage !== 'closed' && <MoneyCard product={p} />}
-      {p.stage !== 'closed' && <BricksCard g={g} product={p} />}
+      {p.stage !== 'closed' && !service && <MoneyCard product={p} />}
+      {p.stage !== 'closed' && !service && <ServicesCard g={g} product={p} />}
       {p.stage !== 'closed' && <InfraCard product={p} />}
       {p.stage !== 'closed' && <CloseCard product={p} />}
     </Screen>
@@ -198,7 +211,6 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
   const workers = boardWorkers(g, p);
   const pm = managerOf(g, p);
   const auto = !!p.board?.auto && !!pm;
-  const name = (id: string) => productFeature(p, id)?.name ?? id;
   const shown = [...doing, ...todo].slice(0, 3);
   return (
     <Section title="Tableau produit" right={auto && pm ? `Piloté par ${shortName(pm)} · cap ${HEADING_LABEL[p.board!.heading].toLowerCase()}` : 'Manuel'}>
@@ -224,17 +236,127 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
         );
       })}
       {cards.length > shown.length && <span className="k-muted">Et {plural(cards.length - shown.length, 'autre carte', 'autres cartes')} sur le tableau.</span>}
-      {!cards.length && live.length > 0 && (
-        <div className="pn-wrap">
-          {live.map((f) => (
-            <Chip key={f.id} tone="ok">{name(f.id)}{featureLevel(f) > 1 ? `, niveau ${featureLevel(f)}` : ''}</Chip>
-          ))}
-        </div>
-      )}
+      {live.length > 0 && <LiveFeatures product={p} />}
       {!p.features.length && <Empty>Aucune fonctionnalité pour l’instant.</Empty>}
       <Btn kind={primary ? 'primary' : 'soft'} onClick={() => store.open('produits', `${p.id}:board`)}>
         Ouvrir le tableau
       </Btn>
+    </Section>
+  );
+}
+
+/** the live features, each with its level and « Améliorer » right there (a card on the board) */
+function LiveFeatures({ product: p }: { product: Product }) {
+  const { run, error } = useCommand();
+  const [all, setAll] = useState(false);
+  const cards = boardCards(p);
+  const live = p.features.filter((f) => f.status === 'live');
+  const shown = all ? live : live.slice(0, 5);
+  return (
+    <div className="pn-col" style={{ gap: 4 }}>
+      <span className="k-kicker">En ligne</span>
+      {shown.map((f) => {
+        const level = featureLevel(f);
+        const planned = cards.some((c) => c.kind === 'improve' && c.featureId === f.id);
+        const can = level < MAX_LEVEL && !planned && p.stage !== 'closed';
+        const label = productFeature(p, f.id)?.name ?? f.id;
+        return (
+          <div key={f.id} className="k-between" style={{ minHeight: 44 }}>
+            <button className="pn-col pn-min0 eco-link" style={{ gap: 0 }} onClick={() => store.open('produits', `${p.id}:feature:${f.id}`)} aria-label={`Fiche de ${label}`}>
+              <span className="pn-name pn-ellipsis">{label}</span>
+              <span className="k-muted">Niveau {level}{planned ? ' · amélioration prévue' : level >= MAX_LEVEL ? ' · au maximum' : ''}</span>
+            </button>
+            {can && <Btn label={`Améliorer ${label}`} onClick={() => run({ type: 'product/planCard', productId: p.id, kind: 'improve', featureId: f.id })}>Améliorer</Btn>}
+          </div>
+        );
+      })}
+      {live.length > 5 && <Btn kind="plain" onClick={() => setAll(!all)}>{all ? 'Moins' : `Les ${live.length} fonctionnalités`}</Btn>}
+      {error && <Alert>{error}</Alert>}
+    </div>
+  );
+}
+
+/** who works on this product, each with a task menu; a menu to add someone to its board */
+function TeamCard({ g, product: p }: { g: GameState; product: Product }) {
+  const team = productTeam(g, p.id);
+  const members = team ? teamMembers(g, team) : [];
+  const lead = team ? teamLead(g, team) : undefined;
+  const on = g.people.filter((x) => taskProduct(g, x.task)?.id === p.id);
+  // the team's people lent elsewhere, and the people from elsewhere who help here
+  const lent = members.filter((x) => { const t = taskProduct(g, x.task); return !!t && t.id !== p.id; });
+  const others = g.people.filter((x) => !on.includes(x) && x.hiredDay <= g.clock.day);
+  const left = boardCards(p).reduce((a, c) => { const w = remainingOf(cardWork(p, c)); a.dev = (a.dev ?? 0) + (w.dev ?? 0); a.design = (a.design ?? 0) + (w.design ?? 0); return a; }, {} as Partial<SkillMap>);
+  const addMenu = (): MenuGroup[] => [
+    {
+      title: team ? `Faire rejoindre ${team.name}` : `Mettre sur le tableau de ${p.name}`,
+      items: others.map((x) => ({
+        label: x.name,
+        detail: `${titleOf(g, x) ?? ROLE_LABEL[x.role]} · ${x.task ? taskLabel(g, x.task) : 'sans tâche'}`,
+        onSelect: () => {
+          if (!team) return assignAll([x], { kind: 'board', productId: p.id });
+          const r = store.dispatch({ type: 'team/joinTeam', personId: x.id, teamId: team.id });
+          toast(r.ok ? `${shortName(x)} rejoint ${team.name}.` : r.reason, r.ok ? 'ok' : 'bad');
+        },
+      })),
+    },
+    ...(team ? [{ title: 'Prêter pour un temps', items: others.filter((x) => x.teamId && x.teamId !== team.id).map((x) => ({ label: x.name, detail: 'Reste dans son équipe', onSelect: () => assignAll([x], { kind: 'board', productId: p.id }) })) }] : []),
+  ];
+  return (
+    <Section title={team ? team.name : 'Qui travaille dessus'} right={team ? <MenuButton label={`Actions pour l’équipe ${team.name}`} groups={() => teamMenu(g, team)} /> : on.length ? plural(on.length, 'personne', 'personnes') : undefined}>
+      {team ? (
+        <span className="k-muted">
+          Équipe dédiée · {plural(members.length, 'personne', 'personnes')} · {lead ? `menée par ${shortName(lead)}` : 'sans responsable'}
+          {lent.length ? ` · ${plural(lent.length, 'prêtée', 'prêtées')} ailleurs` : ''}
+          {boardCards(p).length ? ` · au tableau : ${leftText(left)}` : ''}
+        </span>
+      ) : (
+        g.people.length > 1 && <span className="k-muted">Pas d’équipe dédiée : ceux qui y travaillent viennent de partout.</span>
+      )}
+      {!on.length && <span className="k-muted">Personne dessus pour l’instant.</span>}
+      {on.map((x) => (
+        <div key={x.id} className="pd-who">
+          <button onClick={() => store.open('equipe', `person:${x.id}`)} aria-label={`Fiche de ${x.name}`}>
+            <Tile letter={initial(x.name)} color={personColor(x)} size={32} />
+            <span className="pn-col pn-min0" style={{ gap: 0 }}>
+              <b className="pn-ellipsis">{shortName(x)}{team && x.teamId !== team.id && <span className="tm-lent">prêté</span>}</b>
+              <span className="k-muted pn-ellipsis">{titleOf(g, x) ? `${titleOf(g, x)} · ` : ''}{taskLabel(g, x.task)} · {workload(g, x).text}</span>
+            </span>
+          </button>
+          <MenuButton label={`Changer la tâche de ${x.name}`} groups={() => taskMenu(g, [x])} kind="soft">Tâche</MenuButton>
+        </div>
+      ))}
+      <div className="pn-btns">
+        {others.length > 0 && (
+          <MenuButton label="Ajouter quelqu’un" groups={addMenu} kind="soft">
+            Ajouter quelqu’un
+          </MenuButton>
+        )}
+        {team ? (
+          <Btn onClick={() => store.open('equipe', `hire:team:${team.id}`)}>Recruter pour l’équipe</Btn>
+        ) : (
+          g.people.length > 1 && <Btn onClick={() => openCreateTeam({ productId: p.id, name: `Équipe ${p.name}`, memberIds: on.map((x) => x.id) })}>Créer son équipe</Btn>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** why the revenue moved last month, with the screen that answers each cause */
+function WhyCard({ g, product: p }: { g: GameState; product: Product }) {
+  const why = revenueWhy(g, p);
+  if (!why) return null;
+  return (
+    <Section title="Pourquoi les revenus bougent">
+      <span className={`pn-text ${why.tone === 'warn' ? 'pn-warn' : why.tone === 'ok' ? 'pn-ok' : ''}`}>{why.summary}</span>
+      {why.causes.length > 0 && (
+        <ul className="pd-why">
+          {why.causes.map((c) => (
+            <li key={c.text}>
+              {c.link ? <button onClick={() => store.open(c.link!.tab, c.link!.sub)}>{c.text}</button> : <span className="pn-text">{c.text}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   );
 }

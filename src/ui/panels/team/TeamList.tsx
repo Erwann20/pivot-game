@@ -1,57 +1,60 @@
-// Team overview: people with their task, energy and morale; last month's report by role; candidates; job posts; office.
-import type { Candidate, GameState } from '../../../engine/core/types';
+// « Recrutement » (equipe › recrutement): quick job posts (one click per role, usual terms) or a detailed post, the
+// candidates with their next step on the row (interview, hire), the posts running, the office and its free desks.
+// Also the summary shown beside the team list on large screens (the founder's load, last month by role).
+import type { Candidate, GameState, Role } from '../../../engine/core/types';
 import { formatDate, formatMoney, formatMonth } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { freeDesks, officeOf, ROLE_PLURAL } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
-import { Bar, Btn, Tile } from '../../kit';
-import { initial, officeRent, payroll, personColor, shortName, taskLabel, taskProgress } from '../common/derive';
-import { inDays, pct, ROLE_LABEL, SENIORITY_LABEL } from '../common/labels';
-import { Alert, Empty, Header, Icon, Meter, Screen, Section, useCommand } from '../common/ui';
+import { Btn, MenuButton, ScreenHelp, Tile, toast, type MenuGroup } from '../../kit';
+import { initial, officeRent, personColor, usualSalary } from '../common/derive';
+import { inDays, ROLE_LABEL, SENIORITY_LABEL } from '../common/labels';
+import { Alert, Empty, Header, Screen, Section, useCommand } from '../common/ui';
 import { LoadCard } from './LoadCard';
 
-export function TeamList({ g }: { g: GameState }) {
+export function candidateStatus(g: GameState, c: Candidate): string {
+  const today = g.clock.day;
+  if (c.interviewDay !== null && !c.interviewed) return c.interviewDay <= today ? 'Entretien aujourd’hui' : `Entretien ${inDays(c.interviewDay - today)}`;
+  if (c.availableDay <= today) return 'Disponible tout de suite';
+  return `Disponible ${inDays(c.availableDay - today)}`;
+}
+
+const HIRE_ROLES = DATA.roles.filter((r) => r.id !== 'founder').map((r) => r.id as Role);
+
+/** a post with the usual terms: confirmed, usual salary, first channel */
+function quickPost(g: GameState, role: Role) {
+  const r = store.dispatch({ type: 'team/postJob', role, seniority: 'confirmed', techId: null, salaryMax: usualSalary(g, role, 'confirmed'), channel: DATA.jobChannels[0]?.id ?? 'word' });
+  toast(r.ok ? `Annonce publiée : ${ROLE_LABEL[role].toLowerCase()} confirmé, jusqu’à ${formatMoney(usualSalary(g, role, 'confirmed'))} par mois.` : r.reason, r.ok ? 'ok' : 'bad');
+}
+
+export function quickPostMenu(g: GameState): MenuGroup[] {
+  return [
+    {
+      title: 'Annonce rapide (confirmé, salaire habituel)',
+      items: HIRE_ROLES.map((role) => ({ label: ROLE_LABEL[role], detail: `Jusqu’à ${formatMoney(usualSalary(g, role, 'confirmed'))} par mois`, onSelect: () => quickPost(g, role) })),
+    },
+    { items: [{ label: 'Annonce détaillée…', detail: 'Niveau, technologie, salaire, canal', onSelect: () => store.open('equipe', 'hire') }] },
+  ];
+}
+
+export function Recruitment({ g }: { g: GameState }) {
   const office = officeOf(g, DATA);
   const free = freeDesks(g, DATA).length;
-  const total = payroll(g);
   return (
     <Screen>
       <Header
-        title="Équipe"
-        sub={`${g.people.length} personne${g.people.length > 1 ? 's' : ''} · ${formatMoney(total)} par mois`}
+        title="Recrutement"
+        sub={`${g.candidates.length} candidat${g.candidates.length > 1 ? 's' : ''} · ${free} poste${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}`}
         action={
-          <Btn kind="primary" onClick={() => store.open('equipe', 'hire')}>
-            <Icon name="plus" size={18} /> Recruter
-          </Btn>
+          <MenuButton kind="primary" label="Publier une annonce" groups={() => quickPostMenu(g)} width={320}>
+            Publier une annonce
+          </MenuButton>
         }
       />
-      <Section>
-        <div className="pn-list">
-          {g.people.map((p) => {
-            const prog = taskProgress(g, p.task);
-            return (
-              <button key={p.id} className="pn-item" onClick={() => store.open('equipe', `person:${p.id}`)} aria-label={`Fiche de ${shortName(p)}`}>
-                <Tile letter={initial(shortName(p))} color={personColor(p)} size={44} />
-                <div className="pn-grow pn-col" style={{ gap: 3 }}>
-                  <span className="pn-ellipsis"><b className="pn-name">{shortName(p)}</b> <span className="k-muted">{ROLE_LABEL[p.role]}</span></span>
-                  <span style={{ display: 'flex', gap: 4, fontWeight: 700, fontSize: 13, color: p.task ? 'var(--ink)' : 'var(--warn)' }}>
-                    <span className="pn-ellipsis">{taskLabel(g, p.task)}</span>
-                    {prog !== null && <b className="pn-accent" style={{ flex: 'none' }}>· {pct(Math.round(prog))}</b>}
-                  </span>
-                  {prog !== null && <Bar pct={prog} height={6} />}
-                  <span className="k-muted">{p.founder && !p.salary ? 'Ne se verse pas de salaire' : `${formatMoney(p.salary)} par mois`}</span>
-                </div>
-                <div className="pn-meters">
-                  <Meter label="Énergie" value={p.energy} />
-                  <Meter label="Moral" value={p.morale} />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Section>
-      <LoadCard g={g} compact />
-      <Report g={g} />
+      <ScreenHelp id="recrutement" title="Recruter en trois temps">
+        Publie une annonce, fais passer l’entretien aux candidats qui arrivent (il révèle leurs vraies compétences), puis embauche. Chaque personne a besoin d’un poste libre dans tes bureaux.
+      </ScreenHelp>
+      {free === 0 && <Alert>Plus aucun poste libre : déménage avant d’embaucher.</Alert>}
       <Candidates g={g} />
       <Jobs g={g} />
       <Section>
@@ -64,14 +67,24 @@ export function TeamList({ g }: { g: GameState }) {
           </div>
           <Btn onClick={() => store.open('equipe', 'office')}>Déménager</Btn>
         </div>
-        {free === 0 && <Alert>Plus aucun poste libre : déménage avant d’embaucher.</Alert>}
       </Section>
     </Screen>
   );
 }
 
+/** beside the team list on large screens, when nobody is selected */
+export function TeamSummary({ g }: { g: GameState }) {
+  return (
+    <Screen>
+      <Header title="En bref" sub="Touche une personne pour sa fiche" />
+      <LoadCard g={g} compact />
+      <Report g={g} />
+    </Screen>
+  );
+}
+
 /** last month, one line per role: what the team produced */
-function Report({ g }: { g: GameState }) {
+export function Report({ g }: { g: GameState }) {
   const r = g.teamReport;
   if (!r || !r.lines.length || g.people.length < 2) return null;
   return (
@@ -84,13 +97,6 @@ function Report({ g }: { g: GameState }) {
       ))}
     </Section>
   );
-}
-
-export function candidateStatus(g: GameState, c: Candidate): string {
-  const today = g.clock.day;
-  if (c.interviewDay !== null && !c.interviewed) return c.interviewDay <= today ? 'Entretien aujourd’hui' : `Entretien ${inDays(c.interviewDay - today)}`;
-  if (c.availableDay <= today) return 'Disponible tout de suite';
-  return `Disponible ${inDays(c.availableDay - today)}`;
 }
 
 function Candidates({ g }: { g: GameState }) {
@@ -109,11 +115,17 @@ function Candidates({ g }: { g: GameState }) {
                 <Tile letter={initial(c.name)} color={personColor(c)} size={44} />
                 <div className="pn-grow pn-col" style={{ gap: 1 }}>
                   <b className="pn-name pn-ellipsis">{c.name}</b>
-                  <span className="k-muted pn-ellipsis">{ROLE_LABEL[c.role]} · {formatMoney(c.ask)} par mois</span>
+                  <span className="k-muted pn-ellipsis">{ROLE_LABEL[c.role]} {SENIORITY_LABEL[c.seniority].toLowerCase()} · {formatMoney(c.ask)} par mois</span>
                   <span className="pn-ellipsis" style={{ fontSize: 13, fontWeight: 700 }}>{candidateStatus(g, c)}</span>
                 </div>
               </button>
-              {canInterview ? <Btn onClick={() => run({ type: 'team/interview', candidateId: c.id })}>Entretien</Btn> : <Btn onClick={() => store.open('equipe', `candidate:${c.id}`)}>Voir</Btn>}
+              {canInterview ? (
+                <Btn onClick={() => run({ type: 'team/interview', candidateId: c.id })}>Entretien</Btn>
+              ) : c.interviewed ? (
+                <Btn kind="primary" onClick={() => run({ type: 'team/hire', candidateId: c.id, salary: c.ask }, () => toast(`${c.name} rejoint l’équipe.`, 'ok'))}>Embaucher</Btn>
+              ) : (
+                <Btn onClick={() => store.open('equipe', `candidate:${c.id}`)}>Voir</Btn>
+              )}
             </div>
           );
         })}

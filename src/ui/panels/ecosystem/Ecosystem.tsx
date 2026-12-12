@@ -1,32 +1,45 @@
-// Ecosystem (produits › ecosystem, ecosystem:<productId>): the player's products and platform bricks with their links
-// (a map on wide screens, a list on the phone), what each brick brings, its business clients, its rivals, and the outside
-// providers who bill the products that have no brick of their own. Also the small cards used by the product sheet,
-// the product list and the creation screen.
+// « Services maison » (produits › ecosystem): the player's own services (engine « bricks »: ad server, payment, cloud,
+// sign-in, analytics…) that his products use instead of paying an outside provider, and that he can sell to other
+// companies. The page shows what each service brings in euros (with it, without it), what outside providers still take,
+// and the map of the links on wide screens. Also the cards of the product sheet: a service's own sections (value,
+// products that use it, clients, rivals) and, on a product, the services it uses and the providers it pays.
+// The sheet of a service is its product sheet (`produits` · `<id>`; the old `ecosystem:<id>` leads there).
 import { useState } from 'react';
 import type { GameState, Product } from '../../../engine/core/types';
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { FAMILY_NAME } from '../../../engine/data/platforms';
 import { marketShares } from '../../../engine/systems/market';
-import { contractRevenue, openLeads } from '../../../engine/systems/products';
+import { contractRevenue, monthlyRevenueRate, openLeads } from '../../../engine/systems/products';
 import { brickContribution, platformEffects } from '../../../engine/systems/platforms/effects';
 import { brickShare, clientLeadChance, cutReputation, inquiryChance, leaveChance, INQUIRY_DAYS } from '../../../engine/systems/platforms/clients';
-import { brickAudience, brickCreateBlock, brickDef, brickPower, bricksOf, isBrick, outsideFamilies, PROVIDER_FAMILIES, PROVIDER_ROLE, servedBy, thirdParty } from '../../../engine/systems/platforms/rules';
+import { brickAudience, brickCreateBlock, brickDef, brickPower, bricksOf, familyOf, isBrick, outsideFamilies, PROVIDER_FAMILIES, PROVIDER_ROLE, servedBy, thirdParty, type ProviderFamily } from '../../../engine/systems/platforms/rules';
 import { store } from '../../../game/store';
-import { Btn, Chip, Tile, useIsPhone, useWidePanel } from '../../kit';
+import { Btn, Chip, Concept, ScreenHelp, Tile, useIsPhone } from '../../kit';
 import { initial, LIFE_LABEL, lifeStage, productColor, productType } from '../common/derive';
 import { formatCount, inDays, pct, plural, ROLE_HIRE } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Item, Screen, Section, Stat, useCommand } from '../common/ui';
 import { effectChips, levelPhrase, levelText } from './labels';
+import { brickValue, providerTake, serviceValue } from './value';
 import './ecosystem.css';
 
 const open = (sub: string | null) => store.open('produits', sub);
+
+/** a sum per month, signed: « +1 200 € par mois » */
+const perMonth = (v: number, sign = true) => `${formatMoney(v, { sign })} par mois`;
+
+/** what the player calls the engine's platform families */
+export const SERVICE_KIND: Record<ProviderFamily, string> = {
+  ads: 'Publicité',
+  payment: 'Paiement',
+  hosting: 'Hébergement',
+};
 
 function consumerProducts(g: GameState): Product[] {
   return g.products.filter((p) => p.stage !== 'closed' && !isBrick(p));
 }
 
-function bricks(g: GameState): Product[] {
+export function services(g: GameState): Product[] {
   return g.products.filter((p) => p.stage !== 'closed' && isBrick(p));
 }
 
@@ -35,48 +48,66 @@ function familyName(p: Product): string {
   return def ? FAMILY_NAME[def.family] : '';
 }
 
-/** what a brick's business clients bring every month */
+/** what a service's business clients bring every month */
 function b2b(g: GameState, b: Product): { count: number; revenue: number } {
   const won = (b.deals ?? []).filter((d) => d.status === 'won');
   return { count: won.length, revenue: b.stage === 'live' ? contractRevenue(b, g.clock.day) : 0 };
 }
 
-export function EcosystemView({ g, sub }: { g: GameState; sub: string }) {
-  const id = sub.split(':')[1];
-  const p = id ? g.products.find((x) => x.id === id) : undefined;
-  if (p && isBrick(p)) return <BrickScreen g={g} b={p} />;
-  if (p) return <ProductBricks g={g} p={p} />;
+/** the outside providers that still bill the player's live products, with what they take each month */
+export function providerBills(g: GameState): { f: ProviderFamily; name: string; markup: number; share: number; playerShare: number; paying: Product[]; take: number }[] {
+  const products = consumerProducts(g).filter((p) => p.stage === 'live');
+  return PROVIDER_FAMILIES.map((f) => {
+    const t = thirdParty(g, f);
+    const paying = products.filter((p) => outsideFamilies(g, p).includes(f));
+    const take = paying.reduce((a, p) => a + (providerTake(g, p, f) ?? 0), 0);
+    return { f, name: t.name ?? '', markup: t.markup, share: t.share, playerShare: t.playerShare, paying, take };
+  }).filter((r) => r.name);
+}
+
+export function EcosystemView({ g }: { g: GameState; sub?: string | null }) {
   return <Overview g={g} />;
 }
 
-// ——— overview ———
+// ——— the page ———
 
 function Overview({ g }: { g: GameState }) {
-  // the map needs room: the side panel widens on large screens, the phone gets the list only
   const phone = useIsPhone();
-  useWidePanel(!phone);
-  const list = bricks(g);
+  const list = services(g);
   const products = consumerProducts(g);
-  const total = list.reduce((a, b) => a + b2b(g, b).revenue, 0);
-  const clients = list.reduce((a, b) => a + b2b(g, b).count, 0);
+  const clients = list.reduce((a, b) => a + b2b(g, b).revenue, 0);
+  const gained = list.reduce((a, b) => a + brickValue(g, b).gain, 0);
+  const bills = providerBills(g);
+  const taken = bills.reduce((a, r) => a + r.take, 0);
   return (
     <Screen>
-      <Header title="Écosystème" sub={list.length ? `${plural(list.length, 'brique', 'briques')} · ${plural(clients, 'client', 'clients')} · ${formatMoney(total)} par mois` : 'Aucune brique pour l’instant'} onBack={() => open(null)} />
+      <Header
+        title={<>Services maison <Concept id="services" /></>}
+        sub={list.length ? `${plural(list.length, 'service', 'services')} · ${plural(list.reduce((a, b) => a + b2b(g, b).count, 0), 'client', 'clients')}` : 'Aucun service maison pour l’instant'}
+        action={list.length > 0 ? <Btn onClick={() => open('new')}>Créer un service</Btn> : undefined}
+      />
+      <ScreenHelp id="services" title="Tes propres services">
+        Une régie publicitaire, un paiement, un hébergement, des comptes membres… Tes produits les utilisent au lieu de payer un fournisseur extérieur, et tu peux les vendre à d’autres sociétés. Chaque service montre ce qu’il te rapporte : avec lui, sans lui.
+      </ScreenHelp>
+      {(list.length > 0 || taken > 0) && (
+        <div className="pn-stats">
+          <Stat label="Gagné par tes produits" value={perMonth(gained)} sub="Grâce à tes services" tone={gained >= 0 ? 'ok' : 'warn'} />
+          <Stat label="Vendu à d’autres" value={perMonth(clients, false)} sub="Sociétés clientes de tes services" tone="ok" />
+          <Stat label="Pris par les fournisseurs" value={taken > 0 ? perMonth(taken, false) : '—'} sub={taken > 0 ? 'Ce qu’un service à toi garderait' : 'Rien d’estimable'} tone={taken > 0 ? 'warn' : undefined} />
+        </div>
+      )}
       {!list.length && <Intro g={g} />}
-      {!phone && list.length > 0 && products.length > 0 && <MapCard g={g} products={products} bricks={list} />}
       {list.length > 0 && (
-        <Section title="Tes briques">
+        <Section title="Tes services" right="Ce que chacun rapporte à tes produits">
           <div className="pn-list">
             {list.map((b) => (
-              <BrickRow key={b.id} g={g} b={b} />
+              <ServiceRow key={b.id} g={g} b={b} />
             ))}
           </div>
         </Section>
       )}
+      {!phone && list.length > 0 && products.length > 0 && <MapCard g={g} products={products} bricks={list} />}
       <Providers g={g} />
-      {list.length > 0 && (
-        <Btn onClick={() => open('new')}>Créer une autre brique</Btn>
-      )}
     </Screen>
   );
 }
@@ -84,16 +115,16 @@ function Overview({ g }: { g: GameState }) {
 function Intro({ g }: { g: GameState }) {
   const block = brickCreateBlock(g, DATA, 'pf-ad-server');
   return (
-    <Section title="Construire ta plateforme">
-      <span className="pn-text">Une brique est un produit pour les autres produits : serveur de publicité, passerelle de paiement, hébergement, mesure d’audience, connexion unique… Tu la construis comme un produit, puis tu la branches sur tes sites et tu la vends à d’autres sociétés, tes concurrents compris.</span>
-      <span className="k-muted">Plus tes produits ont d’audience, plus tes briques valent cher. Et plus tes briques sont bonnes, plus tes produits gagnent : c’est le cercle vertueux.</span>
+    <Section title="Pourquoi construire tes services">
+      <span className="pn-text">Aujourd’hui, des sociétés extérieures font tourner la publicité, le paiement et l’hébergement de tes produits, et prennent leur part. Un service maison fait le même travail : tu le construis comme un produit, tu le branches sur tes produits, et cette part reste chez toi.</span>
+      <span className="k-muted">Tu peux ensuite le vendre à d’autres sociétés, concurrents compris. Plus tes produits ont d’audience, plus tes services valent cher ; plus tes services sont bons, plus tes produits gagnent.</span>
       {block && <Alert tone="info">{block}</Alert>}
-      <Btn kind="primary" onClick={() => open('new')}>Créer une brique</Btn>
+      <Btn kind="primary" onClick={() => open('new')}>Créer un service maison</Btn>
     </Section>
   );
 }
 
-/** products on the left, bricks on the right, a line for each link (wide screens) */
+/** products on the left, services on the right, a line for each link (wide screens) */
 function MapCard({ g, products, bricks: list }: { g: GameState; products: Product[]; bricks: Product[] }) {
   const row = 64;
   const h = Math.max(products.length, list.length) * row;
@@ -106,7 +137,7 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
     }
   });
   return (
-    <Section title="Schéma" right={plural(lines.length, 'lien', 'liens')} className="eco-map-card">
+    <Section title="Qui utilise quoi" right={plural(lines.length, 'branchement', 'branchements')} className="eco-map-card">
       <div className="eco-map" style={{ height: h }}>
         <svg viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" aria-hidden="true">
           {lines.map((l) => (
@@ -115,7 +146,7 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
         </svg>
         <div className="eco-col left">
           {products.map((p, i) => (
-            <button key={p.id} className="eco-node" style={{ top: y(i, products.length) - 24 }} onClick={() => open(`ecosystem:${p.id}`)} aria-label={`Briques de ${p.name}`}>
+            <button key={p.id} className="eco-node" style={{ top: y(i, products.length) - 24 }} onClick={() => open(p.id)} aria-label={`Ouvrir ${p.name}`}>
               <Tile letter={initial(p.name)} color={productColor(g, p)} size={32} />
               <span className="pn-ellipsis">{p.name}</span>
             </button>
@@ -123,7 +154,7 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
         </div>
         <div className="eco-col right">
           {list.map((b, j) => (
-            <button key={b.id} className={`eco-node brick ${b.stage === 'live' ? '' : 'dim'}`} style={{ top: y(j, list.length) - 24 }} onClick={() => open(`ecosystem:${b.id}`)} aria-label={`Ouvrir ${b.name}`}>
+            <button key={b.id} className={`eco-node brick ${b.stage === 'live' ? '' : 'dim'}`} style={{ top: y(j, list.length) - 24 }} onClick={() => open(b.id)} aria-label={`Ouvrir ${b.name}`}>
               <span className="pn-col pn-min0" style={{ gap: 0 }}>
                 <span className="pn-ellipsis">{b.name}</span>
                 <span className="k-muted pn-ellipsis">{familyName(b)}</span>
@@ -136,111 +167,139 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
   );
 }
 
-function BrickRow({ g, b }: { g: GameState; b: Product }) {
+function ServiceRow({ g, b }: { g: GameState; b: Product }) {
   const served = servedBy(g, b);
   const { count, revenue } = b2b(g, b);
-  const chips = effectChips(brickContribution(g, DATA, b));
+  const value = brickValue(g, b).gain;
   return (
-    <Item onClick={() => open(`ecosystem:${b.id}`)} label={`Ouvrir ${b.name}`}>
-      <div className="pn-grow pn-col" style={{ gap: 6 }}>
+    <Item onClick={() => open(b.id)} label={`Ouvrir ${b.name}`}>
+      <div className="pn-grow pn-col" style={{ gap: 4 }}>
         <div className="k-between">
           <span className="pn-name pn-ellipsis">{b.name}</span>
           <Chip tone={b.stage !== 'live' ? undefined : brickPower(g, DATA, b) <= 0 ? 'warn' : 'ok'}>{b.stage === 'live' ? levelPhrase(brickPower(g, DATA, b)) : LIFE_LABEL[lifeStage(g, b)]}</Chip>
         </div>
         <span className="k-muted">
-          {familyName(b)} · {served.length ? `branchée sur ${served.map((p) => p.name).join(', ')}` : 'branchée sur aucun produit'}
-          {count ? ` · ${plural(count, 'client', 'clients')}, ${formatMoney(revenue)} par mois` : ''}
+          {familyName(b)} · {served.length ? `utilisé par ${served.map((p) => p.name).join(', ')}` : 'utilisé par aucun produit'}
         </span>
-        {chips.length > 0 && served.length > 0 && (
-          <div className="pn-wrap">
-            {chips.slice(0, 3).map((c) => (
-              <Chip key={c.key} tone={c.tone}>{c.text}</Chip>
-            ))}
-          </div>
+        {b.stage === 'live' && (served.length > 0 || count > 0) && (
+          <span className="pn-text">
+            {served.length > 0 && <b className={value >= 0 ? 'pn-ok' : 'pn-warn'}>{perMonth(value)}</b>}
+            {served.length > 0 && <span className="k-muted"> pour tes produits</span>}
+            {count > 0 && <span className="k-muted">{served.length ? ' · ' : ''}{plural(count, 'client', 'clients')}, {perMonth(revenue, false)}</span>}
+          </span>
         )}
       </div>
     </Item>
   );
 }
 
-/** outside providers: who bills the products that have no brick of their own */
+/** outside providers: who bills the products that have no service of their own, and how much */
 function Providers({ g }: { g: GameState }) {
-  const products = consumerProducts(g).filter((p) => p.stage === 'live');
-  const rows = PROVIDER_FAMILIES.map((f) => ({ f, t: thirdParty(g, f), paying: products.filter((p) => outsideFamilies(g, p).includes(f)) })).filter((r) => r.t.name);
+  const rows = providerBills(g);
   if (!rows.length) return null;
   return (
-    <Section title="Fournisseurs extérieurs" right="Sans brique à toi, ils prennent leur part">
-      {rows.map(({ f, t, paying }) => {
-        const up = Math.round((t.markup - 1) * 100);
+    <Section title={<>Fournisseurs extérieurs <Concept id="provider" /></>} right="Sans service à toi, ils prennent leur part">
+      {rows.map((r) => {
+        const up = Math.round((r.markup - 1) * 100);
         return (
-          <div key={f} className="pn-col" style={{ gap: 2 }}>
+          <div key={r.f} className="pn-col" style={{ gap: 2 }}>
             <div className="k-between">
-              <span className="pn-name pn-min0 pn-ellipsis">{t.name}</span>
-              <Chip tone={up >= 10 ? 'warn' : undefined}>{up > 0 ? `Tarifs +${pct(up)}` : 'Tarifs normaux'}</Chip>
+              <span className="pn-name pn-min0 pn-ellipsis">{SERVICE_KIND[r.f]} : {r.name}</span>
+              {r.take > 0 ? <b className="pn-num pn-warn">−{perMonth(r.take, false)}</b> : <Chip tone={up >= 10 ? 'warn' : undefined}>{up > 0 ? `Tarifs +${pct(up)}` : 'Tarifs normaux'}</Chip>}
             </div>
             <span className="k-muted">
-              {PROVIDER_ROLE[f]} · {pct(Math.round(t.share * 100))} du marché{t.playerShare > 0 ? ` · toi ${pct(Math.round(t.playerShare * 100))}` : ''} · {paying.length ? `${plural(paying.length, 'produit paie', 'produits paient')} ses tarifs` : 'aucun de tes produits ne dépend de lui'}
+              {PROVIDER_ROLE[r.f]} · {pct(Math.round(r.share * 100))} du marché{r.playerShare > 0 ? ` · toi ${pct(Math.round(r.playerShare * 100))}` : ''}{up > 0 && r.take > 0 ? ` · tarifs +${pct(up)}` : ''} · {r.paying.length ? `${r.paying.map((p) => p.name).join(', ')} ${r.paying.length > 1 ? 'passent' : 'passe'} par lui` : 'aucun de tes produits ne dépend de lui'}
             </span>
           </div>
         );
       })}
-      <span className="k-muted">Les prix montent avec les années, plus vite quand un fournisseur domine son marché. Une brique à toi qui pèse sur ce marché les retient.</span>
+      <span className="k-muted">Les prix montent avec les années, plus vite quand un fournisseur domine son marché. Un service maison qui pèse sur ce marché les retient.</span>
     </Section>
   );
 }
 
-// ——— a brick ———
+// ——— on the sheet of a service ———
 
-function BrickScreen({ g, b }: { g: GameState; b: Product }) {
-  const type = productType(b.typeId);
+/** the sections of a service's sheet: what it brings (with it, without it), products that use it, clients, rivals */
+export function ServiceSections({ g, b }: { g: GameState; b: Product }) {
   const power = brickPower(g, DATA, b);
   const { count, revenue } = b2b(g, b);
   const audience = brickAudience(g, b);
   const share = brickShare(g, b);
   return (
-    <Screen>
-      <Header title={b.name} sub={`${type?.name ?? ''} · ${LIFE_LABEL[lifeStage(g, b)]}`} onBack={() => open('ecosystem')} action={<Tile letter={initial(b.name)} color={productColor(g, b)} size={44} />} />
-      {b.stage === 'building' && (
-        <Alert tone="info">En construction : ses effets commencent à son lancement. Tu peux déjà la brancher sur tes produits.</Alert>
-      )}
+    <>
+      <Section>
+        <span className="pn-text">
+          <b>Service maison</b> <Concept id="services" /> · {familyName(b)}. Tes produits branchés dessus n’ont plus besoin d’un fournisseur extérieur pour ça, et d’autres sociétés peuvent te le louer.
+        </span>
+        {b.stage === 'building' && <span className="k-muted">En construction : ses effets commencent à son lancement. Tu peux déjà le brancher sur tes produits.</span>}
+      </Section>
       {b.stage === 'live' && (
         <div className="pn-stats">
-          <Stat label="Niveau" value={levelText(power)} sub={power <= 0 ? 'Elle pénalise les produits branchés' : power < 0.5 ? 'Ajoute des fonctionnalités' : 'Solide'} tone={power <= 0 ? 'warn' : 'ok'} />
-          <Stat label="Échelle" value={formatCount(Math.round(audience))} sub="Personnes derrière elle" />
+          <Stat label="Niveau" value={levelText(power)} sub={power <= 0 ? 'Il pénalise les produits branchés' : power < 0.5 ? 'Ajoute des fonctionnalités' : 'Solide'} tone={power <= 0 ? 'warn' : 'ok'} />
+          <Stat label="Échelle" value={formatCount(Math.round(audience))} sub="Personnes derrière lui" />
           <Stat label="Clients" value={formatMoney(revenue)} sub={`${plural(count, 'contrat', 'contrats')} par mois`} tone="ok" />
           <Stat label="Part de marché" value={pct(Math.round(share * 100))} sub={`${formatNumber(b.users)} clients en libre-service`} />
         </div>
       )}
-      <Effects g={g} b={b} />
+      <ValueCard g={g} b={b} />
       <Links g={g} b={b} />
       {b.stage === 'live' && <Clients g={g} b={b} />}
       <Rivals g={g} b={b} />
       <Inquiries g={g} b={b} />
-      <Btn onClick={() => open(b.id)}>Fiche de la brique</Btn>
-    </Screen>
+    </>
   );
 }
 
-function Effects({ g, b }: { g: GameState; b: Product }) {
+/** with it, without it: what each product that uses the service earns and pays */
+function ValueCard({ g, b }: { g: GameState; b: Product }) {
   const chips = effectChips(brickContribution(g, DATA, b));
   const def = brickDef(b.typeId);
+  const { gain, products } = brickValue(g, b);
+  const fam = familyOf(b);
+  const provider = fam && (PROVIDER_FAMILIES as string[]).includes(fam) ? thirdParty(g, fam as ProviderFamily) : null;
   return (
-    <Section title="Ce qu’elle apporte" right="À chaque produit branché">
+    <Section title="Avant, après" right={b.stage === 'live' && products.length ? <b className={gain >= 0 ? 'pn-ok' : 'pn-warn'}>{perMonth(gain)}</b> : undefined}>
       {b.stage !== 'live' ? (
         <Empty>Rien avant son lancement.</Empty>
-      ) : chips.length ? (
+      ) : !products.length ? (
+        <Empty>Branche-le sur un produit pour voir ce qu’il rapporte.</Empty>
+      ) : (
+        <div className="eco-ba" role="table" aria-label="Avec et sans ce service">
+          <span role="columnheader" />
+          <span role="columnheader" className="k-muted">Sans lui</span>
+          <span role="columnheader" className="k-muted">Avec lui</span>
+          {products.map(({ p, v }) => (
+            <BeforeAfterRow key={p.id} g={g} revenue={v.revenue} hosting={v.hosting} product={p} />
+          ))}
+        </div>
+      )}
+      {provider?.name && <span className="k-muted">Sans lui, tes produits repasseraient par {provider.name} ({PROVIDER_ROLE[fam as ProviderFamily].toLowerCase()}){provider.markup > 1.005 ? `, dont les tarifs ont pris ${pct(Math.round((provider.markup - 1) * 100))}` : ''}.</span>}
+      {chips.length > 0 && (
         <div className="pn-wrap">
           {chips.map((c) => (
             <Chip key={c.key} tone={c.tone}>{c.text}</Chip>
           ))}
         </div>
-      ) : (
-        <Empty>Pas encore d’effet mesurable.</Empty>
       )}
       <span className="k-muted">
-        Les effets grandissent avec ses fonctionnalités et sa qualité{def && def.scale >= 0.5 ? ', et surtout avec l’audience de tes produits et les données de ses clients' : ''}. En panne ou de mauvaise qualité, elle pénalise les produits qui en dépendent.
+        Ses effets grandissent avec ses fonctionnalités et sa qualité{def && def.scale >= 0.5 ? ', et surtout avec l’audience de tes produits et les données de ses clients' : ''}. En panne ou de mauvaise qualité, il pénalise les produits qui en dépendent.
       </span>
     </Section>
+  );
+}
+
+/** one product: its revenue of the month without the service, and with it (the gap, hosting saved included) */
+function BeforeAfterRow({ g, revenue, hosting, product: p }: { g: GameState; revenue: number; hosting: number; product: Product }) {
+  const now = p.stage === 'live' ? Math.round(monthlyRevenueRate(g, DATA, p)) : 0;
+  return (
+    <>
+      <b className="pn-ellipsis" role="rowheader">{p.name}</b>
+      <span className="pn-num" role="cell">{formatMoney(now - revenue)}{hosting ? <span className="k-muted"> · serveurs {formatMoney(-hosting, { sign: true })}</span> : null}</span>
+      <span className="pn-num" role="cell">
+        <b>{formatMoney(now)}</b> <span className={revenue + hosting >= 0 ? 'pn-ok' : 'pn-warn'}>({formatMoney(revenue + hosting, { sign: true })})</span>
+      </span>
+    </>
   );
 }
 
@@ -249,19 +308,20 @@ function Links({ g, b }: { g: GameState; b: Product }) {
   const others = g.products.filter((p) => !isBrick(p) && p.stage !== 'closed');
   const links = b.platform?.links ?? [];
   return (
-    <Section title="Produits branchés" right={plural(links.length, 'produit', 'produits')}>
+    <Section title="Produits qui l’utilisent" right={plural(links.length, 'produit', 'produits')}>
       {!others.length && <Empty>Aucun autre produit pour l’instant.</Empty>}
       {others.map((p) => {
         const on = links.includes(p.id);
+        const v = on ? serviceValue(g, b, p).gain : 0;
         return (
           <div key={p.id} className="k-between">
-            <div className="k-row pn-min0">
+            <button className="k-row pn-min0 eco-link" onClick={() => open(p.id)} aria-label={`Ouvrir ${p.name}`}>
               <Tile letter={initial(p.name)} color={productColor(g, p)} size={36} />
-              <div className="pn-col pn-min0" style={{ gap: 0 }}>
+              <span className="pn-col pn-min0" style={{ gap: 0 }}>
                 <span className="pn-name pn-ellipsis">{p.name}</span>
-                <span className="k-muted pn-ellipsis">{isBrick(p) ? familyName(p) : `${formatNumber(p.users)} utilisateurs`}</span>
-              </div>
-            </div>
+                <span className="k-muted pn-ellipsis">{on && v ? `${perMonth(v)} grâce à lui` : `${formatNumber(p.users)} utilisateurs`}</span>
+              </span>
+            </button>
             <Btn kind={on ? 'soft' : 'primary'} onClick={() => run({ type: 'product/link', productId: b.id, targetId: p.id, on: !on })}>{on ? 'Débrancher' : 'Brancher'}</Btn>
           </div>
         );
@@ -279,9 +339,9 @@ function Clients({ g, b }: { g: GameState; b: Product }) {
   const leads = openLeads(b).length;
   const sellers = g.people.filter((x) => x.role === 'sales' && x.hiredDay <= g.clock.day).length;
   const risk = won.length ? won.reduce((a, d) => a + leaveChance(g, DATA, b, d), 0) / won.length : 0;
-  const perMonth = clientLeadChance(g, DATA, b) * 30;
+  const perMonthLeads = clientLeadChance(g, DATA, b) * 30;
   return (
-    <Section title="Clients" right={`${formatMoney(contractRevenue(b, g.clock.day))} par mois`}>
+    <Section title="Sociétés clientes" right={perMonth(contractRevenue(b, g.clock.day), false)}>
       <div className="pn-field">
         <div className="k-between">
           <label className="pn-label" htmlFor={`tarif-${b.id}`}>Tarif</label>
@@ -295,12 +355,12 @@ function Clients({ g, b }: { g: GameState; b: Product }) {
       {won.map((d) => (
         <ClientRow key={d.id} g={g} b={b} dealId={d.id} />
       ))}
-      {!won.length && <Empty>{perMonth >= 0.3 ? 'Aucun client sous contrat. Les prospects arrivent : il faut les signer.' : 'Aucun client : une brique plus complète en attire davantage.'}</Empty>}
+      {!won.length && <Empty>{perMonthLeads >= 0.3 ? 'Aucun client sous contrat. Les prospects arrivent : il faut les signer.' : 'Aucun client : un service plus complet en attire davantage.'}</Empty>}
       {cut.map((d) => (
         <ClientRow key={d.id} g={g} b={b} dealId={d.id} />
       ))}
       <div className="k-between">
-        <span className="k-muted pn-min0">{leads ? `${plural(leads, 'prospect', 'prospects')} en attente` : 'Pas de prospect en attente'}{perMonth >= 0.1 ? ` · environ ${formatNumber(Math.max(1, Math.round(perMonth)))} par mois` : ''}{sellers ? '' : ' · sans commercial, ils signent rarement'}</span>
+        <span className="k-muted pn-min0">{leads ? `${plural(leads, 'prospect', 'prospects')} en attente` : 'Pas de prospect en attente'}{perMonthLeads >= 0.1 ? ` · environ ${formatNumber(Math.max(1, Math.round(perMonthLeads)))} par mois` : ''}{sellers ? '' : ' · sans commercial, ils signent rarement'}</span>
         {sellers ? <Btn onClick={() => open(`${b.id}:deals`)}>Prospects</Btn> : <Btn onClick={() => store.open('equipe', 'hire:sales')}>{ROLE_HIRE.sales}</Btn>}
       </div>
     </Section>
@@ -385,80 +445,41 @@ function Inquiries({ g, b }: { g: GameState; b: Product }) {
   );
 }
 
-// ——— a product's bricks ———
+// ——— on the sheet of a product ———
 
-function ProductBricks({ g, p }: { g: GameState; p: Product }) {
+/** the services a product uses (each with what it brings and a switch), and the outside providers it still pays */
+export function ServicesCard({ g, product: p }: { g: GameState; product: Product }) {
   const { run, error } = useCommand();
-  const plugged = bricksOf(g, p);
-  const all = bricks(g);
-  const fx = effectChips(platformEffects(g, DATA, p));
-  const outside = outsideFamilies(g, p).map((f) => ({ f, t: thirdParty(g, f) })).filter((x) => x.t.name);
-  return (
-    <Screen>
-      <Header title="Briques branchées" sub={p.name} onBack={() => open(p.id)} />
-      <Section title="Effet sur ce produit">
-        {fx.length ? (
-          <div className="pn-wrap">
-            {fx.map((c) => (
-              <Chip key={c.key} tone={c.tone}>{c.text}</Chip>
-            ))}
-          </div>
-        ) : (
-          <Empty>Aucun effet pour l’instant.</Empty>
-        )}
-        <span className="k-muted">Les inscriptions et les départs comptent déjà dans la croissance du produit.</span>
-      </Section>
-      <Section title="Tes briques" right={`${plugged.length} sur ${all.length}`}>
-        {!all.length && <Empty>Tu n’as pas encore de brique.</Empty>}
-        {all.map((b) => {
-          const on = plugged.includes(b);
-          return (
-            <div key={b.id} className="k-between">
-              <button className="pn-col pn-min0 eco-link" style={{ gap: 0 }} onClick={() => open(`ecosystem:${b.id}`)} aria-label={`Ouvrir ${b.name}`}>
-                <span className="pn-name pn-ellipsis">{b.name}</span>
-                <span className="k-muted pn-ellipsis">{familyName(b)} · {b.stage === 'live' ? levelPhrase(brickPower(g, DATA, b)).toLowerCase() : 'en construction'}</span>
-              </button>
-              <Btn kind={on ? 'soft' : 'primary'} onClick={() => run({ type: 'product/link', productId: b.id, targetId: p.id, on: !on })}>{on ? 'Débrancher' : 'Brancher'}</Btn>
-            </div>
-          );
-        })}
-        {error && <Alert>{error}</Alert>}
-        <Btn onClick={() => open('new')}>Créer une brique</Btn>
-      </Section>
-      {outside.length > 0 && (
-        <Section title="Fournisseurs qu’il paie">
-          {outside.map(({ f, t }) => (
-            <div key={f} className="k-between">
-              <span className="pn-text pn-min0">{PROVIDER_ROLE[f]} : {t.name}</span>
-              <Chip tone={t.markup >= 1.1 ? 'warn' : undefined}>{t.markup > 1.005 ? `+${pct(Math.round((t.markup - 1) * 100))}` : 'Prix normal'}</Chip>
-            </div>
-          ))}
-        </Section>
-      )}
-      <Btn onClick={() => open('ecosystem')}>Tout l’écosystème</Btn>
-    </Screen>
-  );
-}
-
-// ——— cards for the other screens ———
-
-/** product sheet: the bricks plugged into a product (or, for a brick, its links and clients) */
-export function BricksCard({ g, product: p }: { g: GameState; product: Product }) {
-  if (isBrick(p)) {
-    const served = servedBy(g, p);
-    const { count, revenue } = b2b(g, p);
-    return (
-      <Section title="Écosystème">
-        <span className="k-muted">{served.length ? `Branchée sur ${served.map((x) => x.name).join(', ')}` : 'Branchée sur aucun produit'} · {count ? `${plural(count, 'client', 'clients')}, ${formatMoney(revenue)} par mois` : 'aucun client sous contrat'}</span>
-        <Btn onClick={() => open(`ecosystem:${p.id}`)}>Liens, clients et concurrence</Btn>
-      </Section>
-    );
-  }
-  const plugged = bricksOf(g, p);
+  const all = services(g);
+  const plugged = new Set(bricksOf(g, p).map((b) => b.id));
+  const outside = outsideFamilies(g, p).map((f) => ({ f, t: thirdParty(g, f), take: providerTake(g, p, f) })).filter((x) => x.t.name);
   const fx = effectChips(platformEffects(g, DATA, p)).slice(0, 4);
   return (
-    <Section title="Briques branchées" right={plugged.length ? plural(plugged.length, 'brique', 'briques') : undefined}>
-      {plugged.length ? <span className="k-muted">{plugged.map((b) => b.name).join(', ')}</span> : <span className="k-muted">Aucune brique : des fournisseurs extérieurs font le travail et prennent leur part.</span>}
+    <Section title={<>Services <Concept id="services" /></>} right={plugged.size ? plural(plugged.size, 'service maison', 'services maison') : 'Fournisseurs extérieurs'}>
+      {all.map((b) => {
+        const on = plugged.has(b.id);
+        const v = on ? serviceValue(g, b, p).gain : 0;
+        return (
+          <div key={b.id} className="k-between">
+            <button className="pn-col pn-min0 eco-link" style={{ gap: 0 }} onClick={() => open(b.id)} aria-label={`Ouvrir ${b.name}`}>
+              <span className="pn-name pn-ellipsis">{b.name}</span>
+              <span className="k-muted pn-ellipsis">
+                {familyName(b)} · {b.stage !== 'live' ? 'en construction' : on ? (v ? perMonth(v) : 'branché') : 'pas branché'}
+              </span>
+            </button>
+            <Btn kind={on ? 'soft' : 'primary'} onClick={() => run({ type: 'product/link', productId: b.id, targetId: p.id, on: !on })}>{on ? 'Débrancher' : 'Brancher'}</Btn>
+          </div>
+        );
+      })}
+      {outside.map(({ f, t, take }) => (
+        <div key={f} className="k-between">
+          <span className="pn-col pn-min0" style={{ gap: 0 }}>
+            <span className="pn-name pn-ellipsis">{SERVICE_KIND[f]} : {t.name}</span>
+            <span className="k-muted pn-ellipsis">Fournisseur extérieur{t.markup > 1.005 ? ` · tarifs +${pct(Math.round((t.markup - 1) * 100))}` : ''}</span>
+          </span>
+          {take ? <b className="pn-num pn-warn">−{perMonth(take, false)}</b> : <Chip>Il prend sa part</Chip>}
+        </div>
+      ))}
       {fx.length > 0 && (
         <div className="pn-wrap">
           {fx.map((c) => (
@@ -466,36 +487,21 @@ export function BricksCard({ g, product: p }: { g: GameState; product: Product }
           ))}
         </div>
       )}
-      <Btn onClick={() => open(`ecosystem:${p.id}`)}>{plugged.length ? 'Gérer les briques' : 'Voir les briques'}</Btn>
+      {error && <Alert>{error}</Alert>}
+      {!all.length && <span className="k-muted">Avec tes propres services (régie publicitaire, paiement, hébergement…), cette part resterait chez toi.</span>}
+      <Btn onClick={() => open(all.length ? 'ecosystem' : 'new')}>{all.length ? 'Tous les services maison' : 'Créer un service maison'}</Btn>
     </Section>
   );
 }
 
-/** product list: the way into the ecosystem */
-export function EcosystemEntry({ g }: { g: GameState }) {
-  if (!g.products.some((p) => p.stage === 'live')) return null;
-  const list = bricks(g);
-  const revenue = list.reduce((a, b) => a + b2b(g, b).revenue, 0);
-  return (
-    <Section>
-      <Item onClick={() => open('ecosystem')} label="Ouvrir l’écosystème">
-        <div className="pn-grow pn-col" style={{ gap: 2 }}>
-          <span className="pn-name">Écosystème</span>
-          <span className="k-muted">{list.length ? `${plural(list.length, 'brique', 'briques')} · ${formatMoney(revenue)} par mois de clients` : 'Ad-tech, paiement, cloud : construis tes briques'}</span>
-        </div>
-      </Item>
-    </Section>
-  );
-}
-
-/** creation screen: what a brick asks before it can be started */
+/** creation screen: what a service asks before it can be started */
 export function BrickNote({ g, typeId }: { g: GameState; typeId: string }) {
   const def = brickDef(typeId);
   if (!def) return null;
   const block = brickCreateBlock(g, DATA, typeId);
   return (
     <>
-      <span className="k-muted">Brique · {FAMILY_NAME[def.family]} · mise en place {formatMoney(def.setup)} · se vend aux autres sociétés</span>
+      <span className="k-muted">Service maison · {FAMILY_NAME[def.family]} · mise en place {formatMoney(def.setup)} · tes produits l’utilisent à la place d’un fournisseur, et tu peux le vendre aux autres sociétés</span>
       {block && <span className="k-muted pn-warn">{block}</span>}
     </>
   );

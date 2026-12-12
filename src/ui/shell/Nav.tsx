@@ -1,57 +1,65 @@
-// Sections of the game: a bottom bar on phones (Bureau, Produits, Équipe, Finances, Plus),
-// a side rail on tablets and computers (all sections, then Plus for the journal, saves and settings).
-import type { Tab } from '../../engine/core/types';
+// Sections of the game (sections.ts): a bottom bar on phones (Accueil, Produits, Équipe, Argent, Monde), a side rail on
+// tablets and computers (the same, then Partie for notifications, journal, saves and settings). Touching the open section
+// again goes back to its first page, then to the office.
+import { openCrises } from '../../engine/systems/crises';
 import { store, useStore } from '../../game/store';
-import { Icon, type IconName } from '../kit';
+import { Icon } from '../kit';
+import { MAIN_SECTIONS, SECTIONS, sectionOf, type Section } from './sections';
 
-const LABELS: Record<Tab, string> = {
+/** the label of each engine tab, used by the panels' titles */
+export const TAB_LABELS: Record<string, string> = {
   bureau: 'Bureau',
+  accueil: 'Accueil',
   produits: 'Produits',
   equipe: 'Équipe',
-  finances: 'Finances',
+  finances: 'Argent',
   marche: 'Marché',
-  moi: 'Moi',
+  moi: 'Ta fortune',
   actus: 'Actualités',
-  plus: 'Plus',
+  plus: 'Partie',
   ambitions: 'Ambitions',
 };
 
-const PHONE: Tab[] = ['bureau', 'produits', 'equipe', 'finances', 'plus'];
-const WIDE: Tab[] = ['bureau', 'produits', 'equipe', 'marche', 'finances', 'ambitions', 'moi', 'actus'];
-/** on phones these sections live under « Plus » */
-const UNDER_PLUS = new Set<Tab>(['marche', 'moi', 'actus', 'plus', 'ambitions']);
+export function goSection(sec: Section, phone: boolean) {
+  const ui = store.get();
+  const current = sectionOf(ui.tab);
+  if (current?.id === sec.id) {
+    const atHome = ui.tab === sec.tab && ui.sub === sec.sub;
+    // on a deeper screen: back to the section's first page; on it: close (back to the office)
+    if (!atHome && phone) store.open(sec.tab, sec.sub);
+    else store.open('bureau');
+  } else store.open(sec.tab, sec.sub);
+}
 
 export function Nav({ phone }: { phone: boolean }) {
   const ui = useStore();
-  const active = phone && UNDER_PLUS.has(ui.tab) ? 'plus' : ui.tab;
-  const go = (t: Tab) => {
-    // touching the open section again closes it (back to the office); on phones it returns to its first screen
-    if (t === ui.tab && t !== 'bureau') store.open(phone && ui.sub ? t : 'bureau');
-    else store.open(t);
-  };
-  const tabs = phone ? PHONE : WIDE;
+  const g = ui.game!;
+  const active = sectionOf(ui.tab)?.id ?? null;
+  const waiting = openCrises(g).length;
+  const badge: Partial<Record<string, number>> = { monde: waiting };
+  const main = SECTIONS.filter((s) => MAIN_SECTIONS.includes(s.id));
+  const partie = SECTIONS.find((s) => s.id === 'partie')!;
   return (
     <nav className={phone ? 'g-bottom' : 'g-rail'} aria-label="Sections">
-      {tabs.map((t) => (
-        <NavBtn key={t} tab={t} on={active === t} onClick={() => go(t)} />
+      {main.map((s) => (
+        <NavBtn key={s.id} sec={s} on={active === s.id} badge={badge[s.id]} onClick={() => goSection(s, phone)} />
       ))}
       {!phone && (
         <>
           <span className="g-rail-sep" aria-hidden="true" />
-          <NavBtn tab="plus" on={active === 'plus'} onClick={() => go('plus')} />
+          <NavBtn sec={partie} on={active === 'partie'} onClick={() => goSection(partie, phone)} />
         </>
       )}
     </nav>
   );
 }
 
-function NavBtn({ tab, on, onClick }: { tab: Tab; on: boolean; onClick: () => void }) {
+function NavBtn({ sec, on, onClick, badge }: { sec: Section; on: boolean; onClick: () => void; badge?: number }) {
   return (
-    <button className={on ? 'on' : ''} onClick={onClick} aria-current={on ? 'page' : undefined} data-nav={tab}>
-      <Icon name={tab as IconName} size={22} />
-      <span>{LABELS[tab]}</span>
+    <button className={on ? 'on' : ''} onClick={onClick} aria-current={on ? 'page' : undefined} data-nav={sec.id}>
+      <Icon name={sec.icon} size={22} />
+      <span>{sec.label}</span>
+      {!!badge && <i className="g-nav-badge" aria-label={`${badge} en attente`}>{badge}</i>}
     </button>
   );
 }
-
-export { LABELS as TAB_LABELS };

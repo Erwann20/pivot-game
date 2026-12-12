@@ -6,13 +6,15 @@ import { techDef, techStage, type TechStage } from '../../core/techs';
 import { payLeaver } from '../finance/close';
 import { revenueGrowth, runwayMonths } from '../finance/selectors';
 import { hasArrived, marketSalary, officeOf, traitSum } from './rules';
-import { isLead, leadEffect, orgChanged, releaseTeam } from './org';
+import { forgetLead, isLead, leadEffect, orgChanged, releaseTeam } from './org';
 import { DOMAINS, setHead } from './heads';
+import { titleMorale } from './titles';
 import { loadChanged } from './load';
 
 /** someone leaves: their people go to the lead above, the domains they headed go back to the founder */
 export function leaveOrg(s: GameState, p: Person): void {
   if (isLead(p)) releaseTeam(s, p);
+  forgetLead(s, p);
   if (s.org) for (const d of DOMAINS) if (s.org.heads[d] === p.id) setHead(s, d, null);
   orgChanged();
   loadChanged(s);
@@ -55,6 +57,8 @@ export function moraleFactors(s: GameState, data: GameData, p: Person): MoraleFa
     const e = leadEffect(s, p);
     if (e.lead && e.over > 0) add(e.lead.founder ? 'Tu as trop de monde en direct' : `${firstName(e.lead)} encadre trop de monde`, e.morale);
     else if (e.lead && e.morale > 0) add(e.lead.founder ? 'Suivi par toi' : `Bien encadré par ${firstName(e.lead)}`, e.morale);
+    // their job title (titles.ts): a little pride, or a raise that waits
+    for (const f of titleMorale(s, p)) add(f.label, f.value);
   }
   if (p.energy < 40) add(p.energy < EXHAUSTED ? 'Épuisement' : 'Fatigue', -(40 - p.energy) * 0.4 - (p.energy < EXHAUSTED ? 4 : 0));
   const product = p.task ? productOf(s, p.task) : undefined;

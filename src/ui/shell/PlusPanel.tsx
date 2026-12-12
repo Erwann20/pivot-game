@@ -1,16 +1,12 @@
-// The « plus » tab: the menu (phones, and the rail's Plus button), notifications, company journal, saves, settings.
+// The « plus » tab, section « Partie »: notifications, company journal, saves, settings (the pages are tabs at the top of
+// the panel; the old menu that held the market, the news, the ambitions and the fortune is gone: they have their sections).
 import { useState } from 'react';
-import type { GameState, LogEntry, Notice } from '../../engine/core/types';
-import { formatDate, formatDay, formatHour, formatMoney, formatMonth, monthIndex } from '../../engine/core/util';
-import { DATA } from '../../engine/data';
-import { readAmbition, STAGE_DEFS } from '../../engine/systems/ambition';
-import { fortune } from '../../engine/systems/finance';
+import type { LogEntry, Notice } from '../../engine/core/types';
+import { formatDate, formatDay, formatHour, formatMonth, monthIndex } from '../../engine/core/util';
 import { store, useGame, useStore } from '../../game/store';
 import { readPrefs, writePrefs } from '../../save/prefs';
-import { listSaves } from '../../save/storage';
-import { act, Btn, Card, Chip, confirmDialog, Empty, IconTile, Kicker, ListRow, plural, Switch, toast, type IconName } from '../kit';
-import { SavesList, savedWhen } from '../start/SavesList';
-import { openCrises } from '../../engine/systems/crises';
+import { act, Btn, Card, confirmDialog, Empty, IconTile, Kicker, ListRow, plural, Switch, toast, type IconName } from '../kit';
+import { SavesList } from '../start/SavesList';
 
 export const PLUS_TITLES: Record<string, string> = { saves: 'Sauvegardes', settings: 'Paramètres', notices: 'Notifications', journal: 'Journal' };
 
@@ -25,55 +21,15 @@ export function PlusPanel({ sub }: { sub: string | null }) {
     case 'settings':
       return <Settings />;
     default:
-      return <PlusMenu />;
+      return <Saves />;
   }
-}
-
-function placeLine(g: GameState): string {
-  const country = DATA.countries.find((c) => c.id === g.country);
-  const region = country?.regions.find((r) => r.id === g.region);
-  const office = DATA.offices.find((o) => o.id === g.company.office);
-  return [g.company.name, office && region ? `${office.name.toLowerCase()} · ${region.name}` : region?.name, `difficulté ${g.difficulty === 'hard' ? 'Difficile' : 'Normal'}`].filter(Boolean).join(' · ');
-}
-
-function PlusMenu() {
-  const g = useGame();
-  const ui = useStore();
-  const unread = g.notices.filter((n) => !n.read).length;
-  const fresh = g.news.filter((n) => g.clock.day - n.day < 7).length;
-  const waiting = openCrises(g).length;
-  const rivals = g.competitors.filter((c) => c.alive).length;
-  const save = listSaves().find((s) => s.slot === ui.slot);
-  return (
-    <>
-      <p className="k-muted g-lead">{placeLine(g)}</p>
-      <Card>
-        <Kicker>Le monde autour de toi</Kicker>
-        <ListRow lead={<IconTile icon="marche" />} title="Marché" detail="Tes clients, tes parts de marché, tes concurrents" trail={rivals ? plural(rivals, 'concurrent', 'concurrents') : undefined} onClick={() => store.open('marche')} />
-        <ListRow lead={<IconTile icon="actus" />} title="Actualités" detail="Ce qui se passe et ce que ça change pour toi" trail={fresh ? <Chip tone="accent">{plural(fresh, 'nouvelle', 'nouvelles')}</Chip> : undefined} onClick={() => store.open('actus')} />
-        <ListRow lead={<IconTile icon="alert" tone={waiting ? 'bad' : undefined} />} title="Crises" detail="Les décisions à prendre et le journal de ce qu’elles ont donné" trail={waiting ? <Chip tone="bad">{plural(waiting, 'en attente', 'en attente')}</Chip> : undefined} onClick={() => store.open('actus', 'crises')} />
-      </Card>
-      <Card>
-        <Kicker>Toi et ta société</Kicker>
-        <ListRow lead={<IconTile icon="ambitions" />} title="Ambitions" detail="Ton étape, tes objectifs, le classement des fortunes" trail={STAGE_DEFS[readAmbition(g).stage].name} onClick={() => store.open('ambitions')} />
-        <ListRow lead={<IconTile icon="moi" />} title="Moi" detail="Ta fortune et son évolution" trail={formatMoney(fortune(g, DATA))} onClick={() => store.open('moi')} />
-        <ListRow lead={<IconTile icon="journal" />} title="Journal" detail={`L’histoire de ${g.company.name}, mois par mois`} trail={g.log.length ? plural(g.log.length, 'date', 'dates') : undefined} onClick={() => store.open('plus', 'journal')} />
-        <ListRow lead={<IconTile icon="cloche" />} title="Notifications" detail="Ce qui s’est passé chez toi" trail={unread ? <Chip tone="accent">{plural(unread, 'non lue', 'non lues')}</Chip> : undefined} onClick={() => store.open('plus', 'notices')} />
-      </Card>
-      <Card>
-        <Kicker>Le jeu</Kicker>
-        <ListRow lead={<IconTile icon="save" />} title="Sauvegardes" detail={save ? `Dernière sauvegarde : ${savedWhen(save.savedAt)}` : 'Charger ou supprimer une partie'} onClick={() => store.open('plus', 'saves')} />
-        <ListRow lead={<IconTile icon="settings" />} title="Paramètres" detail="Pause automatique, aide, retour au titre" onClick={() => store.open('plus', 'settings')} />
-      </Card>
-    </>
-  );
 }
 
 // ——— notifications ———
 
 const KIND_ICON: Record<Notice['kind'], IconName> = { team: 'equipe', product: 'produits', money: 'finances', world: 'globe' };
 const KIND_LABEL: Record<Notice['kind'], string> = { team: 'Équipe', product: 'Produit', money: 'Argent', world: 'Monde' };
-const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produits: 'Voir le produit', equipe: 'Voir l’équipe', finances: 'Voir les finances', marche: 'Voir le marché', moi: 'Voir ma fortune', actus: 'Lire l’actualité', plus: 'Voir', ambitions: 'Voir tes ambitions' };
+const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produits: 'Voir le produit', equipe: 'Voir l’équipe', finances: 'Voir l’argent', marche: 'Voir le marché', moi: 'Voir ma fortune', actus: 'Lire l’actualité', plus: 'Voir', ambitions: 'Voir tes ambitions' };
 
 function openNotice(n: Notice) {
   if (!n.read) store.dispatch({ type: 'world/readNotices', ids: [n.id] });
@@ -212,11 +168,11 @@ function Settings() {
       <Card>
         <Kicker>Aide</Kicker>
         <Switch
-          label="Aide du premier jour"
-          detail="Quelques bulles pour guider tes premiers pas."
+          label="Aide et explications"
+          detail="Les bulles du premier jour, et une aide courte la première fois que tu ouvres un écran. La rallumer remontre tout."
           on={prefs.tips}
           onChange={(v) => {
-            const next = writePrefs({ tips: v, tipsDone: v && ui.slot ? { ...prefs.tipsDone, [ui.slot]: [] } : prefs.tipsDone });
+            const next = writePrefs({ tips: v, tipsDone: v && ui.slot ? { ...prefs.tipsDone, [ui.slot]: [] } : prefs.tipsDone, helpSeen: v ? [] : prefs.helpSeen });
             setPrefs(next);
             store.select(store.get().selected);
           }}

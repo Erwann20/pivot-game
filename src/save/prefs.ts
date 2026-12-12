@@ -8,6 +8,8 @@ export interface Prefs {
   tips: boolean;
   /** first-day help already finished or dismissed, per save slot */
   tipsDone: Record<string, string[]>;
+  /** screens whose short help (shown the first time the screen opens) was already read, on this device */
+  helpSeen?: string[];
 }
 
 const DEFAULTS: Prefs = { autoPause: true, tips: true, tipsDone: {} };
@@ -40,4 +42,15 @@ export function markTip(slot: string, step: string): void {
   const seen = new Set(p.tipsDone[slot] ?? []);
   seen.add(step);
   writePrefs({ tipsDone: { ...p.tipsDone, [slot]: [...seen] } });
+}
+
+/** the short help of a screen was read (or the help is switched off) */
+export function helpRead(id: string): boolean {
+  const p = readPrefs();
+  return !p.tips || !!p.helpSeen?.includes(id);
+}
+
+export function markHelp(id: string): void {
+  const p = readPrefs();
+  writePrefs({ helpSeen: [...new Set([...(p.helpSeen ?? []), id])] });
 }

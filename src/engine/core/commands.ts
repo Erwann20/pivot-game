@@ -5,7 +5,8 @@ import type { SiteKind, UpgradeKind } from './infraTypes';
 
 export type TeamCommand =
   | { type: 'team/assign'; personId: Id; task: Task | null }
-  | { type: 'team/postJob'; role: Role; seniority: Seniority; techId: Id | null; salaryMax: number; channel: Id }
+  /** teamId: the named team the hire joins */
+  | { type: 'team/postJob'; role: Role; seniority: Seniority; techId: Id | null; salaryMax: number; channel: Id; teamId?: Id }
   | { type: 'team/cancelJob'; jobId: Id }
   /** plans the interview (the candidate comes to the office) or reveals the skills right away */
   | { type: 'team/interview'; candidateId: Id }
@@ -24,7 +25,25 @@ export type TeamCommand =
   /** names the head of a domain (null: the founder decides again) */
   | { type: 'team/setHead'; domain: Domain; personId: Id | null }
   /** the marketing head's monthly envelope for campaigns, € */
-  | { type: 'team/setMarketingBudget'; amount: number };
+  | { type: 'team/setMarketingBudget'; amount: number }
+  // teams and job titles (team system, org.ts and titles.ts)
+  /** a job title (null: back to the role). CTO, CPO, CMO, directeur commercial name the head of the domain; « Head of… »,
+   *  « Lead… », « Responsable… » make a team lead; anything else is only a title */
+  | { type: 'team/setTitle'; personId: Id; title: string | null }
+  /** answers the raise a person asked after a prestigious title */
+  | { type: 'team/answerRaise'; personId: Id; accept: boolean }
+  /** a named team (org.teams): its lead (made a team lead, null for none), its people, and the product it is dedicated
+   *  to (its people go on that product's board) */
+  | { type: 'team/createTeam'; name: string; leadId: Id | null; memberIds: Id[]; productId?: Id | null }
+  | { type: 'team/renameTeam'; teamId: Id; name: string }
+  /** dedicates a team to a product (null: to none); its people without work on another product go on its board */
+  | { type: 'team/setTeamProduct'; teamId: Id; productId: Id | null }
+  /** a person joins a team (null: leaves their team), under its lead */
+  | { type: 'team/joinTeam'; personId: Id; teamId: Id | null }
+  /** the team `fromId` joins the team `intoId`; its lead steps down and joins too */
+  | { type: 'team/mergeTeams'; fromId: Id; intoId: Id }
+  /** the team is undone: its lead steps down, its people go to the lead above */
+  | { type: 'team/dissolveTeam'; teamId: Id };
 
 export type ProductCommand =
   | { type: 'product/create'; name: string; typeId: Id; stack: Record<TechCategory, Id>; featureIds: Id[]; revenueModel: Id }

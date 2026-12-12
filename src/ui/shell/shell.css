@@ -40,6 +40,8 @@
 .g-rail-sep { flex: none; height: 2px; margin: 4px 10px; border-radius: 2px; background: var(--line); }
 .g-bottom { position: absolute; z-index: 10; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: var(--bottom); display: flex; gap: 2px; padding: 6px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow-lg); }
 .g-bottom button { flex: 1; min-width: 0; min-height: 56px; border-radius: 18px; font-size: 12px; }
+.g-rail button, .g-bottom button { position: relative; }
+.g-nav-badge { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--bad); color: #fff; font: 900 11px/18px Nunito, system-ui, sans-serif; font-style: normal; text-align: center; }
 
 /* panels */
 .g-panel { position: absolute; z-index: 20; display: flex; flex-direction: column; }
@@ -51,6 +53,20 @@
 .phone .g-panel-head h1 { font-size: 28px; }
 .g-panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 12px; padding: 8px 14px 18px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .g-panel-body > * { flex: none; }
+/* the pages of the section, as tabs, and the close button */
+.g-panel-nav { padding-bottom: 0; min-height: 0; }
+.g-panel-nav:empty { display: none; }
+.wide .g-panel-nav { justify-content: flex-end; }
+.g-tabs { flex: 1; min-width: 0; display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); overflow-x: auto; scrollbar-width: none; }
+.g-tabs::-webkit-scrollbar { display: none; }
+.g-tabs button { flex: 1 0 auto; min-height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 800; font-size: 13px; white-space: nowrap; color: var(--muted); }
+.g-tabs button.on { background: var(--soft); color: var(--accent); }
+.phone .g-tabs button { min-height: 44px; }
+/* list and sheet side by side: the panel takes the room beside the rail, under the time bar */
+.wide.split .g-panel { left: calc(var(--left) + 96px); width: auto; top: calc(var(--top) + var(--hud-h) + 10px); }
+.wide.split .g-hud { right: var(--right); }
+.wide.split .g-bell { order: 0; }
+.wide.split .g-money { order: 0; }
 .phone .g-panel-body { padding: 6px max(12px, env(safe-area-inset-right)) 18px max(12px, env(safe-area-inset-left)); }
 .g-lead { padding: 0 4px; font-size: 14px; }
 .g-link { color: var(--accent); font-weight: 800; }

@@ -12,6 +12,7 @@ import { FirstDay } from './FirstDay';
 import { Nav } from './Nav';
 import { PanelHost, panelWidth } from './PanelHost';
 import { PersonCard } from './PersonCard';
+import { TeamDialogHost } from '../panels/team/TeamDialogs';
 import { TimeBar } from './TimeBar';
 import './shell.css';
 
@@ -58,7 +59,8 @@ export default function GameScreen() {
   const [sheetRef, sheetH] = useHeight<HTMLElement>();
   const panelOpen = ui.tab !== 'bureau';
   const hasCard = ui.tab === 'bureau' && !!ui.selected && (g.people.some((p) => p.id === ui.selected) || g.candidates.some((c) => c.id === ui.selected));
-  const pw = panelWidth(vw, ui.panelWide > 0);
+  const split = !phone && panelOpen && ui.panelSplit > 0;
+  const pw = split ? Math.max(0, vw - 120) : panelWidth(vw, ui.panelWide > 0);
 
   const inset = phone ? { right: 0, bottom: hasCard && !panelOpen ? sheetH : 0 } : { right: panelOpen ? pw + 24 : hasCard ? CARD_W + 24 : 0, bottom: 0 };
 
@@ -99,7 +101,7 @@ export default function GameScreen() {
   } as React.CSSProperties;
 
   return (
-    <div className={`g-root ${phone ? 'phone' : 'wide'} ${panelOpen ? 'has-panel' : ''} ${hasCard ? 'has-card' : ''}`} style={vars}>
+    <div className={`g-root ${phone ? 'phone' : 'wide'} ${panelOpen ? 'has-panel' : ''} ${hasCard ? 'has-card' : ''} ${split ? 'split' : ''}`} style={vars}>
       <div className="g-scene">
         <SceneBoundary>
           <OfficeScene
@@ -108,15 +110,16 @@ export default function GameScreen() {
             inset={inset}
             onRecruit={() => store.open('equipe', 'hire')}
             onCandidate={(id) => store.open('equipe', `candidate:${id}`)}
-            active={!(phone && panelOpen)}
+            active={!(phone && panelOpen) && !split}
           />
         </SceneBoundary>
       </div>
-      {phone && panelOpen && <div className="g-cover" aria-hidden="true" />}
+      {(phone || split) && panelOpen && <div className="g-cover" aria-hidden="true" />}
       <TimeBar ref={hudRef} phone={phone} />
       <Nav phone={phone} />
       <main className="g-main">
         <PanelHost phone={phone} />
+        <TeamDialogHost />
       </main>
       {hasCard && !panelOpen && <PersonCard ref={sheetRef} phone={phone} />}
       <FirstDay phone={phone} />

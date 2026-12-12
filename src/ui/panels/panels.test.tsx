@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../engine/core/types';
 import { dateToDay } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
+import { dispatch } from '../../engine/game';
 import { featureProgress, fitScore, lifeStage, taskLabel, typeGroups, typeState } from './common/derive';
 import { thinLabels } from './common/charts';
 import { demoGame, emptyGame } from './demo/demoState';
@@ -26,7 +27,7 @@ function screens(g: GameState): [string, () => string][] {
   const competitor = g.competitors[0]?.id;
   return [
     ...subs([null, 'new', product ?? 'x', `${product ?? 'x'}:features`, `${product ?? 'x'}:board`, `${g.products[1]?.id ?? 'y'}:board`, g.products[1]?.id ?? 'y', `${product ?? 'x'}:campaigns`, `${product ?? 'x'}:deals`, `${product ?? 'x'}:money`, ...g.products.map((p) => `${p.id}:money`), ...g.products.flatMap((p) => p.features.filter((f) => f.status === 'live').map((f) => `${p.id}:feature:${f.id}`)), `${product ?? 'x'}:feature:nothing`], ProductsView),
-    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office'], TeamView),
+    ...subs([null, `person:${person}`, `person:founder`, `task:${person}`, 'task:founder', 'hire', 'hire:support', 'hire:sales', 'hire:manager', `candidate:${candidate ?? 'x'}`, 'office', 'recrutement', 'org', `org:${person}`, 'filtre:idle', 'filtre:watch', 'filtre:developer'], TeamView),
     ...subs([null, 'funding', 'loan', 'angels', 'captable', `offer:${offer ?? 'x'}`], FinancesView),
     ...subs([null, `competitor:${competitor ?? 'x'}`], MarketView),
     ['moi', r(<MeView g={g} />)],
@@ -50,7 +51,12 @@ describe('panels render', () => {
     const g = demoGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Troczone');
     expect(renderToStaticMarkup(<ProductsView g={g} sub="p1" />)).toContain('Comptes membres');
-    expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Inès Morel');
+    // the team is one dense list: who does what, on which product; candidates wait in the recruitment tab
+    const team = renderToStaticMarkup(<TeamView g={g} sub={null} />);
+    expect(team).toContain('Léa');
+    expect(team).toContain('Recherche par catégorie');
+    expect(team).toContain('3 candidats attendent');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Inès Morel');
     expect(renderToStaticMarkup(<FinancesView g={g} sub="offer:o1" />)).toContain('23,1');
     expect(renderToStaticMarkup(<MarketView g={g} sub={null} />)).toContain('Bazardo');
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain('Effet : ');
@@ -83,10 +89,27 @@ describe('panels render', () => {
     expect(sheet).toContain('Utilisée par');
   });
 
+  it('shows the named teams, the titles and the dedicated team of a product', () => {
+    const g = demoGame();
+    const [, lea, karim] = g.people;
+    const r = dispatch(g, { type: 'team/createTeam', name: 'Équipe Troczone', leadId: lea.id, memberIds: [karim.id], productId: 'p1' });
+    expect(r.ok).toBe(true);
+    dispatch(g, { type: 'team/setTitle', personId: lea.id, title: 'Lead dev' });
+    const team = renderToStaticMarkup(<TeamView g={g} sub={null} />);
+    expect(team).toContain('Équipe Troczone');
+    expect(team).toContain('Tâche pour tous');
+    expect(team).toContain('Lead dev');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={`person:${karim.id}`} />)).toContain('Intitulé et équipe');
+    const sheet = renderToStaticMarkup(<ProductsView g={g} sub="p1" />);
+    expect(sheet).toContain('Équipe dédiée');
+    expect(sheet).toContain('Recruter pour l’équipe');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={`hire:team:${r.ok ? r.id : ''}`} />)).toContain('Pour Équipe Troczone');
+  });
+
   it('gives useful empty states', () => {
     const g = emptyGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Ton premier produit');
-    expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Publie une annonce');
+    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Publie une annonce');
     // a new game opens with the news of its first day; the empty state is for a game without any
     expect(g.news.length).toBeGreaterThan(0);
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);

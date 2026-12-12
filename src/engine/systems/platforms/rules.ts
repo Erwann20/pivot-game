@@ -194,14 +194,14 @@ export function brickCreateBlock(s: GameState, data: GameData, typeId: Id): stri
   const typeName = (id: Id) => data.productTypes.find((t) => t.id === id)?.name ?? id;
   if (def.needs?.length && !s.products.some((p) => p.stage === 'live' && def.needs!.includes(p.typeId))) {
     const names = def.needs.map((id) => `« ${typeName(id)} »`).join(' ou ');
-    return `Il faut d’abord une brique ${names} en ligne.`;
+    return `Il faut d’abord un service maison ${names} en ligne.`;
   }
   for (const id of def.enablers ?? []) {
     const e = data.enablers?.find((x) => x.id === id);
     if (e && enablerGap(s, e) > 0) return `Impossible sans ${e.name.toLowerCase()}, qui n’existe pas encore.`;
   }
-  if (!s.products.some((p) => p.stage === 'live' && !isBrick(p))) return 'Une brique sert d’abord tes propres produits : lance un premier produit avant.';
-  if (s.people.length < BRICK_TEAM) return `Une brique demande une équipe : il faut au moins ${BRICK_TEAM} personnes dans la société.`;
+  if (!s.products.some((p) => p.stage === 'live' && !isBrick(p))) return 'Un service maison sert d’abord tes propres produits : lance un premier produit avant.';
+  if (s.people.length < BRICK_TEAM) return `Un service maison demande une équipe : il faut au moins ${BRICK_TEAM} personnes dans la société.`;
   if (def.setup > s.company.cash) return `La mise en place coûte ${formatMoney(def.setup)} : ta trésorerie ne suffit pas.`;
   return null;
 }
