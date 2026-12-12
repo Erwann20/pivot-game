@@ -5,6 +5,8 @@ import { DATA } from '../../data';
 import { dispatch, simulateDays } from '../../game';
 import { applyWork, capacity, featureOptions, featureProgress, monthlyMarketing, monthlyServerCost, revenuePerUser, supportCoverage, taskIsOpen } from '.';
 import { churnRate } from '../market/model';
+import { FIRST_HIRE, GARAGE_MOMENTS } from '../crises/garage';
+import { crisesOf } from '../crises/rules';
 import { productActor } from './rules';
 import { game, HOURS_PER_DAY, nextFeature, play, run } from './testkit';
 
@@ -266,6 +268,8 @@ describe('a product online', () => {
   function career(seed: number, months: number, opts: { marketing?: number; buyServers?: boolean; hosting?: string } = {}) {
     const s = game(seed);
     const p = create(s, { stack: { ...STACK, hosting: opts.hosting ?? 'own-servers' } });
+    // the product and its founder alone: the garage moments (crises/garage.ts) are measured by the balance bot
+    for (const d of [...GARAGE_MOMENTS, FIRST_HIRE]) crisesOf(s).fired[d.id] = s.clock.day;
     const snapshots: { day: number; users: number }[] = [];
     const end = s.clock.day + Math.round(months * 30.4);
     while (s.clock.day < end && s.status === 'playing') {
@@ -331,9 +335,10 @@ describe('a product online', () => {
     expect(p.load).toBeGreaterThan(1);
     const texts = s.notices.map((n) => n.text);
     const warn = texts.findIndex((t) => t.includes('chargés à'));
-    const outages = texts.map((t, i) => (t.startsWith('Panne') ? i : -1)).filter((i) => i >= 0);
+    // the outages of a fortnight are merged into one notice (systems/messages): count what they stand for
+    const outages = s.notices.map((n, i) => (n.key === `outage:${p.id}` ? i : -1)).filter((i) => i >= 0);
     expect(warn).toBeGreaterThan(-1);
-    expect(outages.length).toBeGreaterThan(3);
+    expect(outages.reduce((a, i) => a + (s.notices[i].count ?? 1), 0)).toBeGreaterThan(3);
     // notices are newest first: the warning came before the first outage
     expect(warn).toBeGreaterThan(Math.max(...outages));
     expect(p.downtime).toBeGreaterThan(0);

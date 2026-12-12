@@ -109,7 +109,8 @@ describe('crises catalogue', () => {
     expect(isBrick({ typeId: 'pf-ad-server' })).toBe(true);
     for (const def of CRISES) {
       const base = richGame();
-      expect(def.weight(base, DATA), def.id).toBeGreaterThan(0);
+      // the garage moments come at their own pace in a young company (garage.test.ts): built here all the same
+      if (!def.moment) expect(def.weight(base, DATA), def.id).toBeGreaterThan(0);
       const opened = structuredClone(base);
       const c = open(opened, def.id);
       expect(c.responses.length, def.id).toBeGreaterThanOrEqual(2);

@@ -40,7 +40,9 @@ export function productsHour(s: GameState, ctx: Ctx): void {
     const alerts = (p.alerts ??= {});
     if (alerts.outage === undefined || s.clock.day - alerts.outage >= OUTAGE_COOLDOWN) {
       alerts.outage = s.clock.day;
-      ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). ${p.host || p.servers >= OFFER_PLAN_CAP ? 'Renforce son infrastructure.' : 'Ajoute des serveurs.'}`, 'product', p.host || p.servers >= OFFER_PLAN_CAP ? { tab: 'produits', id: `infra:product:${p.id}` } : { tab: 'produits', id: p.id });
+      const fix = p.host || p.servers >= OFFER_PLAN_CAP ? 'Renforce son infrastructure.' : 'Ajoute des serveurs.';
+      // the outages of a fortnight are one notice to act on
+      ctx.notify(`Panne sur ${p.name} : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). ${fix}`, 'product', p.host || p.servers >= OFFER_PLAN_CAP ? { tab: 'produits', id: `infra:product:${p.id}` } : { tab: 'produits', id: p.id }, { level: 'act', key: `outage:${p.id}`, many: (n) => `${n} pannes sur ${p.name} ce mois-ci : les serveurs sont saturés (charge ${Math.round(p.load * 100)} %). ${fix}` });
       ctx.log(`Panne de ${p.name}, serveurs saturés`, 'product');
     }
   }
@@ -176,6 +178,6 @@ function saturation(s: GameState, ctx: Ctx, p: Product): void {
     const infra = !!p.host || p.servers >= OFFER_PLAN_CAP;
     ctx.notify(infra
       ? `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ${p.host ? 'ajoute une machine' : `ton offre d’hébergement est au maximum, installe ${p.name} sur ta propre infrastructure`} avant la panne.`
-      : `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: infra ? `infra:product:${p.id}` : p.id });
+      : `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: infra ? `infra:product:${p.id}` : p.id }, { level: 'act', key: `saturation:${p.id}` });
   }
 }

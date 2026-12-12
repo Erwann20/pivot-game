@@ -179,20 +179,22 @@ function decide(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, net
 
   if (!moved && (runway > 24 || net > 0) && rng.chance(0.15)) {
     c.marketing = Math.round(c.marketing * rng.range(1.1, 1.35) + 300);
-    move(s, ctx, type, c, 'augmente son marketing', `${c.name} augmente son budget marketing.`);
+    move(s, ctx, type, c, 'augmente son marketing', `${c.name} augmente son budget marketing`, true);
     moved = true;
   }
 
   if (!moved && rng.chance(0.05)) {
     c.quality = clamp(c.quality + 3, 25, MAX_QUALITY);
-    move(s, ctx, type, c, 'sort une nouvelle version', `${c.name} sort une nouvelle version de son site.`);
+    move(s, ctx, type, c, 'sort une nouvelle version', `${c.name} sort une nouvelle version de son site`, true);
   }
 }
 
-function move(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, label: string, notice: string | null): void {
+/** a competitor's move; the notice goes to the player when he is on this market (a minor move only counts in the month's
+ *  summary, the others are merged per competitor over two months) */
+function move(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor, label: string, notice: string | null, minor = false): void {
   c.lastMove = label;
   c.lastMoveDay = s.clock.day;
-  if (notice && playerIn(s, type.id)) ctx.notify(notice, 'world', { tab: 'marche', id: `competitor:${c.id}` });
+  if (notice && playerIn(s, type.id)) ctx.notify(notice, 'world', { tab: 'marche', id: `competitor:${c.id}` }, minor ? { fact: 'rival' } : { key: `rival:${c.id}`, every: 60 });
 }
 
 function die(s: GameState, ctx: Ctx, type: ProductTypeDef, c: Competitor): void {

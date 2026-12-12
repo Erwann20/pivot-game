@@ -239,16 +239,21 @@ export function queues(p: Product, leads: { count: number; perDay: number; value
   ];
 }
 
-/** a queue overflows: tell the player once a month, with the role that solves it and a link to hire it */
+/** a queue overflows: tell the player (something to do) at most every other month, with the role that solves it and a
+ *  link to hire it */
+/** months between two notices about the same overflowing queue */
+const QUEUE_NOTICE_MONTHS = 2;
+
 export function adviseQueues(s: GameState, ctx: Ctx, p: Product, leadsWaiting: number): void {
   const o = ensureOps(p);
   const alerts = (p.alerts ??= {});
   const month = monthIndex(s.clock.day);
   const once = (key: string, text: string, role: Role) => {
-    if (alerts[key] === month) return;
+    if (alerts[key] !== undefined && month - alerts[key] < QUEUE_NOTICE_MONTHS) return;
     alerts[key] = month;
     const target = hasRole(s, role) ? { tab: 'produits' as const, id: p.id } : { tab: 'equipe' as const, id: `hire:${role}` };
-    ctx.notify(text, 'product', target);
+    // the queues of a product share one notice for the period
+    ctx.notify(text, 'product', target, { level: 'act', key: `queues:${p.id}`, every: 60 });
   };
   const wait = waitDays(p);
   if (o.tickets >= 40 && wait >= 5) {

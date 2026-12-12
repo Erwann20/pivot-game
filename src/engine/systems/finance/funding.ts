@@ -115,7 +115,7 @@ function refuse(ctx: Ctx, investor: string, why: string): void {
 
 function offerReady(s: GameState, ctx: Ctx, offer: FundingOffer, text: string): void {
   s.company.offers.push(offer);
-  ctx.notify(text, 'money', { tab: 'finances', id: `offer:${offer.id}` });
+  ctx.notify(text, 'money', { tab: 'finances', id: `offer:${offer.id}` }, { level: 'act', key: `offer:${offer.id}` });
   ctx.log(text, 'money');
 }
 
@@ -188,7 +188,7 @@ export function fundingDay(s: GameState, ctx: Ctx): void {
     }
   }
   if (c.cash < 0 && !s.notices.some((n) => n.kind === 'money' && n.text.startsWith('Trésorerie négative') && today - n.day < 30)) {
-    ctx.notify(`Trésorerie négative (${formatMoney(c.cash)}) : trouve de l’argent avant la clôture du mois, sinon c’est la faillite au mois suivant`, 'money', { tab: 'finances', id: 'funding' });
+    ctx.notify(`Trésorerie négative (${formatMoney(c.cash)}) : trouve de l’argent avant la clôture du mois, sinon c’est la faillite au mois suivant`, 'money', { tab: 'finances', id: 'funding' }, { level: 'act', key: 'cash' });
   }
 }
 

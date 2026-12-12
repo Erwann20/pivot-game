@@ -356,7 +356,7 @@ export function reworkDone(s: GameState, ctx: Ctx, p: Product, featureId: Id): v
   f.life.sat = Math.min(100, f.life.sat + REBUILT_SAT / 2);
   const name = levelName(featureDef(ctx.data, p, f.id) ?? { id: f.id, name: f.id }, f.level ?? 1, yearOf(s.clock.day));
   const target = { tab: 'produits' as const, id: `${p.id}:feature:${f.id}` };
-  ctx.notify(`${p.name} : « ${name} » est refaite à neuf (dette −${formatNumber(Math.round(debt))}, bugs −${formatNumber(Math.round(bugs))}).`, 'product', target);
+  ctx.notify(`${p.name} : « ${name} » est refaite à neuf (dette −${formatNumber(Math.round(debt))}, bugs −${formatNumber(Math.round(bugs))}).`, 'product', target, { fact: 'rebuilt' });
   ctx.log(`${p.name} : « ${name} » refaite`, 'product');
 }
 

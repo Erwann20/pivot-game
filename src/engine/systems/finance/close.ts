@@ -43,7 +43,7 @@ export function bookMonthlyCosts(s: GameState, ctx: Ctx): void {
     loan.remaining = Math.max(0, loan.remaining - principal);
     if (loan.remaining < 0.5) {
       c.loans = c.loans.filter((l) => l.id !== loan.id);
-      ctx.notify(`Prêt de ${loan.lender} remboursé`, 'money', { tab: 'finances' });
+      ctx.notify(`Prêt de ${loan.lender} remboursé`, 'money', { tab: 'finances' }, { fact: 'loan' });
       ctx.log(`Fin du prêt de ${formatMoney(loan.principal)} auprès de ${loan.lender}`, 'money');
     }
   }
@@ -73,23 +73,18 @@ export function closeMonth(s: GameState, ctx: Ctx): void {
   bookMonthlyCosts(s, ctx);
   const c = s.company;
   c.negativeMonths = c.cash < 0 ? c.negativeMonths + 1 : 0;
+  // the month's summary (sales, costs, the company's cash) is written by the messages system once every system closed
   const closed = closeLedger(s, ctx);
-  // monthly summary once the company sells: makes it plain that sales go to the company's cash, not to the founder
-  const revenue = ledgerRevenue(closed);
-  if (revenue > 0 && c.negativeMonths < 2) {
-    const costs = ledgerCosts(closed);
-    ctx.notify(`Bilan de ${formatMonth(closed.month)} : ${formatMoney(revenue)} de ventes, ${formatMoney(costs)} de dépenses. Trésorerie de ${c.name} : ${formatMoney(c.cash)}`, 'money', { tab: 'finances' });
-  }
   if (c.negativeMonths >= 2) {
     goBankrupt(s, ctx);
     return;
   }
   if (c.negativeMonths === 1) {
-    ctx.notify(`Trésorerie négative à la clôture de ${formatMonth(closed.month)} (${formatMoney(c.cash)}) : si elle l’est encore à la prochaine clôture, c’est la faillite`, 'money', { tab: 'finances', id: 'funding' });
+    ctx.notify(`Trésorerie négative à la clôture de ${formatMonth(closed.month)} (${formatMoney(c.cash)}) : si elle l’est encore à la prochaine clôture, c’est la faillite`, 'money', { tab: 'finances', id: 'funding' }, { level: 'act', key: 'cash' });
     return;
   }
   const runway = runwayMonths(s, ctx.data);
-  if (runway < 3) ctx.notify(`Il reste moins de ${Math.max(1, Math.ceil(runway))} mois de trésorerie au rythme actuel`, 'money', { tab: 'finances', id: 'funding' });
+  if (runway < 3) ctx.notify(`Il reste moins de ${Math.max(1, Math.ceil(runway))} mois de trésorerie au rythme actuel`, 'money', { tab: 'finances', id: 'funding' }, { level: 'act', key: 'cash', every: 60 });
 }
 
 /** two closes in a row with negative cash: liquidation (normal) or end of the game (hard) */

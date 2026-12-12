@@ -15,10 +15,34 @@ import {
 
 /** most routine maintenance that piles up, work points */
 const CARE_CAP = 400;
-/** days between two notices of the same kind on the same site */
-const NOTICE_COOLDOWN = 7;
+/** days between two warnings of the same kind on the same site (a hot room, a line at its limit, a role that saturates):
+ *  a problem left as it is comes back every other month, not every week */
+const NOTICE_COOLDOWN = 60;
 
 const target = (sub = 'infra') => ({ tab: 'produits' as const, id: sub });
+
+/** « ta salle serveur », « ton datacenter »: the site with its possessive (the short names have different genders) */
+export function yourSite(kind: InfraSite['kind']): string {
+  switch (kind) {
+    case 'dedicated':
+      return 'tes serveurs dédiés';
+    case 'colo':
+      return 'ta baie louée';
+    case 'dc':
+      return 'ton datacenter';
+    default:
+      return 'ta salle serveur';
+  }
+}
+
+/** « les serveurs web saturent », « la bande passante sature »: a machine role that saturates, agreed in number */
+const SATURATES: Record<string, string> = {
+  web: 'les serveurs web saturent',
+  db: 'la base de données sature',
+  storage: 'le stockage sature',
+  cache: 'le cache sature',
+  net: 'la bande passante sature',
+};
 
 /** once per NOTICE_COOLDOWN days for a key */
 function once(s: GameState, infra: InfraState, key: string): boolean {
@@ -230,10 +254,10 @@ export function infraDay(s: GameState, ctx: Ctx): void {
       site.worksDay = undefined;
       site.rows += 1;
       site.expansions += 1;
-      ctx.notify(`Les travaux de ta ${siteDef(site.kind).short.toLowerCase()} sont finis : une rangée de plus et du courant en plus.`, 'product', target(`infra:site:${site.id}`));
+      ctx.notify(`Les travaux de ${yourSite(site.kind)} sont finis : une rangée de plus et du courant en plus.`, 'product', target(`infra:site:${site.id}`));
     }
     if (site.openedDay === s.clock.day && site.kind !== 'dedicated' && site.kind !== 'colo') {
-      ctx.notify(`${siteDef(site.kind).name} : les travaux sont finis, tu peux y installer tes machines.`, 'product', target(`infra:site:${site.id}`));
+      ctx.notify(`${siteDef(site.kind).name} : les travaux sont finis, tu peux y installer tes machines.`, 'product', target(`infra:site:${site.id}`), { level: 'act' });
     }
   }
   const snap = refreshInfra(s, data);
@@ -284,7 +308,7 @@ export function breakMachine(s: GameState, ctx: Ctx, m: Machine, why: 'heat' | '
   const cause = why === 'heat' ? ' (surchauffe)' : why === 'age' ? ' (usure)' : why === 'power' ? ' (coupure de courant)' : '';
   if (def.hostRepairs) {
     m.job = { kind: 'repair', left: REPAIR_WORK };
-    if (cut.length) ctx.notify(`${machineName(m)} est en panne chez l’hébergeur${cause} : ${cut.map((p) => p.name).join(', ')} coupé le temps de la réparation.`, 'product', target(`infra:site:${site.id}`));
+    if (cut.length) ctx.notify(`${machineName(m)} est en panne chez l’hébergeur${cause} : ${cut.map((p) => p.name).join(', ')} coupé le temps de la réparation.`, 'product', target(`infra:site:${site.id}`), { key: 'failures', many: (n) => `${n} machines en panne ce mois-ci, la dernière chez l’hébergeur, la dernière${cause} a coupé ${cut.map((p) => p.name).join(', ')} le temps de la réparation.` });
     else ctx.log(`${machineName(m)} en panne chez l’hébergeur, réparation en cours`, 'product');
     return;
   }
@@ -296,11 +320,14 @@ export function breakMachine(s: GameState, ctx: Ctx, m: Machine, why: 'heat' | '
       o.incidentsRecent += 1;
       if (o.month) o.month.incidents += 1;
     }
-    ctx.notify(`${machineName(m)} est en panne${cause} : ${cut.map((p) => p.name).join(', ')} ne répond plus. Un développeur ou un administrateur système doit intervenir ; une deuxième machine pour ce rôle aurait évité la coupure.`, 'product', target(`infra:product:${cut[0].id}`));
+    ctx.notify(`${machineName(m)} est en panne${cause} : ${cut.map((p) => p.name).join(', ')} ne répond plus. Un développeur ou un administrateur système doit intervenir ; une deuxième machine pour ce rôle aurait évité la coupure.`, 'product', target(`infra:product:${cut[0].id}`), { level: 'act', key: `cut:${site.id}`, every: 14, many: (n) => `${n} pannes ont coupé ${cut.map((p) => p.name).join(', ')} ces derniers jours, la dernière : ${machineName(m)}${cause}. Une deuxième machine par rôle éviterait les coupures.` });
     ctx.log(`Panne de ${machineName(m)}${cause}, ${cut.map((p) => p.name).join(', ')} coupé`, 'product');
   } else {
     m.job = { kind: 'repair', left: REPAIR_WORK };
-    ctx.notify(`${machineName(m)} est en panne${cause}. Les autres machines prennent le relais en attendant la réparation.`, 'product', target(`infra:site:${site.id}`));
+    // one notice a month: « 3 machines en panne ce mois-ci »; with a system administrator to repair them, a line of
+    // the month's summary
+    const staffed = s.people.some((x) => x.role === 'sysadmin');
+    ctx.notify(`${machineName(m)} est en panne${cause}. Les autres machines prennent le relais en attendant la réparation.`, 'product', target(`infra:site:${site.id}`), staffed ? { fact: 'machine' } : { key: 'failures', many: (n) => `${n} machines en panne ce mois-ci, la dernière dans ${yourSite(site.kind)} : ${machineName(m)}${cause}. Les autres prennent le relais pendant les réparations.` });
   }
 }
 
@@ -320,11 +347,11 @@ function powerDay(s: GameState, ctx: Ctx, infra: InfraState, site: InfraSite, me
   for (const m of infra.machines) if (m.siteId === site.id && !m.broken && !m.job && ctx.rng.chance(0.02)) breakMachine(s, ctx, m, 'power');
   const names = products.map((p) => p.name).join(', ');
   if (tripped) {
-    ctx.notify(`Le disjoncteur de ta ${def.short.toLowerCase()} a sauté : ${formatNumber(Math.round(metrics.draw * 10) / 10)} kW tirés pour ${formatNumber(Math.round(metrics.capacity * 10) / 10)} kW possibles.${names ? ` ${names} coupé quelques heures.` : ''} ${metrics.ups > 0 ? 'Retire des machines ou fais des travaux.' : 'Un onduleur lisserait les pointes ; des travaux ajouteraient du courant.'}`, 'product', target(`infra:site:${site.id}`));
+    ctx.notify(`Le disjoncteur de ${yourSite(site.kind)} a sauté : ${formatNumber(Math.round(metrics.draw * 10) / 10)} kW tirés pour ${formatNumber(Math.round(metrics.capacity * 10) / 10)} kW possibles.${names ? ` ${names} coupé quelques heures.` : ''} ${metrics.ups > 0 ? 'Retire des machines ou fais des travaux.' : 'Un onduleur lisserait les pointes ; des travaux ajouteraient du courant.'}`, 'product', target(`infra:site:${site.id}`), { level: 'act', key: `trip:${site.id}` });
   } else {
-    ctx.notify(`Coupure de courant dans le quartier : ta ${def.short.toLowerCase()} s’est arrêtée${names ? `, ${names} coupé quelques heures` : ''}. ${metrics.ups > 0 ? 'Ton onduleur est trop petit pour tout tenir.' : 'Un onduleur aurait tenu les machines.'}`, 'product', target(`infra:site:${site.id}`));
+    ctx.notify(`Coupure de courant dans le quartier : tout s’arrête dans ${yourSite(site.kind)}${names ? `, ${names} coupé quelques heures` : ''}. ${metrics.ups > 0 ? 'Ton onduleur est trop petit pour tout tenir.' : 'Un onduleur aurait tenu les machines.'}`, 'product', target(`infra:site:${site.id}`), { key: `grid:${site.id}`, many: (n) => `${n} coupures de courant ce mois-ci : ${metrics.ups > 0 ? 'ton onduleur est trop petit pour tout tenir' : 'un onduleur aurait tenu les machines'}.` });
   }
-  ctx.log(`Coupure de courant : ${def.short.toLowerCase()}`, 'product');
+  ctx.log(`Coupure de courant : ${yourSite(site.kind)}`, 'product');
 }
 
 /** the server room follows the company when it moves to other offices (same equipment, the new room's size) */
@@ -364,12 +391,12 @@ function followOffice(s: GameState, ctx: Ctx, infra: InfraState): void {
 function warnings(s: GameState, ctx: Ctx, infra: InfraState, snap: InfraSnapshot): void {
   for (const site of infra.sites) {
     const m = snap.metrics.get(site.id)!;
-    const name = siteDef(site.kind).short.toLowerCase();
+    const name = yourSite(site.kind);
     if (m.maxHeat > 1 && once(s, infra, `heat:${site.id}`)) {
-      ctx.notify(`Il fait trop chaud dans ta ${name} : les machines tombent plus souvent en panne. Ajoute une climatisation près des baies chaudes.`, 'product', target(`infra:site:${site.id}`));
+      ctx.notify(`Il fait trop chaud dans ${name} : les machines tombent plus souvent en panne. Ajoute une climatisation près des baies chaudes.`, 'product', target(`infra:site:${site.id}`), { level: 'act', key: `heat:${site.id}` });
     }
     if (Number.isFinite(m.capacity) && m.draw > m.capacity * 0.9 && once(s, infra, `power:${site.id}`)) {
-      ctx.notify(`Ta ${name} tire ${Math.round((m.draw / m.capacity) * 100)} % du courant disponible : au-delà, le disjoncteur saute.${m.ups > 0 ? '' : ' Un onduleur protégerait tes machines.'}`, 'product', target(`infra:site:${site.id}`));
+      ctx.notify(`${name.charAt(0).toUpperCase()}${name.slice(1)} tire ${Math.round((m.draw / m.capacity) * 100)} % du courant disponible : au-delà, le disjoncteur saute.${m.ups > 0 ? '' : ' Un onduleur protégerait tes machines.'}`, 'product', target(`infra:site:${site.id}`), { level: 'act', key: `power:${site.id}` });
     }
   }
   for (const p of s.products) {
@@ -378,7 +405,7 @@ function warnings(s: GameState, ctx: Ctx, infra: InfraState, snap: InfraSnapshot
     if (!v?.bottleneck || v.load < 0.85) continue;
     const role = v.roles.find((r) => r.role === v.bottleneck)!;
     if (!once(s, infra, `load:${p.id}`)) continue;
-    const what = role.onWeb ? 'les serveurs web' : ROLE_NAMES[v.bottleneck].toLowerCase();
-    ctx.notify(`${p.name} : ${what} saturent (${Math.round(v.load * 100)} %). Ajoute une machine de ce rôle avant les pannes.`, 'product', target(`infra:product:${p.id}`));
+    const what = role.onWeb ? SATURATES.web : SATURATES[v.bottleneck] ?? `${ROLE_NAMES[v.bottleneck].toLowerCase()} sature`;
+    ctx.notify(`${p.name} : ${what} (${Math.round(v.load * 100)} %). Ajoute une machine de ce rôle avant les pannes.`, 'product', target(`infra:product:${p.id}`), { level: 'act', key: `load:${p.id}` });
   }
 }

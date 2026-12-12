@@ -120,7 +120,8 @@ describe('what each role did', () => {
     const roles = s.teamReport!.lines.map((l) => l.role);
     expect(roles).toContain('founder');
     expect(roles).toContain('support');
-    expect(s.notices.some((x) => x.text.startsWith('L’équipe en'))).toBe(true);
+    // a line of the month's summary (systems/messages)
+    expect(s.notices.some((x) => x.key === 'summary' && !!x.lines?.some((l) => l.startsWith('L’équipe en')))).toBe(true);
     // the person keeps last month's output
     teamMonth(s, makeCtx(s, DATA));
     expect(support.lastOutput).toBeDefined();

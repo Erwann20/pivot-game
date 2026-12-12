@@ -161,7 +161,7 @@ function closeDeal(s: GameState, ctx: Ctx, person: Person, p: Product, d: Deal):
       recordOutput(s, person, 'campaignUsers', d.users);
     }
     const extra = d.users ? ` et ${formatNumber(d.users)} utilisateurs` : '';
-    ctx.notify(`Contrat signé avec ${d.name} (${def.name.toLowerCase()}) pour ${p.name} : ${formatMoney(d.value)} par mois${extra}.`, 'money', { tab: 'produits', id: `${p.id}:deals` });
+    ctx.notify(`Contrat signé avec ${d.name} (${def.name.toLowerCase()}) pour ${p.name} : ${formatMoney(d.value)} par mois${extra}.`, 'money', { tab: 'produits', id: `${p.id}:deals` }, { key: `deals:${p.id}`, many: (n) => `${n} contrats signés pour ${p.name} ce mois-ci, le dernier avec ${d.name} (${formatMoney(d.value)} par mois).` });
     ctx.log(`${p.name} : contrat signé avec ${d.name}, ${formatMoney(d.value)} par mois`, 'money');
   } else {
     d.status = 'lost';

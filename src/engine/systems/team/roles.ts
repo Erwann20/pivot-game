@@ -104,7 +104,8 @@ export function teamMonth(s: GameState, ctx: Ctx): void {
   const useful = lines.filter((l) => l.text !== 'rien de mesurable ce mois-ci');
   if (useful.length && s.products.some((p) => p.stage === 'live')) {
     const shown = useful.slice(0, 3).map((l) => `${ROLE_PLURAL[l.role]} : ${l.text}`).join(' · ');
-    ctx.notify(`L’équipe en ${formatMonth(month)} : ${shown}${useful.length > 3 ? '…' : ''}`, 'team', { tab: 'equipe' });
+    // a line of the month's summary (systems/messages), not a notice of its own
+    ctx.notify(`L’équipe en ${formatMonth(month)} : ${shown}${useful.length > 3 ? '…' : ''}`, 'team', { tab: 'equipe' }, { fact: 'teamReport' });
   }
 }
 

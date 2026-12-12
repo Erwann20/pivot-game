@@ -127,6 +127,43 @@ Code : `src/engine/systems/ambition/` (état `GameState.ambition`, lu sans écri
 - **Pays** : installation plus équipe locale ; les utilisateurs étrangers arrivent sur six mois.
 - **Fin de carrière** : vente, éviction par le conseil, faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
 
+## 8. Messages : à faire, fil d’infos, bilan du mois
+
+Code : `src/engine/systems/messages/`, `ctx.notify` (`src/engine/core/ctx.ts`), écran `src/ui/panels/messages/`.
+
+- **Trois sortes de messages** :
+  - **à agir** (`level: 'act'`) : une décision t’attend (crise, offre, candidatures, trésorerie, panne qui coupe un produit, tableau vide…) ;
+  - **à savoir** : le reste du fil d’infos ;
+  - **faits** (`fact`) : ce qui n’a pas besoin d’un message à soi (idée sur le tableau, campagne lancée, entretien, compétence gagnée, coup d’un concurrent…). Ils sont comptés et racontés dans le bilan du mois.
+- **Regroupement** : un message porte une clé (`key`). Un deuxième message de la même clé dans la période (30 jours par défaut) met à jour le premier au lieu d’en créer un : « 3 machines en panne ce mois-ci ». Les alertes d’infrastructure et de concurrents attendent 60 jours avant de revenir.
+- **Bilan du mois** : le 1er du mois, un message résume ventes, dépenses et trésorerie, utilisateurs, équipe, faits marquants et choses à faire.
+- **Écran** :
+  - « À faire » rassemble ce que l’état de la partie réclame (liste recalculée, jamais périmée) et les messages à agir non lus de moins de trois semaines ;
+  - « Le mois dernier » reprend le bilan ;
+  - le fil d’infos est rangé par Aujourd’hui, Cette semaine et Plus tôt.
+- **Volume** : moins de 8 messages par mois quelle que soit la taille de la société. On le mesure avec `pnpm sim` (`src/engine/balance/messages.test.ts`, rapport `messages-report.txt`).
+
+## 9. Les années garage (2000-2002)
+
+Code : `src/engine/systems/crises/garage.ts` et les objectifs courts de `src/engine/systems/ambition/objectives.ts`.
+
+- **Moments du garage** : de petits événements à choix, joués une fois par société et qui arrêtent le temps comme une crise grave :
+  - un ami qui veut te rejoindre ;
+  - un prêt de la banque ;
+  - une offre d’emploi chez un concurrent ;
+  - des retours d’utilisateurs ;
+  - un premier article ;
+  - un salon ;
+  - un premier gros client ;
+  - l’hébergeur qui lâche ;
+  - un business angel, seulement pour un produit qui a du succès (2 000 utilisateurs, trois mois en ligne) et une trésorerie de moins de six mois. Il passe alors avant les autres moments : le krach a fermé les réseaux d’investisseurs, pas le sien.
+
+  Au garage, le salon et l’article remplacent les événements du même nom tant que leur moment n’a pas été joué.
+- **Rythme** : au moins 21 jours de jeu après la dernière chose qui a demandé ton attention (crise, événement, moment). Ensuite, une chance sur sept par jour ouvré, et c’est certain à 38 jours. À ×2, un mois de jeu dure environ 2 min 30, donc il se passe quelque chose toutes les 2 à 4 minutes sans avalanche.
+- **Premier recrutement** : la première semaine de ta première recrue, une carte te demande comment l’accueillir (la former, lui faire confiance, fêter son arrivée). Le moment entre dans les dates clés.
+- **Objectifs courts** : tant qu’on est au garage, des objectifs de 3 à 5 mois remplacent ceux de fin d’année. Ils visent le double des utilisateurs, le double des ventes, un mois dans le vert ou une première recrue.
+- **Le fondateur seul plafonne toujours** : rien dans ces moments ne remplace une équipe (test « seul contre équipe »).
+
 ## Ordre de développement
 
 1. Métiers (en cours).

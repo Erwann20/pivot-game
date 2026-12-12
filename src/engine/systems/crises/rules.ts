@@ -351,6 +351,8 @@ export interface CrisisDef {
   apply(k: Kit, choice: string): void;
   /** runs a follow-up planned with k.later() */
   later?(k: Kit, action: string): void;
+  /** a garage moment (garage.ts): never drawn at random (its own pace), and it stops the clock like a grave crisis */
+  moment?: boolean;
 }
 
 /** day the crisis is answered at the latest; for the interface */

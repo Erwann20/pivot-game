@@ -23,6 +23,14 @@ export function roundNice(v: number): number {
   return 10 * k;
 }
 
+const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** last day of the month `minDays` from today, and its label (« fin mai 2000 »): the short objectives of the garage */
+function endOfMonthAfter(day: number, minDays: number): { day: number; label: string } {
+  const d = dayToDate(day + minDays);
+  return { day: dateToDay(d.getUTCFullYear(), d.getUTCMonth() + 2, 1) - 1, label: `fin ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}` };
+}
+
 /** last day of the year that ends at least `minDays` from today */
 function endOfYearAfter(day: number, minDays: number): { day: number; year: number } {
   const year = dayToDate(day + minDays).getUTCFullYear();
@@ -79,11 +87,27 @@ function candidates(s: GameState, data: GameData, a: AmbitionState, m: CompanyMe
   const live = s.products.filter((p) => p.stage === 'live' && !isBrick(p));
   const hard = year >= 2000.3 && year < 2003.5 ? 1.8 : year >= 2008.7 && year < 2010 ? 1.8 : 1; // crisis years: money first
   if (!live.length) {
-    const d = day + 150;
-    const date = dayToDate(d);
-    list.push({ kind: 'launch', weight: 10, make: () => ({ title: `Lance ton premier produit avant fin ${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][date.getUTCMonth()]} ${date.getUTCFullYear()}`, target: 1, deadline: d }) });
+    const end = endOfMonthAfter(day, 110);
+    list.push({ kind: 'launch', weight: 10, make: () => ({ title: `Lance ton premier produit avant ${end.label}`, target: 1, deadline: end.day }) });
   }
-  if (live.length) {
+  // the garage: short objectives, a few months ahead, so the first years have steps to climb
+  if (a.stage === 'garage' && live.length) {
+    const users = roundNice(Math.max(1000, m.users * 2));
+    const u = endOfMonthAfter(day, 80);
+    list.push({ kind: 'users', weight: 3, make: () => ({ title: `Atteins ${formatNumber(users)} utilisateurs avant ${u.label}`, target: users, deadline: u.day }) });
+    const revenue = roundNice(Math.max(500, m.revenue * 2));
+    const r = endOfMonthAfter(day, 100);
+    list.push({ kind: 'revenue', weight: 3 * hard, make: () => ({ title: `Fais ${formatMoney(revenue)} de ventes par mois avant ${r.label}`, target: revenue, deadline: r.day }) });
+    const last = s.company.months.at(-1);
+    if (last && ledgerResult(last) < 0) {
+      const g = endOfMonthAfter(day, 120);
+      list.push({ kind: 'profit', weight: 2.5 * hard, make: () => ({ title: `Termine un mois dans le vert avant ${g.label}`, target: 1, deadline: g.day }) });
+    }
+    const t = endOfMonthAfter(day, 140);
+    const team = m.team + 1;
+    list.push({ kind: 'team', weight: m.team === 1 ? 2.5 : 1.5, make: () => ({ title: m.team === 1 ? `Recrute ta première personne avant ${t.label}` : `Passe à une équipe de ${team} avant ${t.label}`, target: team, deadline: t.day }) });
+  }
+  if (live.length && a.stage !== 'garage') {
     const users = roundNice(Math.max(5000, m.users * 2.5));
     const end = endOfYearAfter(day, 300);
     list.push({ kind: 'users', weight: 3, make: () => ({ title: `Atteins ${formatNumber(users)} utilisateurs avant la fin ${end.year}`, target: users, deadline: end.day }) });
@@ -93,7 +117,7 @@ function candidates(s: GameState, data: GameData, a: AmbitionState, m: CompanyMe
     const last = s.company.months.at(-1);
     if (last && ledgerResult(last) < 0) list.push({ kind: 'profit', weight: 2.5 * hard, make: () => ({ title: 'Termine trois mois de suite dans le vert', target: 3, deadline: day + 365 }) });
   }
-  if (live.length || m.team >= 2) {
+  if ((live.length || m.team >= 2) && a.stage !== 'garage') {
     const step = [2, 5, 15, 40, 100][stageIndex(a.stage)];
     const team = m.team + step;
     const end = endOfYearAfter(day, 240);
@@ -152,7 +176,7 @@ export function objectiveProgress(s: GameState, data: GameData, o: Objective, m:
     }
     case 'profit': {
       const n = greenStreak(s, o.startDay);
-      return of(n, 3, `${n} sur 3 mois`);
+      return of(n, o.target, o.target === 1 ? (n ? 'un mois dans le vert' : 'pas encore') : `${n} sur ${o.target} mois`);
     }
     case 'fortune': {
       const f = fortune(s, data);

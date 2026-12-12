@@ -91,7 +91,7 @@ export function moodDay(s: GameState, ctx: Ctx): void {
     const target = moraleTarget(s, data, p);
     p.morale = clamp(p.morale + (target - p.morale) * 0.1 + rng.gauss() * 0.6, 0, 100);
     if (before >= LOW_MORALE && p.morale < LOW_MORALE) {
-      ctx.notify(p.founder ? 'Ton moral est au plus bas' : `${firstName(p)} n’a plus le moral : risque de démission`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+      ctx.notify(p.founder ? 'Ton moral est au plus bas' : `${firstName(p)} n’a plus le moral : risque de démission`, 'team', { tab: 'equipe', id: `person:${p.id}` }, { level: 'act', key: 'morale', every: 14, many: (n) => `${n} personnes n’ont plus le moral, dont ${p.founder ? 'toi' : firstName(p)} : risque de démissions` });
     }
     // a good lead hears it coming and keeps some of those who would leave (org.ts)
     const kept = leadEffect(s, p).keep;

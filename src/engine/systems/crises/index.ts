@@ -10,12 +10,13 @@ import type { GameData, GameState } from '../../core/types';
 import { formatMoney } from '../../core/util';
 import { COMPANY_CRISES } from './company';
 import { CRASH_CRISES, GOOD_SURPRISES } from './good';
+import { FIRST_HIRE, GARAGE_MOMENTS, maybeMoment } from './garage';
 import { RIVAL_CRISES } from './rivals';
 import {
   crisisById, crisesOf, crisisDay, crisisPace, effectsDay, effectsHour, EVENT_GAP, GRACE_DAYS, JOURNAL_MAX, LAST_EVENT, makeKit, MAX_OPEN, openCrises, shortRunway, type CrisisDef,
 } from './rules';
 
-export const CRISES: CrisisDef[] = [...COMPANY_CRISES, ...RIVAL_CRISES, ...GOOD_SURPRISES, ...CRASH_CRISES];
+export const CRISES: CrisisDef[] = [...COMPANY_CRISES, ...RIVAL_CRISES, ...GOOD_SURPRISES, ...CRASH_CRISES, ...GARAGE_MOMENTS, FIRST_HIRE];
 
 const BY_ID = new Map(CRISES.map((d) => [d.id, d]));
 
@@ -32,7 +33,8 @@ export const crisesSystem: System = {
     if (s.status !== 'playing' || !s.crises && !s.products.length) return;
     forgetOldCompany(s);
     effectsHour(s);
-    if (s.clock.hour === CRISIS_HOUR) maybeCrisis(s, ctx);
+    // garage moments (garage.ts) when no crisis came: the first years get a pulse
+    if (s.clock.hour === CRISIS_HOUR && !maybeCrisis(s, ctx) && s.products.length) maybeMoment(s, ctx, (def) => openCrisis(s, ctx, def));
   },
   day(s, ctx) {
     if (s.status !== 'playing' || !s.crises) return;
@@ -48,7 +50,7 @@ export function eligibleCrises(s: GameState, data: GameData): { def: CrisisDef; 
   const fired = s.crises?.fired ?? {};
   const out: { def: CrisisDef; weight: number }[] = [];
   for (const def of CRISES) {
-    if (def.window) continue;
+    if (def.window || def.moment) continue;
     const last = fired[def.id];
     if (last !== undefined && s.clock.day - last < def.cooldown) continue;
     const weight = def.weight(s, data);
@@ -133,9 +135,9 @@ export function openCrisis(s: GameState, ctx: Ctx, def: CrisisDef): Crisis | nul
     // the world's events wait too: one decision at a time
     s.fired[LAST_EVENT] = s.clock.day;
   }
-  if (severity === 'grave' && s.settings.autoPause && !state.focus) state.focus = c.id;
+  if ((severity === 'grave' || def.moment) && s.settings.autoPause && !state.focus) state.focus = c.id;
   const target = { tab: 'actus' as const, id: `crise:${c.id}` };
-  ctx.notify(def.tone === 'good' ? `Bonne nouvelle : ${c.title}` : severity === 'grave' ? `Crise : ${c.title}` : c.title, 'world', target);
+  ctx.notify(def.tone === 'good' ? `Bonne nouvelle : ${c.title}` : severity === 'grave' ? `Crise : ${c.title}` : c.title, 'world', target, { level: 'act', key: `crisis:${c.id}` });
   return c;
 }
 

@@ -60,7 +60,7 @@ export function buyoutMonth(s: GameState, ctx: Ctx, a: AmbitionState): void {
   const buyer = ctx.rng.pick(list);
   const premium = a.ipo?.status === 'listed' ? ctx.rng.range(1.25, 1.5) : ctx.rng.range(1.2, 1.6);
   const o = addOffer(s, ctx, a, buyer, value * premium);
-  ctx.notify(`${buyer.company} veut racheter ${s.company.name} pour ${formatMoney(o.price)}. Tu toucherais ${formatMoney(founderProceeds(s, o.price))}.`, 'money', { tab: 'finances', id: `buyout:${o.id}` });
+  ctx.notify(`${buyer.company} veut racheter ${s.company.name} pour ${formatMoney(o.price)}. Tu toucherais ${formatMoney(founderProceeds(s, o.price))}.`, 'money', { tab: 'finances', id: `buyout:${o.id}` }, { level: 'act', key: `buyout:${o.id}` });
   ctx.log(`Offre de rachat de ${buyer.company} : ${formatMoney(o.price)}`, 'money');
 }
 
@@ -90,7 +90,7 @@ export function exitsDay(s: GameState, ctx: Ctx, a: AmbitionState): void {
     } else {
       const buyer = ctx.rng.pick(list);
       const o = addOffer(s, ctx, a, buyer, value * ctx.rng.range(0.95, 1.3), { solicited: true });
-      ctx.notify(`Les banquiers ont trouvé un acheteur : ${buyer.company} propose ${formatMoney(o.price)}.`, 'money', { tab: 'finances', id: `buyout:${o.id}` });
+      ctx.notify(`Les banquiers ont trouvé un acheteur : ${buyer.company} propose ${formatMoney(o.price)}.`, 'money', { tab: 'finances', id: `buyout:${o.id}` }, { level: 'act', key: `buyout:${o.id}` });
     }
   }
   const b = a.board;

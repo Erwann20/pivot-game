@@ -207,7 +207,8 @@ export function workHour(s: GameState, ctx: Ctx): void {
     }
     if (taskIsOver(s, data, task)) {
       p.task = null;
-      ctx.notify(p.founder ? 'Ta tâche est terminée : choisis la suite' : `${firstName(p)} a terminé sa tâche et attend la suite`, 'team', { tab: 'equipe', id: `task:${p.id}` });
+      // something to do; the « À faire » list keeps showing whoever waits for a task (systems/messages)
+      ctx.notify(p.founder ? 'Ta tâche est terminée : choisis la suite' : `${firstName(p)} a terminé sa tâche et attend la suite`, 'team', { tab: 'equipe', id: `task:${p.id}` }, { level: 'act', key: 'idle', every: 7, many: (n) => `${n} tâches terminées ces derniers jours : des gens attendent la suite` });
       continue;
     }
     // an incident on the servers: the developers (and the founder when nobody else) drop everything
@@ -286,7 +287,7 @@ export function workHour(s: GameState, ctx: Ctx): void {
         ctx.book('training', TRAINING_COST_PER_HOUR);
         const level = addTechProgress(p, task.techId, pts);
         if (level !== null && tech) {
-          ctx.notify(`${p.founder ? 'Tu maîtrises' : `${firstName(p)} maîtrise`} mieux ${tech.name} : niveau ${level}`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+          ctx.notify(`${p.founder ? 'Tu maîtrises' : `${firstName(p)} maîtrise`} mieux ${tech.name} : niveau ${level}`, 'team', { tab: 'equipe', id: `person:${p.id}` }, { fact: 'tech' });
           if (level >= 10) p.task = null;
         }
         tire(p, DRAIN_PER_HOUR * 0.7);
@@ -295,13 +296,13 @@ export function workHour(s: GameState, ctx: Ctx): void {
       case 'rest': {
         const before = p.energy;
         p.energy = clamp(p.energy + REST_PER_HOUR, 0, 100);
-        if (before < 100 && p.energy >= 100) ctx.notify(p.founder ? 'Tu es en pleine forme : tu peux reprendre le travail' : `${firstName(p)} est en pleine forme et peut reprendre le travail`, 'team', { tab: 'equipe', id: `task:${p.id}` });
+        if (before < 100 && p.energy >= 100) ctx.notify(p.founder ? 'Tu es en pleine forme : tu peux reprendre le travail' : `${firstName(p)} est en pleine forme et peut reprendre le travail`, 'team', { tab: 'equipe', id: `task:${p.id}` }, { level: 'act', key: 'rested', every: 7, many: (n) => `${n} personnes reposées peuvent reprendre le travail` });
         break;
       }
     }
   }
   for (const p of exhausted) {
-    ctx.notify(`${p.founder ? 'Tu es épuisé' : `${firstName(p)} est épuisé`} : la production baisse, pense à une pause`, 'team', { tab: 'equipe', id: `person:${p.id}` });
+    ctx.notify(`${p.founder ? 'Tu es épuisé' : `${firstName(p)} est épuisé`} : la production baisse, pense à une pause`, 'team', { tab: 'equipe', id: `person:${p.id}` }, { level: 'act', key: 'tired', every: 14, many: (n) => `${n} épuisements ces derniers jours, dernier en date : ${p.founder ? 'toi' : firstName(p)}. Pense aux pauses` });
   }
 }
 
