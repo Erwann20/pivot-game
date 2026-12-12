@@ -21,7 +21,8 @@ import {
 import { freeDesks, hasArrived, officeOf } from './rules';
 import { featureOf, firstName, productOf, workHour } from './work';
 import { teamMonth } from './roles';
-import { arrange, isAbove, isLead, orgChanged, placeNewcomers, releaseTeam } from './org';
+import { arrange, createTeam, defaultTask, dissolveTeam, followLead, forgetLead, isAbove, isLead, joinTeam, mergeTeams, orgChanged, placeNewcomers, releaseTeam, renameTeam, setTeamProduct, teamById, teamProduct, teamsDay } from './org';
+import { answerRaise, setTitle } from './titles';
 import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
 import { loadChanged } from './load';
 import { orgDay, orgMonth } from './orgLife';
@@ -38,6 +39,7 @@ export {
 export { energyFactor, hourlyPoints, masteryFactor, moraleFactor, personFactor, stackSpeed, EXHAUSTED, TRAINING_COST_PER_HOUR } from './work';
 export { acceptChance, firstBatchDay, generateCandidate, namesOf, nextWorkday, ROLE_NAMES, talentClimate, talentPay } from './recruiting';
 export { moraleFactors, moraleTarget, RESIGN_MORALE, type MoraleFactor } from './mood';
+export { DOMAIN_TITLE, prestigeOf, titleConsequence, titleEffect, titleOf, titleSuggestions, TITLE_MAX, TITLES, type TitleDef } from './titles';
 export { describeOutput, hireOutlook, ROLE_INFO, ROLE_PLURAL } from './roles';
 export { lastMonthOutput, thisMonthOutput } from './output';
 export { coordinationFactor, FOUNDER_SPAN, MANAGER_SPAN, managedCount } from './rules';
@@ -58,6 +60,16 @@ export {
   spanOf,
   teamEffect,
   teamOf,
+  teamsOf,
+  teamById,
+  teamOfPerson,
+  teamMembers,
+  teamLead,
+  teamLedBy,
+  teamProduct,
+  productTeam,
+  defaultTask,
+  TEAM_NAME_MAX,
   HEAD_TIME,
   LEAD_BUGS,
   LEAD_LEARNING,
@@ -108,6 +120,7 @@ export const teamSystem: System = {
     moodDay(s, ctx);
     // organisation: newcomers placed, the heads' decisions, the founder's load (org.ts, heads.ts, orgLife.ts)
     orgDay(s, ctx);
+    teamsDay(s);
     headsDay(s, ctx);
   },
   month(s, ctx) {
@@ -116,8 +129,9 @@ export const teamSystem: System = {
   },
 };
 
-type OrgCommand = Extract<TeamCommand, { type: 'team/setLead' | 'team/setReportsTo' | 'team/arrangeOrg' | 'team/setHead' | 'team/setMarketingBudget' }>;
-const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget'].includes(cmd.type);
+const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam'] as const;
+type OrgCommand = Extract<TeamCommand, { type: (typeof ORG_COMMANDS)[number] }>;
+const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => (ORG_COMMANDS as readonly string[]).includes(cmd.type);
 
 function validTask(s: GameState, data: GameData, task: Task): string | null {
   if ('productId' in task) {
@@ -198,6 +212,14 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
         return fail(refusalText(c, cmd.salary));
       }
       const p = personFromCandidate(s, ctx, c, Math.round(cmd.salary), desks[0]);
+      // hired for a named team (the post said so): in that team, on its product
+      const forTeam = teamById(s, s.jobs.find((j) => j.id === c.jobId)?.teamId);
+      if (forTeam) {
+        p.teamId = forTeam.id;
+        const prod = teamProduct(s, forTeam);
+        const task = prod ? defaultTask(p, prod) : null;
+        if (task && !p.task) p.task = task;
+      }
       s.people.push(p);
       // a place in the org chart: under a lead with room (the same craft first), else under the founder
       placeNewcomers(s);
@@ -221,6 +243,7 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
       if (!p.founder && cmd.salary <= 0) return fail('Un salarié doit être payé.');
       const before = p.salary;
       p.salary = Math.round(cmd.salary);
+      if (p.raiseAsk && p.salary >= p.raiseAsk.salary) p.raiseAsk = undefined;
       if (!p.founder && before > 0) {
         const change = (p.salary - before) / before;
         p.morale = clamp(p.morale + clamp(change * 60, -20, 12), 0, 100);
@@ -280,6 +303,7 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       } else {
         const moved = releaseTeam(s, p);
         p.lead = false;
+        forgetLead(s, p);
         ctx.log(`${p.name} n’encadre plus personne${moved.length ? ` : ${moved.length} personne${moved.length > 1 ? 's' : ''} remonte${moved.length > 1 ? 'nt' : ''} d’un cran` : ''}`, 'team');
       }
       orgChanged();
@@ -295,6 +319,7 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       if (!isLead(lead)) return fail(`${firstName(lead)} n’encadre personne : nomme-le d’abord responsable d’équipe.`);
       if (isAbove(s, p, lead)) return fail(`${firstName(lead)} est dans l’équipe de ${firstName(p)} : impossible de placer ${firstName(p)} sous lui.`);
       p.reportsTo = lead.id;
+      followLead(s, p, lead);
       orgChanged();
       loadChanged(s);
       ctx.log(`${p.name} passe ${lead.founder ? 'directement sous toi' : `dans l’équipe de ${lead.name}`}`, 'team');
@@ -322,6 +347,72 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       if (!(cmd.amount >= 0) || !Number.isFinite(cmd.amount)) return fail('Indique un montant.');
       ensureOrg(s).marketingBudget = Math.round(cmd.amount);
       return ok('org');
+    }
+    case 'team/setTitle': {
+      const p = person(cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      const err = setTitle(s, ctx, p, cmd.title);
+      return err ? fail(err) : ok(p.id);
+    }
+    case 'team/answerRaise': {
+      const p = person(cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      const err = answerRaise(s, ctx, p, cmd.accept);
+      return err ? fail(err) : ok(p.id);
+    }
+    case 'team/createTeam': {
+      const lead = cmd.leadId ? person(cmd.leadId) : null;
+      if (cmd.leadId && !lead) return fail('Ce responsable n’est plus dans la société.');
+      const members = cmd.memberIds.map((id) => person(id)).filter((x): x is Person => !!x);
+      const t = createTeam(s, ctx.id('team'), cmd.name, lead ?? null, members, cmd.productId);
+      if (typeof t === 'string') return fail(t);
+      loadChanged(s);
+      ctx.log(`Nouvelle équipe : ${t.name}${lead ? `, menée par ${lead.founder ? 'toi' : lead.name}` : ''}`, 'team');
+      return ok(t.id);
+    }
+    case 'team/renameTeam': {
+      const t = teamById(s, cmd.teamId);
+      if (!t) return fail('Cette équipe n’existe plus.');
+      const err = renameTeam(t, cmd.name);
+      return err ? fail(err) : ok(t.id);
+    }
+    case 'team/setTeamProduct': {
+      const t = teamById(s, cmd.teamId);
+      if (!t) return fail('Cette équipe n’existe plus.');
+      const err = setTeamProduct(s, t, cmd.productId);
+      if (err) return fail(err);
+      loadChanged(s);
+      const prod = teamProduct(s, t);
+      ctx.log(prod ? `${t.name} se consacre à ${prod.name}` : `${t.name} n’a plus de produit attitré`, 'team');
+      return ok(t.id);
+    }
+    case 'team/joinTeam': {
+      const p = person(cmd.personId);
+      if (!p) return fail('Personne introuvable.');
+      const t = cmd.teamId ? teamById(s, cmd.teamId) : null;
+      if (cmd.teamId && !t) return fail('Cette équipe n’existe plus.');
+      const err = joinTeam(s, p, t ?? null);
+      if (err) return fail(err);
+      loadChanged(s);
+      return ok(p.id);
+    }
+    case 'team/mergeTeams': {
+      const from = teamById(s, cmd.fromId);
+      const into = teamById(s, cmd.intoId);
+      if (!from || !into) return fail('Cette équipe n’existe plus.');
+      const err = mergeTeams(s, from, into);
+      if (err) return fail(err);
+      loadChanged(s);
+      ctx.log(`${from.name} rejoint ${into.name}`, 'team');
+      return ok(into.id);
+    }
+    case 'team/dissolveTeam': {
+      const t = teamById(s, cmd.teamId);
+      if (!t) return fail('Cette équipe n’existe plus.');
+      dissolveTeam(s, t);
+      loadChanged(s);
+      ctx.log(`Équipe dissoute : ${t.name}`, 'team');
+      return ok(t.id);
     }
   }
 }

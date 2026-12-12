@@ -216,7 +216,7 @@ export function recruitingDay(s: GameState, ctx: Ctx): void {
   for (const c of s.candidates) if (c.interviewDay === today && !c.interviewed) revealCandidate(s, ctx, c);
 }
 
-export function newJob(s: GameState, ctx: Ctx, cmd: { role: Role; seniority: Seniority; techId: Id | null; salaryMax: number; channel: Id }): JobPost {
+export function newJob(s: GameState, ctx: Ctx, cmd: { role: Role; seniority: Seniority; techId: Id | null; salaryMax: number; channel: Id; teamId?: Id }): JobPost {
   const ch = ctx.data.jobChannels.find((c) => c.id === cmd.channel)!;
   const market = marketSalary(s, ctx.data, cmd.role, cmd.seniority);
   let planned = ctx.rng.int(ch.candidates[0], ch.candidates[1]);
@@ -235,6 +235,7 @@ export function newJob(s: GameState, ctx: Ctx, cmd: { role: Role; seniority: Sen
     effort: 0,
     planned,
     received: 0,
+    ...(cmd.teamId && s.org?.teams?.some((t) => t.id === cmd.teamId) ? { teamId: cmd.teamId } : {}),
   };
 }
 

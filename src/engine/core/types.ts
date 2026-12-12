@@ -95,6 +95,15 @@ export interface Person {
   /** added by the team system (organisation): Person id of the lead they report to (the founder's id for the founder);
    *  absent = not placed yet, the team system places them (older saves, new hires) */
   reportsTo?: Id;
+  /** added by the team system (titles.ts): job title chosen by the player (« CTO », « Head of Design », free text);
+   *  absent = the role. A domain title (CTO, CPO, CMO, directeur commercial) is the head of that domain (heads.ts),
+   *  read from s.org.heads: the title only counts while the person heads it */
+  title?: string;
+  /** added by the team system (org.ts): the named team the person belongs to (Team.id in org.teams; a lead belongs to
+   *  the team they lead). Absent = no named team */
+  teamId?: Id;
+  /** added by the team system (titles.ts): the raise asked after a prestigious title, until answered */
+  raiseAsk?: { salary: number; day: number };
 }
 
 /** what keys a person's output counts: features delivered, cards done, bugs fixed, incidents solved, tickets answered,
@@ -152,6 +161,8 @@ export interface JobPost {
   planned?: number;
   /** candidates generated so far for this post (team system) */
   received?: number;
+  /** added by the team system (org.ts): the named team the hire joins (Team.id), on its product's board when it has one */
+  teamId?: Id;
 }
 
 // ——— products and market ———
@@ -693,6 +704,20 @@ export interface OrgState {
   decisions: { day: number; domain: Domain; text: string }[];
   /** memory of notices (key -> day or level) */
   marks: Record<string, number>;
+  /** added by the team system (org.ts): the named teams (absent in older saves) */
+  teams?: Team[];
+}
+
+/** a named team (org.ts): its lead (a team lead of the org chart, its people report to them) and, for a team dedicated
+ *  to a product, that product: its members work on its board by default and its hires go there. Members carry
+ *  Person.teamId. The team is the unit the work is shared by between products */
+export interface Team {
+  id: Id;
+  name: string;
+  /** Person id of the lead, null while it has none */
+  lead: Id | null;
+  /** the product it is dedicated to */
+  productId?: Id;
 }
 
 /** ecosystem of platform bricks (systems/platforms) */

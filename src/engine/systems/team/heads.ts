@@ -3,6 +3,8 @@
 // of the products without a product manager of their own (the product manager's autopilot, pilot.ts). Marketing:
 // campaigns within a monthly envelope, idle marketers back at work. Sales: salespeople and supports where the queues
 // are. Each head spends part of their time on it (org.ts) and decides as well as their judgement allows.
+// Job titles (titles.ts) are the same thing seen from the other side: naming someone CTO, CPO, CMO or directeur
+// commercial names the head here, and a head shows that title (titleOf reads `org.heads`, nothing is stored twice).
 import type { Ctx } from '../../core/ctx';
 import type { CampaignChannelDef, Domain, GameState, OrgState, Person, Product, Task } from '../../core/types';
 import { clamp, weekday } from '../../core/util';
