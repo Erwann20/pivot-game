@@ -95,6 +95,9 @@ export interface Person {
   /** added by the team system (organisation): Person id of the lead they report to (the founder's id for the founder);
    *  absent = not placed yet, the team system places them (older saves, new hires) */
   reportsTo?: Id;
+  /** added by the portfolio (products/portfolio.ts): the named team the person belongs to (OrgState.teams); a task on
+   *  another product than the team's is a loan, « Répartir l'équipe » brings them home. Absent = no team */
+  teamId?: Id;
 }
 
 /** what keys a person's output counts: features delivered, cards done, bugs fixed, incidents solved, tickets answered,
@@ -703,6 +706,17 @@ export interface OrgState {
   decisions: { day: number; domain: Domain; text: string }[];
   /** memory of notices (key -> day or level) */
   marks: Record<string, number>;
+  /** added by the portfolio: the named teams, one per product (« Équipe <produit> ») and any other */
+  teams?: Team[];
+}
+
+/** a named team: its people carry its id (Person.teamId); dedicated to a product when productId is set */
+export interface Team {
+  id: Id;
+  name: string;
+  /** Person id of its lead (the product manager of a dedicated team), null when nobody leads it */
+  lead: Id | null;
+  productId?: Id;
 }
 
 /** ecosystem of platform bricks (systems/platforms) */

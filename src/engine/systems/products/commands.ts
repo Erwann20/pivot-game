@@ -28,7 +28,7 @@ import { brickCreateBlock, handlePlatformCommand, isPlatformCommand, startBrick 
 import { retireFeature } from './featureLife';
 import { handleMonetization } from '../monetization';
 import { OFFER_PLAN_CAP } from '../infra/rules';
-import { handlePortfolioCommand } from './portfolio';
+import { dropTeam, handlePortfolioCommand } from './portfolio';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -186,6 +186,7 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
       p.load = 0;
       p.gain = 0;
       for (const c of p.campaigns ?? []) if (c.status === 'prep' || c.status === 'running') c.status = 'stopped';
+      dropTeam(s, p);
       ctx.log(users > 0 ? `Fermeture de ${p.name} (${formatNumber(users)} utilisateurs)` : `Abandon de ${p.name}`, 'milestone');
       return ok(p.id);
     }

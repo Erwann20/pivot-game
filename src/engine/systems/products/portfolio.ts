@@ -5,7 +5,7 @@
 // « Répartir l'équipe » follow, a comparison of the products, and the big decisions: stop, sell, merge.
 import type { Ctx } from '../../core/ctx';
 import { fail, ok, type CommandResult, type ProductCommand } from '../../core/commands';
-import type { Competitor, GameData, GameState, Person, Product, ProductTypeDef, Stance, Task } from '../../core/types';
+import type { Competitor, GameData, GameState, Person, Product, ProductTypeDef, Stance, Task, Team } from '../../core/types';
 import { clamp, formatMoney, formatNumber, yearOf } from '../../core/util';
 import { ORGANIC_RATE, potentialAt, productType } from '../market/model';
 import { revenueMultiple } from '../finance/selectors';
@@ -14,6 +14,7 @@ import { cloudView, hostedOn, infraMonthlyCost, infraOf, siteBill } from '../inf
 import { boardCards, cardWork, managerOf, remainingOf } from './board';
 import { waitDays } from './ops';
 import { serverMonthlyCost } from './rules';
+import { ensureOrg } from '../team/heads';
 
 // ——— tuning ———
 
@@ -163,8 +164,13 @@ export interface PortfolioRow {
   /** what the product costs a month: its people, its marketing, its servers, € */
   costs: { team: number; marketing: number; servers: number; total: number };
   margin: number;
-  /** people working on it today (product manager included) */
+  /** people working on it today (product manager included): its dedicated team, and the people lent to it */
   team: Person[];
+  /** the dedicated team (« Équipe <produit> »), null before the first spread */
+  crew: Team | null;
+  /** people of other teams working on it today (lent), people of its team working elsewhere */
+  lentIn: number;
+  lentOut: number;
   pm: Person | undefined;
   /** server load (1 = full) */
   load: number;
@@ -174,6 +180,44 @@ export interface PortfolioRow {
 }
 
 const productOfTask = (t: Task | null): string | undefined => (t && 'productId' in t ? t.productId : undefined);
+
+// ——— dedicated teams ———
+
+/** the team dedicated to a product, or undefined */
+export function dedicatedTeam(s: GameState, p: Product): Team | undefined {
+  return s.org?.teams?.find((x) => x.productId === p.id);
+}
+
+/** the product a person's team is dedicated to (open), or undefined */
+export function homeProduct(s: GameState, x: Person): Product | undefined {
+  const team = x.teamId ? s.org?.teams?.find((t) => t.id === x.teamId) : undefined;
+  const p = team?.productId ? s.products.find((q) => q.id === team.productId) : undefined;
+  return p && p.stage !== 'closed' ? p : undefined;
+}
+
+/** the team dedicated to a product, created when missing (« Équipe <produit> »); its product manager leads it */
+export function productTeam(s: GameState, p: Product): Team {
+  const org = ensureOrg(s);
+  const teams = (org.teams ??= []);
+  let team = teams.find((x) => x.productId === p.id);
+  if (!team) {
+    team = { id: `team-${p.id}`, name: `Équipe ${p.name}`, lead: null, productId: p.id };
+    teams.push(team);
+  }
+  const pm = managerOf(s, p);
+  if (pm && pm.role === 'product') team.lead = pm.id;
+  else if (team.lead && !s.people.some((x) => x.id === team!.lead)) team.lead = null;
+  return team;
+}
+
+/** a product leaves the company: its team goes with its people to the product it merges into, else it is dissolved */
+export function dropTeam(s: GameState, p: Product, into?: Product): void {
+  const team = dedicatedTeam(s, p);
+  if (!team) return;
+  const target = into ? productTeam(s, into) : undefined;
+  for (const x of s.people) if (x.teamId === team.id) x.teamId = target?.id;
+  s.org!.teams = s.org!.teams!.filter((x) => x !== team);
+}
 
 /** the servers a product costs a month: its hosting offer, or its share of the site (by users), or its cloud bill */
 function serverShare(s: GameState, data: GameData, p: Product): number {
@@ -189,7 +233,10 @@ function serverShare(s: GameState, data: GameData, p: Product): number {
 
 export function portfolioRow(s: GameState, data: GameData, p: Product): PortfolioRow {
   const pm = managerOf(s, p);
+  const crew = dedicatedTeam(s, p) ?? null;
   const team = s.people.filter((x) => x.hiredDay <= s.clock.day && (productOfTask(x.task) === p.id || x === pm));
+  const lentIn = crew ? team.filter((x) => x !== pm && x.teamId !== crew.id).length : 0;
+  const lentOut = crew ? s.people.filter((x) => x.teamId === crew.id && x.task && productOfTask(x.task) !== undefined && productOfTask(x.task) !== p.id).length : 0;
   const h = p.history;
   const past = h.length >= 3 ? h[h.length - 3].users : h[0]?.users;
   const growth = past && past > 0 ? p.users / past - 1 : null;
@@ -208,6 +255,9 @@ export function portfolioRow(s: GameState, data: GameData, p: Product): Portfoli
     costs: { team: pay, marketing, servers, total },
     margin: revenue - total,
     team,
+    crew,
+    lentIn,
+    lentOut,
     pm,
     load: p.load,
     market: marketView(s, data, p.typeId),
@@ -278,7 +328,8 @@ export function mergeRefusal(p: Product, into: Product | undefined): string | nu
 }
 
 /** a product leaves the company: the people on it are free again, its campaigns stop */
-function retire(s: GameState, p: Product): void {
+function retire(s: GameState, p: Product, into?: Product): void {
+  dropTeam(s, p, into);
   p.stage = 'closed';
   p.users = 0;
   p.servers = 0;
@@ -329,7 +380,7 @@ export function handlePortfolioCommand(s: GameState, ctx: Ctx, p: Product, cmd: 
       into!.users += moved;
       into!.debt = Math.min(100, into!.debt + MERGE_DEBT);
       if (p.ops && into!.ops) into!.ops.awareness = clamp(into!.ops.awareness + p.ops.awareness * 0.3, 0, 100);
-      retire(s, p);
+      retire(s, p, into);
       ctx.log(`${p.name} fusionne dans ${into!.name} : ${formatNumber(moved)} utilisateurs suivent`, 'milestone');
       return ok(into!.id);
     }
@@ -358,12 +409,20 @@ function weightOf(g: Group, p: Product): number {
   return STANCE_WEIGHT[stanceOf(p)] * g.need(p);
 }
 
-/** spreads developers, designers, supports and marketers among the products by their course and their needs; people
- *  already on a product keep it while its share allows. Returns the people moved. */
+/** spreads developers, designers, supports and marketers among the products by their course and their needs. The unit is
+ *  the dedicated team (« Équipe <produit> », created on the first spread): people stay in their team while its share
+ *  allows (the ones lent to another product come home), the others change team. Returns the people moved. */
 export function spreadTeam(s: GameState): Person[] {
   const products = portfolioProducts(s).filter((p) => p.stage === 'live' || p.stage === 'building');
   const moved: Person[] = [];
   if (!products.length) return moved;
+  const teams = new Map(products.map((p) => [p.id, productTeam(s, p)]));
+  const join = (x: Person, p: Product, task: Task) => {
+    const changed = productOfTask(x.task) !== p.id || (!!x.teamId && x.teamId !== teams.get(p.id)!.id);
+    x.teamId = teams.get(p.id)!.id;
+    if (productOfTask(x.task) !== p.id) x.task = task;
+    if (changed) moved.push(x);
+  };
   for (const g of GROUPS) {
     const people = s.people.filter((x) => !x.founder && x.hiredDay <= s.clock.day && g.roles.includes(x.role) && movable(x.task));
     const targets = products.filter((p) => weightOf(g, p) > 0);
@@ -380,19 +439,20 @@ export function spreadTeam(s: GameState): Person[] {
     }
     const free: Person[] = [];
     for (const x of people) {
-      // someone already on a product (on its board, its bugs, its tickets…) stays while its share allows
-      const at = productOfTask(x.task);
+      // someone in a product's team (else on a product) stays while its share allows
+      const at = homeProduct(s, x)?.id ?? productOfTask(x.task);
       const want = at !== undefined ? quota.get(at) ?? 0 : 0;
-      if (at !== undefined && want > 0 && x.task?.kind === g.task(products[0]).kind) quota.set(at, want - 1);
-      else if (at !== undefined && want > 0 && g.roles.includes('developer') && x.task?.kind !== 'support' && x.task?.kind !== 'marketing') quota.set(at, want - 1);
-      else free.push(x);
+      const p = at !== undefined ? targets.find((q) => q.id === at) : undefined;
+      if (p && want > 0) {
+        quota.set(at!, want - 1);
+        join(x, p, g.task(p));
+      } else free.push(x);
     }
     for (const x of free) {
       const best = targets.filter((p) => (quota.get(p.id) ?? 0) > 0).sort((a, b) => quota.get(b.id)! - quota.get(a.id)!)[0];
       if (!best) break;
       quota.set(best.id, quota.get(best.id)! - 1);
-      x.task = g.task(best);
-      moved.push(x);
+      join(x, best, g.task(best));
     }
   }
   return moved;

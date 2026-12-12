@@ -47,7 +47,7 @@ describe('delegation', () => {
     out('joueur                         gr. fin                     pannes  /mois  messages  /mois  surchauffe  chaud  saturés  util.perdus  prod.2005  prod.fin  utilisateurs  revenus/mois');
     for (const [strategy, temper, seed] of GAMES) {
       for (const manual of [true, false]) {
-        const r = playBot(strategy, seed, 6, DATA, BOT_PRODUCT, { ambition: temper, manualInfra: manual });
+        const r = playBot(strategy, seed, 6, DATA, BOT_PRODUCT, { ambition: temper, manualInfra: manual, oneProduct: manual });
         out(line(r, `${temper}${manual ? ' (avant)' : ''}`));
         out(`  notices : ${Object.entries(r.infra.notices).map(([k, v]) => `${k} ${v}`).join(' · ')} · produits par an : ${r.infra.products.join(', ')}`);
         expect(r.launchDay).not.toBeNull();

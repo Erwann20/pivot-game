@@ -7,7 +7,7 @@ import { dateToDay } from '../../core/util';
 import { DATA } from '../../data';
 import { dispatch } from '../../game';
 import { game, run } from './testkit';
-import { marketingSplit, marketView, mergeShare, portfolioChurn, portfolioMonth, portfolioRow, portfolioUsers, saleOffer, spreadTeam, stanceOf } from './portfolio';
+import { marketingSplit, marketView, mergeShare, portfolioChurn, portfolioMonth, portfolioRow, portfolioUsers, saleOffer, spreadTeam, stanceOf, dedicatedTeam } from './portfolio';
 import { headsDay } from '../team/heads';
 import { potentialAt } from '../market/model';
 
@@ -169,6 +169,35 @@ describe('portfolio', () => {
     const admin = hire(s, 'developer', { task: { kind: 'infra' } });
     run(s, { type: 'team/spread' });
     expect(admin.task?.kind).toBe('infra');
+  });
+
+  it('the dedicated team is the unit: one team per product, a loan comes home, the team follows a merge', () => {
+    const s = game();
+    const a = live(s, 'classifieds', 30000);
+    const b = live(s, 'forum', 3000);
+    const pm = hire(s, 'product', { task: { kind: 'pm' } });
+    run(s, { type: 'product/setManager', productId: b.id, personId: pm.id });
+    const devs = [0, 1, 2, 3].map(() => hire(s, 'developer', { task: { kind: 'board', productId: a.id } }));
+    run(s, { type: 'team/spread' });
+    const ta = dedicatedTeam(s, a)!;
+    const tb = dedicatedTeam(s, b)!;
+    expect(ta.name).toBe(`Équipe ${a.name}`);
+    expect(tb.lead).toBe(pm.id);
+    for (const d of devs) expect([ta.id, tb.id]).toContain(d.teamId);
+    expect(devs.some((d) => d.teamId === tb.id)).toBe(true);
+    // a developer of A lent to B for a while: the next spread brings them home
+    const lent = devs.find((d) => d.teamId === ta.id)!;
+    run(s, { type: 'team/assign', personId: lent.id, task: { kind: 'board', productId: b.id } });
+    expect(portfolioRow(s, DATA, b).lentIn).toBe(1);
+    expect(portfolioRow(s, DATA, a).lentOut).toBe(1);
+    run(s, { type: 'team/spread' });
+    expect(lent.task).toEqual({ kind: 'board', productId: a.id });
+    expect(lent.teamId).toBe(ta.id);
+    // B merges into A: its team joins A's, B's team is gone
+    const ofB = devs.filter((d) => d.teamId === tb.id);
+    run(s, { type: 'product/merge', productId: b.id, intoId: a.id });
+    for (const d of ofB) expect(d.teamId).toBe(ta.id);
+    expect(dedicatedTeam(s, b)).toBeUndefined();
   });
 
   it('the head of marketing splits the envelope and the marketers between the products', () => {

@@ -1,7 +1,9 @@
 // List of the company's products, with their stage, users, revenue, quality and alerts.
 import type { GameState } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
+import { DATA } from '../../../engine/data';
 import { infraOf } from '../../../engine/systems/infra';
+import { marketView, portfolioProducts } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
 import { Btn, Chip, Tile } from '../../kit';
 import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
@@ -29,6 +31,17 @@ export function ProductList({ g }: { g: GameState }) {
           <p className="pn-title">Ton premier produit</p>
           <Empty>Choisis un type de site, une pile technique et les fonctionnalités de départ. Ensuite, affecte-toi dessus depuis sa fiche pour le développer.</Empty>
         </Section>
+      )}
+      {g.products.some((p) => p.stage === 'live') && (
+        <button className="k-card" style={{ textAlign: 'left' }} onClick={() => store.open('produits', 'portfolio')} aria-label="Ouvrir le portefeuille">
+          <div className="k-between">
+            <div className="pn-col pn-min0" style={{ gap: 2 }}>
+              <span className="pn-name">Portefeuille</span>
+              <span className="k-muted pn-ellipsis">{portfolioSummary(g)}</span>
+            </div>
+            <Icon name="chevron" size={18} />
+          </div>
+        </button>
       )}
       {g.products.some((p) => p.stage === 'live') && (
         <button className="k-card" style={{ textAlign: 'left' }} onClick={() => store.open('produits', 'infra')} aria-label="Ouvrir l’infrastructure">
@@ -84,6 +97,15 @@ export function ProductList({ g }: { g: GameState }) {
       })}
     </Screen>
   );
+}
+
+/** one line on the products: how many, and the market of the first one when it runs out of steam */
+function portfolioSummary(g: GameState): string {
+  const products = portfolioProducts(g).filter((p) => p.stage !== 'closed');
+  const stalling = products.find((p) => p.stage === 'live' && marketView(g, DATA, p.typeId)?.stage === 'stalling');
+  if (stalling) return `Le marché de ${stalling.name} s’essouffle`;
+  if (products.length < 2) return 'Comparer tes produits, préparer le suivant';
+  return `${products.length} produits côte à côte : cap, équipes, marges`;
 }
 
 /** one line on the machines: how many, how many down, or where the products run */

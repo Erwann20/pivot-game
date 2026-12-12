@@ -127,6 +127,27 @@ Code : `src/engine/systems/ambition/` (état `GameState.ambition`, lu sans écri
 - **Pays** : installation plus équipe locale ; les utilisateurs étrangers arrivent sur six mois.
 - **Fin de carrière** : vente, éviction par le conseil, faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
 
+## 8. Déléguer et gérer plusieurs produits
+
+Code : `src/engine/systems/infra/steward.ts` et `delegation.ts` (état `infra.delegation`), `src/engine/systems/products/portfolio.ts`, écrans `src/ui/panels/infra/Delegation.tsx` et `src/ui/panels/products/Portfolio.tsx`.
+
+- **Délégation de l’infrastructure** : le responsable technique (ou, sans lui, le meilleur administrateur système) gère les machines à la place du joueur.
+  - Il achète avant la saturation, place les baies là où le froid suffit, ajoute du refroidissement et des onduleurs, remplace les machines usées, agrandit la salle et change de palier (serveurs dédiés, baie louée, datacenter, cloud).
+  - **Modes** : manuel (le joueur fait tout, les alertes arrivent une à une) ; validation des grosses dépenses (datacenter, cloud : une proposition à accepter ou refuser) ; autonome.
+  - **Fiabilité** : économe, équilibré, à toute épreuve. Elle règle quand acheter, quand renouveler, les machines de secours et la marge de trésorerie.
+  - **Enveloppe** mensuelle, estimée d’après les revenus ou fixée par le joueur ; ce qui n’est pas dépensé se reporte jusqu’à trois mois. Une enveloppe trop juste repousse les achats.
+  - **Jugement** : compétences du responsable et taille de l’équipe sur les machines. Un responsable faible passe moins souvent, oublie le froid et achète des machines inutiles.
+  - Les alertes des machines vont au journal ; le joueur reçoit un rapport par mois (pannes, achats, dépenses, disponibilité, utilisateurs perdus) et les seules vraies décisions.
+- **Le responsable marketing** partage son enveloppe entre les produits selon leur cap et la place restant sur leur marché, et y répartit les marketeurs.
+- **Plusieurs produits** :
+  - un marché s’essouffle (moins de 15 % d’internautes à conquérir, ou un marché qui décline) : un message unique pousse vers un deuxième produit ;
+  - chaque époque ouvre des marchés ; un marché ouvert depuis moins de trois ans est une vague qui amène des curieux toute seule ;
+  - synergies : les utilisateurs d’un produit découvrent les autres (deux fois plus avec la brique identité branchée sur les deux), et partent un peu moins ;
+  - cap par produit : investir, maintenir, récolter (le chef de produit suit : croissance ou revenus ; récolter coupe la publicité) ;
+  - une équipe dédiée par produit (« Équipe <produit> », menée par son chef de produit) : « Répartir l’équipe » déplace les gens d’une équipe à l’autre selon le cap et les besoins ; quelqu’un affecté à un autre produit y est prêté, la répartition suivante le ramène ;
+  - décisions : arrêter, vendre (au plus gros concurrent du marché) ou fusionner dans un autre produit (une part des utilisateurs et l’équipe suivent).
+- Le bot (`pnpm sim`, `src/engine/balance/delegation.test.ts`) nomme un responsable technique, délègue, et lance un deuxième produit quand il grandit.
+
 ## Ordre de développement
 
 1. Métiers (en cours).

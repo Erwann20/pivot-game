@@ -48,4 +48,33 @@ describe('infrastructure screens', () => {
     expect(renderToStaticMarkup(<TeamView g={g} sub="task:founder" />)).toContain('Infrastructure : machines et serveurs');
     expect(renderToStaticMarkup(<TeamView g={g} sub="hire:sysadmin" />).length).toBeGreaterThan(200);
   });
+
+  it('render the delegation and the portfolio', () => {
+    const g = demoGame();
+    g.company.cash = 500000;
+    const p = g.products.find((x) => x.stage === 'live')!;
+    // nobody to delegate to
+    expect(html(g, 'infra')).toContain('Délégation');
+    let out = html(g, 'infra:delegation');
+    expect(out).toContain('Nomme un responsable technique');
+    expect(out).not.toMatch(/NaN|undefined|Infinity/);
+    out = html(g, 'portfolio');
+    expect(out).toContain('Marchés ouverts');
+    expect(out).not.toMatch(/NaN|undefined|Infinity/);
+    // a system administrator runs the machines, a proposal waits; a second product, the team spread
+    g.people.push({ ...g.people[0], id: 'admin', name: 'Sophie Arnaud', role: 'sysadmin', founder: false, task: null, hiredDay: 0, reportsTo: undefined, lead: undefined });
+    run(g, { type: 'infra/delegate', mode: 'approve', reliability: 'solid' });
+    infraOf(g).delegation!.proposals.push({ id: 'q1', kind: 'dc', cost: 250000, monthly: 3000, day: g.clock.day, text: 'Construire un datacenter ?' });
+    out = html(g, 'infra:delegation');
+    expect(out).toContain('Construire un datacenter ?');
+    expect(out).toContain('À toute épreuve');
+    expect(out).not.toMatch(/NaN|undefined|Infinity/);
+    run(g, { type: 'product/create', name: 'Second', typeId: 'forum', stack: { ...p.stack }, featureIds: [], revenueModel: 'ads' });
+    run(g, { type: 'team/spread' });
+    out = html(g, 'portfolio');
+    expect(out).toContain('Second');
+    expect(out).toContain('Répartir l’équipe');
+    expect(out).not.toMatch(/NaN|undefined|Infinity/);
+    expect(html(g, 'list')).toContain('Portefeuille');
+  });
 });

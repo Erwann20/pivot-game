@@ -15,7 +15,11 @@ import {
   channelBudget,
   contractRevenue,
   innovationsFor,
+  homeProduct,
+  MANAGER_PRODUCTS,
+  marketView,
   MAX_REDESIGN,
+  openMarkets,
   nextReturn,
   openChannels,
   openLeads,
@@ -173,6 +177,8 @@ export interface BotOptions {
   /** the infrastructure stays in the bot's own hands (infraBot.ts): no head of technology, no delegation (the
    *  « before » of the delegation report) */
   manualInfra?: boolean;
+  /** a single product all game long (the « before » of the portfolio: no second product) */
+  oneProduct?: boolean;
 }
 
 /** the team strategies hire as fast as the aggressive player and spend like it (same pace, different roles) */
@@ -211,6 +217,9 @@ function nextRole(s: GameState, strategy: Strategy, opts: BotOptions): Role | nu
     const own = infraOf(s).machines.filter((m) => !m.rented).length;
     if (own > 50 * (1 + s.people.filter((x) => x.role === 'sysadmin').length)) return 'sysadmin';
   }
+  // a later product nobody can lead: a product manager
+  const first = s.products[0];
+  if (first && laterProducts(s, first).some((q) => !q.board?.managerId) && !freePilot(s) && !s.people.some((x) => x.role === 'product' && x.hiredDay > s.clock.day)) return 'product';
   const plan = [...HIRE_PLANS[strategy], ...(opts.also ?? [])];
   const have: Partial<Record<Role, number>> = {};
   for (const x of s.people) if (!x.founder) have[x.role] = (have[x.role] ?? 0) + 1;
@@ -312,6 +321,92 @@ function botDelegate(s: GameState, data: GameData, strategy: Strategy): void {
   }
 }
 
+/** marketing of a live product: campaigns when someone from marketing works on it, else the basic budget */
+function botMarketing(s: GameState, data: GameData, strategy: Strategy, p: Product, marketer: boolean): void {
+  const monthly = Math.round((fastHiring(strategy) ? 3000 : 800) * countryScale(s, data).money);
+  if (marketer) {
+    if (p.marketing !== 0) run(s, { type: 'product/setMarketing', productId: p.id, budget: 0 }, data);
+    const active = activeCampaigns(p);
+    const budgetMonthly = monthly * 1.5;
+    // a careful player only spends on campaigns with half a year of runway left
+    const spare = fastHiring(strategy) || runwayMonths(s, data) > 6;
+    if (spare && active.length < 2 && !active.some((c) => c.status === 'prep') && s.company.cash > budgetMonthly * 4) {
+      const channel = pickChannel(s, data, p);
+      const ch = channel ? openChannels(s, data).find((c) => c.id === channel) : undefined;
+      if (ch) {
+        const [lo, hi] = channelBudget(s, data, ch);
+        const days = ch.days;
+        const budget = Math.round(Math.min(hi, Math.max(lo, (budgetMonthly * days) / 30)) / 100) * 100;
+        run(s, { type: 'product/launchCampaign', productId: p.id, channel: ch.id, budget, days }, data);
+      }
+    }
+  } else if (p.marketing !== monthly && s.company.cash > monthly * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget: monthly }, data);
+}
+
+/** someone from marketing runs the campaigns of this product */
+const marketers = (s: GameState, x: Product) => s.people.some((y) => y.role === 'marketing' && y.task?.kind === 'marketing' && y.task.productId === x.id);
+
+/** the bot's products after the first (not the platform bricks), open */
+const laterProducts = (s: GameState, first: Product) => s.products.filter((x) => x !== first && x.stage !== 'closed' && !isBrick(x));
+
+/** a product manager who can lead one more product (a confirmed one leads two), or undefined */
+function freePilot(s: GameState): Person | undefined {
+  return s.people.find((x) => x.role === 'product' && x.hiredDay <= s.clock.day && s.products.filter((p) => p.stage !== 'closed' && p.board?.managerId === x.id).length < MANAGER_PRODUCTS[x.seniority]);
+}
+
+/** names of the bot's later products */
+const LATER_NAMES = ['Botzone', 'Clicmalin', 'Webpilote', 'Netgalerie'];
+
+/** the portfolio of a growing company: once the first product has an audience and the market gets crowded (or a new
+ *  wave opens), a team of eight and the money, a second product in the best open market (a wave first: openMarkets),
+ *  on the same stack with the revenue model paying the most; a product manager leads it on autopilot; the newcomer is
+ *  invested in, the first product maintained (harvested once its market runs out of steam), and the team is spread
+ *  among them every week (team/spread). The ambitious bot goes up to three products. */
+function botPortfolio(s: GameState, data: GameData, strategy: Strategy, opts: BotOptions, p: Product): void {
+  const later = laterProducts(s, p);
+  const arrived = s.people.filter((x) => x.hiredDay <= s.clock.day).length;
+  const view = marketView(s, data, p.typeId);
+  const last = later[later.length - 1] ?? p;
+  const ripe = (x: Product) => x.stage === 'live' && x.users >= 10000 && (x.users >= 60000 || ['mature', 'stalling'].includes(marketView(s, data, x.typeId)?.stage ?? '') || openMarkets(s, data).some((m) => m.stage === 'wave'));
+  const max = opts.ambition ? 2 : 1;
+  const cash = 60000 * countryScale(s, data).money;
+  if (later.length < max && arrived >= 8 * (later.length + 1) && ripe(last) && s.company.cash > cash * (later.length + 1) && s.clock.day % 7 === 0) {
+    const market = openMarkets(s, data).find((m) => {
+      const t = data.productTypes.find((x) => x.id === m.typeId);
+      return t && t.category !== 'platform' && !s.products.some((x) => x.typeId === m.typeId && x.stage !== 'closed');
+    });
+    const type = market && data.productTypes.find((t) => t.id === market.typeId);
+    if (type) {
+      const name = LATER_NAMES.find((n) => !s.products.some((x) => x.name === n)) ?? `Botzone ${s.products.length + 1}`;
+      run(s, { type: 'product/create', name, typeId: type.id, stack: { ...p.stack }, featureIds: type.features.filter((f) => f.core).map((f) => f.id), revenueModel: bestRevenueModel(data, type.id) }, data);
+    }
+  }
+  const all = laterProducts(s, p);
+  if (!all.length) return;
+  // the stances: the newcomers are invested in, the first product maintained (harvested once its market runs out of steam)
+  const firstStance = view?.stage === 'stalling' ? 'harvest' : 'steady';
+  if (p.stage === 'live' && p.stance !== firstStance) run(s, { type: 'product/setStance', productId: p.id, stance: firstStance }, data);
+  for (const q of all) {
+    const type = data.productTypes.find((t) => t.id === q.typeId);
+    if (!type) continue;
+    if (q.stage === 'building' && q.features.filter((f) => type.features.find((d) => d.id === f.id)?.core).every((f) => f.status === 'live')) run(s, { type: 'product/launch', productId: q.id }, data);
+    if (q.stance !== 'grow' && q.stage !== 'closed') run(s, { type: 'product/setStance', productId: q.id, stance: 'grow' }, data);
+    // a product manager on autopilot (one more is hired when none can take it: nextRole)
+    if (!q.board?.managerId) {
+      const pm = freePilot(s);
+      if (pm) run(s, { type: 'product/setManager', productId: q.id, personId: pm.id }, data);
+    }
+    if (q.board?.managerId && !q.board.auto) run(s, { type: 'product/setAutopilot', productId: q.id, on: true, heading: 'growth' }, data);
+    if (q.stage === 'live') {
+      if (q.load > 0.85 && !q.host && !infraDelegated(s)) run(s, { type: 'product/addServer', productId: q.id }, data);
+      botMoney(s, data, q);
+      botMarketing(s, data, strategy, q, marketers(s, q));
+    }
+  }
+  // the team spread among the products every week
+  if (s.clock.day % 7 === 3) run(s, { type: 'team/spread' }, data);
+}
+
 /** one decision pass, called once per in-game day */
 export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): void {
   if (strategy === 'passive') return;
@@ -354,26 +449,10 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
     }
     if (p.load > 0.85 && !p.host) run(s, { type: 'product/addServer', productId: p.id }, data);
     botMoney(s, data, p);
-    // marketing: campaigns when someone from marketing is there, else the basic budget
-    const monthly = Math.round((fastHiring(strategy) ? 3000 : 800) * countryScale(s, data).money);
-    if (has('marketing')) {
-      if (p.marketing !== 0) run(s, { type: 'product/setMarketing', productId: p.id, budget: 0 }, data);
-      const active = activeCampaigns(p);
-      const budgetMonthly = monthly * 1.5;
-      // a careful player only spends on campaigns with half a year of runway left
-      const spare = fastHiring(strategy) || runwayMonths(s, data) > 6;
-      if (spare && active.length < 2 && !active.some((c) => c.status === 'prep') && s.company.cash > budgetMonthly * 4) {
-        const channel = pickChannel(s, data, p);
-        const ch = channel ? openChannels(s, data).find((c) => c.id === channel) : undefined;
-        if (ch) {
-          const [lo, hi] = channelBudget(s, data, ch);
-          const days = ch.days;
-          const budget = Math.round(Math.min(hi, Math.max(lo, (budgetMonthly * days) / 30)) / 100) * 100;
-          run(s, { type: 'product/launchCampaign', productId: p.id, channel: ch.id, budget, days }, data);
-        }
-      }
-    } else if (p.marketing !== monthly && s.company.cash > monthly * 4) run(s, { type: 'product/setMarketing', productId: p.id, budget: monthly }, data);
+    botMarketing(s, data, strategy, p, has('marketing') && (!laterProducts(s, p).length || marketers(s, p)));
   }
+  // portfolio: a second product once the company has grown (fast players and the ambitious ones)
+  if (!opts.oneProduct && (fastHiring(strategy) || !!opts.ambition) && strategy !== 'platform') botPortfolio(s, data, strategy, opts, p);
   // ecosystem: the platform player's brick (start, plug in, launch, backlog)
   if (strategy === 'platform') platformBotDay(s, data);
   // work: everyone at their craft. Developers on the board (bugs when many), designers on the board, support on the
@@ -432,6 +511,12 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
       }
     }
     if (strategy === 'platform') task = platformTask(s, data, person, task);
+    // in the team of a later product (team/spread): works on it
+    const home = person.founder ? undefined : homeProduct(s, person);
+    if (home && home !== p && task && 'productId' in task && task.productId === p.id) {
+      const onHome = person.task && 'productId' in person.task && person.task.productId === home.id;
+      task = onHome ? person.task : { ...task, productId: home.id } as Task;
+    }
     if (person.energy < 15) task = { kind: 'rest' };
     if (JSON.stringify(task) !== JSON.stringify(person.task)) run(s, { type: 'team/assign', personId: person.id, task }, data);
   }

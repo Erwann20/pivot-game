@@ -485,6 +485,13 @@ function nextTier(x: Pass, site: InfraSite, full: boolean, mode: 'approve' | 'au
     }
     return;
   }
+  if (site.kind === 'dc') {
+    if (!full) return;
+    // a full datacenter: a product to the cloud once it exists, else the smallest one to a colocation next door
+    if (cloudOpen(s.clock.day) && x.d.reliability !== 'lean') toCloud(x, site, mode);
+    else overflow(x, site);
+    return;
+  }
   if (site.kind !== 'colo' && site.kind !== 'room') return;
   const dc = siteOfKind(s, 'dc');
   if (dc) {
@@ -500,6 +507,19 @@ function nextTier(x: Pass, site: InfraSite, full: boolean, mode: 'approve' | 'au
   }
   if (s.company.cash > cost * 1.6 && propose(x, 'dc')) return;
   if (cloudOpen(s.clock.day) && x.d.reliability !== 'lean') toCloud(x, site, mode);
+}
+
+/** a full datacenter before the cloud: the smallest of its products moves to a colocation (one product there at a time) */
+function overflow(x: Pass, site: InfraSite): void {
+  const hosted = x.s.products.filter((p) => p.host === site.id && p.stage === 'live').sort((a, b) => a.users - b.users);
+  const colo = siteOfKind(x.s, 'colo');
+  const moving = infraOf(x.s).moves.find((m) => colo && m.to === colo.id);
+  const there = colo && x.s.products.some((p) => p.host === colo.id);
+  if (hosted.length < 2 || there) return;
+  const p = moving ? x.s.products.find((y) => y.id === moving.productId) : hosted[0];
+  if (!p || p.load < x.buyAt) return;
+  const t = colo ?? openSite(x, 'colo');
+  if (t) prepare(x, t, p);
 }
 
 /** a full site: the biggest product that is not alone there goes to the cloud (asked first in approve mode) */
@@ -575,8 +595,8 @@ function pass(s: GameState, ctx: Ctx, d: InfraDelegation, m: InfraManager, mode:
   // 4. the next tier
   const main = mainSite(s);
   if (main && siteOpen(s, main)) nextTier(x, main, fullSite === main || isFull(s, main) || nearlyFull(s, main), mode);
-  // products left on a lower tier follow to the main site once it is open
-  if (main && siteOpen(s, main)) {
+  // products left on a lower tier follow to the main site once it is open (not into a full datacenter)
+  if (main && siteOpen(s, main) && !(main.kind === 'dc' && isFull(s, main))) {
     for (const p of live) {
       const at = infra.sites.find((y) => y.id === p.host);
       if (at && TIER[at.kind] < TIER[main.kind] && !moving(p)) prepare(x, main, p);

@@ -165,7 +165,9 @@ export { reworkRefusal } from './board';
 
 // portfolio: several products, their course, synergies, markets that run out of customers, sale and merge
 export {
+  dropTeam,
   handlePortfolioCommand,
+  homeProduct,
   MARKET_STAGE_NAME,
   marketingSplit,
   marketView,
@@ -175,6 +177,7 @@ export {
   portfolioProducts,
   portfolioRow,
   portfolioView,
+  productTeam,
   saleOffer,
   sellRefusal,
   spreadTeam,
@@ -182,6 +185,7 @@ export {
   STANCE_TEXT,
   stanceOf,
   STANCE_WEIGHT,
+  dedicatedTeam,
   type MarketStage,
   type MarketView,
   type PortfolioRow,

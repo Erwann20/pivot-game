@@ -3,7 +3,8 @@
 // <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
 // ecosystem (bricks and their links) · ecosystem:<productId> (a brick, or the bricks plugged into a product) ·
 // <productId>:money (monetization settings) · <productId>:feature:<featureId> (sheet of a live feature) ·
-// infra, infra:site:<id>, infra:machine:<id>, infra:product:<id> (the Infrastructure screen, src/ui/panels/infra).
+// infra, infra:site:<id>, infra:machine:<id>, infra:product:<id>, infra:delegation (the Infrastructure screen,
+// src/ui/panels/infra) · portfolio (the products side by side, their course and teams: products/Portfolio.tsx).
 import type { GameState } from '../../engine/core/types';
 import { useStore } from '../../game/store';
 import { EcosystemView } from './ecosystem/Ecosystem';
@@ -15,6 +16,7 @@ import { FeatureSheet } from './products/FeatureSheet';
 import { Monetization } from './products/Monetization';
 import { CreateProduct } from './products/CreateProduct';
 import { Invent } from './products/Invent';
+import { Portfolio } from './products/Portfolio';
 import { Research } from './products/Research';
 import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
@@ -22,6 +24,7 @@ import { InfraView } from './infra/InfraView';
 
 export function ProductsView({ g, sub }: { g: GameState; sub: string | null }) {
   if (sub === 'new') return <CreateProduct g={g} />;
+  if (sub === 'portfolio') return <Portfolio g={g} />;
   if (sub === 'ecosystem' || sub?.startsWith('ecosystem:')) return <EcosystemView g={g} sub={sub} />;
   if (sub === 'infra' || sub?.startsWith('infra:')) return <InfraView g={g} sub={sub} />;
   if (sub) {
