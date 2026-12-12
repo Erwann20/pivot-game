@@ -162,3 +162,27 @@ export {
 } from './featureLife';
 export { blurred, featureMood, usagePrecision } from './featureSignals';
 export { reworkRefusal } from './board';
+
+// portfolio: several products, their course, synergies, markets that run out of customers, sale and merge
+export {
+  handlePortfolioCommand,
+  MARKET_STAGE_NAME,
+  marketingSplit,
+  marketView,
+  mergeRefusal,
+  mergeShare,
+  openMarkets,
+  portfolioProducts,
+  portfolioRow,
+  portfolioView,
+  saleOffer,
+  sellRefusal,
+  spreadTeam,
+  STANCE_NAME,
+  STANCE_TEXT,
+  stanceOf,
+  STANCE_WEIGHT,
+  type MarketStage,
+  type MarketView,
+  type PortfolioRow,
+} from './portfolio';

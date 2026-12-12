@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Task, TechCategory } from './types';
+import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Stance, Task, TechCategory } from './types';
 import type { DelegationMode, Reliability, SiteKind, UpgradeKind } from './infraTypes';
 
 export type TeamCommand =
@@ -24,7 +24,10 @@ export type TeamCommand =
   /** names the head of a domain (null: the founder decides again) */
   | { type: 'team/setHead'; domain: Domain; personId: Id | null }
   /** the marketing head's monthly envelope for campaigns, € */
-  | { type: 'team/setMarketingBudget'; amount: number };
+  | { type: 'team/setMarketingBudget'; amount: number }
+  /** portfolio (products/portfolio.ts): spreads developers, designers, supports and marketers among the live
+   *  products, by their course (invest, keep, harvest) and what they need */
+  | { type: 'team/spread' };
 
 export type ProductCommand =
   | { type: 'product/create'; name: string; typeId: Id; stack: Record<TechCategory, Id>; featureIds: Id[]; revenueModel: Id }
@@ -74,7 +77,14 @@ export type ProductCommand =
   | { type: 'product/reworkFeature'; productId: Id; featureId: Id }
   // monetization (systems/monetization): the price itself stays product/setPrice
   /** changes some monetization settings of a product (ad formats, sales of the slots, targeting, tiers, options) */
-  | { type: 'product/setMonetization'; productId: Id; settings: MonetizationSettings };
+  | { type: 'product/setMonetization'; productId: Id; settings: MonetizationSettings }
+  // portfolio (products system, portfolio.ts)
+  /** the product's course in the portfolio: invest, keep, harvest */
+  | { type: 'product/setStance'; productId: Id; stance: Stance }
+  /** sells the product to a buyer of its market (its users go with it) */
+  | { type: 'product/sell'; productId: Id }
+  /** closes the product and brings part of its users into another of the player's products */
+  | { type: 'product/merge'; productId: Id; intoId: Id };
 
 /** the settings of MonetizationState the player chooses (the cached fields are left out) */
 export type MonetizationSettings = Partial<Omit<MonetizationState, 'mood'>>;

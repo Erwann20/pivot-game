@@ -343,7 +343,13 @@ export interface Product {
   money?: MonetizationState;
   /** added by the ecosystem system (platform bricks only): the player's products it is plugged into */
   platform?: PlatformState;
+  /** added by the products system (portfolio.ts): the player's course for this product in the portfolio (invest,
+   *  keep, harvest), read by the heads and by « Répartir l'équipe »; absent = keep */
+  stance?: Stance;
 }
+
+/** a product's course in the portfolio: invest in it, keep it running, or harvest it (portfolio.ts) */
+export type Stance = 'grow' | 'steady' | 'harvest';
 
 /** a platform brick's own state (systems/platforms) */
 export interface PlatformState {

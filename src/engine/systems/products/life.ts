@@ -17,6 +17,7 @@ import { featuresDay } from './featureLife';
 import { monetizationDay } from '../monetization';
 import { OFFER_PLAN_CAP } from '../infra/rules';
 import { infraDelegated } from '../infra/delegation';
+import { portfolioMonth, portfolioUsers } from './portfolio';
 
 export const USER_MILESTONES = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
 /** days between two outage notifications for the same product */
@@ -94,7 +95,9 @@ export function productsDay(s: GameState, ctx: Ctx): void {
     const before = p.users;
     const campaigns = campaignsDay(s, ctx, p);
     if (m) {
-      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct, campaigns.reduce((a, x) => a + x.base, 0));
+      // the portfolio: users of the company's other products who discover this one, the wave of a new market
+      const portfolio = portfolioUsers(s, data, p, m.potential);
+      const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct + portfolio, campaigns.reduce((a, x) => a + x.base, 0));
       p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost - leaving));
       campaignsCredit(s, ctx, p, campaigns, flow.campaign);
       countOutageLoss(p, flow.gain, flow.lost);
@@ -134,6 +137,8 @@ export function productsDay(s: GameState, ctx: Ctx): void {
 }
 
 export function productsMonth(s: GameState, ctx: Ctx): void {
+  // a market that runs out of new customers (before the counters of the month go)
+  portfolioMonth(s, ctx);
   const month = monthIndex(s.clock.day) - 1;
   for (const p of s.products) {
     if (p.stage === 'live' || p.monthRevenue > 0) {

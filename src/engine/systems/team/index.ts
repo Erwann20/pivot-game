@@ -24,6 +24,7 @@ import { teamMonth } from './roles';
 import { arrange, isAbove, isLead, orgChanged, placeNewcomers, releaseTeam } from './org';
 import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
 import { loadChanged } from './load';
+import { spreadTeam } from '../products/portfolio';
 import { orgDay, orgMonth } from './orgLife';
 
 export { freeDesks, officeOf } from './rules';
@@ -116,8 +117,8 @@ export const teamSystem: System = {
   },
 };
 
-type OrgCommand = Extract<TeamCommand, { type: 'team/setLead' | 'team/setReportsTo' | 'team/arrangeOrg' | 'team/setHead' | 'team/setMarketingBudget' }>;
-const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget'].includes(cmd.type);
+type OrgCommand = Extract<TeamCommand, { type: 'team/setLead' | 'team/setReportsTo' | 'team/arrangeOrg' | 'team/setHead' | 'team/setMarketingBudget' | 'team/spread' }>;
+const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread'].includes(cmd.type);
 
 function validTask(s: GameState, data: GameData, task: Task): string | null {
   if ('productId' in task) {
@@ -322,6 +323,12 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       if (!(cmd.amount >= 0) || !Number.isFinite(cmd.amount)) return fail('Indique un montant.');
       ensureOrg(s).marketingBudget = Math.round(cmd.amount);
       return ok('org');
+    }
+    case 'team/spread': {
+      // the portfolio: developers, designers, supports and marketers among the products, by their course
+      const moved = spreadTeam(s);
+      if (moved.length) ctx.log(`Équipe répartie entre les produits : ${moved.length} ${moved.length > 1 ? 'personnes changent' : 'personne change'} de produit`, 'team');
+      return ok(String(moved.length));
     }
   }
 }
