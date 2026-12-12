@@ -10,7 +10,7 @@ import { LineChart, StackBar, thinLabels } from '../common/charts';
 import { founderPerson } from '../common/derive';
 import { LEDGER_LINES, pct } from '../common/labels';
 import { axisMonth, monthTitle } from '../common/time';
-import { Alert, Empty, Header, Icon, Screen, Section, Stepper, useCommand } from '../common/ui';
+import { Alert, Empty, Header, Icon, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
 import { holderColor } from './CapTableScreen';
 
 const PROJECTION_MONTHS = 6;
@@ -207,6 +207,13 @@ function FounderSalary({ g }: { g: GameState }) {
       <span className="k-muted">Ton salaire passe de la trésorerie à ton argent perso, qui compte dans ta fortune.</span>
       {error && <Alert>{error}</Alert>}
       {amount !== current && <Btn onClick={() => run({ type: 'finance/setFounderSalary', amount })}>Passer à {formatMoney(amount)} par mois</Btn>}
+      {/* wealth system: what the personal money can do lives in the « Moi » tab */}
+      <Item onClick={() => store.open('moi', null)} label="Ton argent perso">
+        <div className="pn-grow pn-col" style={{ gap: 1 }}>
+          <b className="pn-name">Ton argent perso : {formatMoney(g.founder.cash)}</b>
+          <span className="k-muted">Train de vie, placements, business angel, prêt à la société, dons</span>
+        </div>
+      </Item>
     </Section>
   );
 }

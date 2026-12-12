@@ -82,7 +82,8 @@ export interface WealthState {
   holdings: Holding[];
   /** per asset class: deviation of its price from the era's trend (random walk, mean-reverting), e.g. 0.05 = +5 % */
   noise: Partial<Record<AssetId, number>>;
-  /** this game's crypto price curve (drawn when crypto opens: booms and busts vary from one game to another) */
+  /** this game's crypto price curve, natural log of the price by year (drawn when crypto opens: booms and busts vary
+   *  from one game to another) */
   crypto?: Curve;
   angels: AngelStake[];
   pitches: AngelPitch[];
