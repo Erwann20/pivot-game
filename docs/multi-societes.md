@@ -9,6 +9,7 @@ Le joueur devient un entrepreneur en série : il crée, confie, revend et recomm
 - Le joueur possède des parts dans une ou plusieurs sociétés. Il en dirige une à la fois : c’est elle qu’on voit dans le bureau et dans les écrans.
 - Un écran « Mes sociétés » liste chaque société avec sa valeur, sa part au capital, son dirigeant, son mandat et sa tendance. On passe de l’une à l’autre en un geste.
 - Toutes les sociétés vivent dans le même monde : même calendrier, mêmes marchés, mêmes concurrents, mêmes crises. Deux sociétés du joueur peuvent même se faire concurrence ou travailler ensemble (ventes croisées, services maison partagés).
+- Chaque société a son équipe à elle. À la création d’une société, le joueur choisit qui le suit depuis une société existante (s’il en a le droit, selon le mandat de son CEO), puis recrute. Dans chaque société, chaque produit a son équipe dédiée : c’est le modèle des équipes nommées (Person.teamId, org.teams).
 - Moteur : l’état passe d’une société unique à une liste de sociétés, avec une société active. Chaque société a ses produits, son équipe, sa trésorerie, ses comptes et son capital. Les anciennes sauvegardes deviennent une liste à une seule société.
 
 ## 2. Recruter son CEO
