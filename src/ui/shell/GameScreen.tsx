@@ -13,6 +13,7 @@ import { Nav } from './Nav';
 import { PanelHost, panelWidth } from './PanelHost';
 import { PersonCard } from './PersonCard';
 import { TimeBar } from './TimeBar';
+import { DecorButton, DecorEditor } from '../panels/decor/DecorEditor';
 import './shell.css';
 
 const CARD_W = 360;
@@ -56,11 +57,16 @@ export default function GameScreen() {
   const vw = useViewportWidth();
   const [hudRef, hudH] = useHeight<HTMLElement>();
   const [sheetRef, sheetH] = useHeight<HTMLElement>();
+  const [decorRef, decorH] = useHeight<HTMLElement>();
   const panelOpen = ui.tab !== 'bureau';
-  const hasCard = ui.tab === 'bureau' && !!ui.selected && (g.people.some((p) => p.id === ui.selected) || g.candidates.some((c) => c.id === ui.selected));
+  // edit mode of the office (identity system, decoration): bureau with sub `decor`
+  const decorating = ui.tab === 'bureau' && ui.sub === 'decor' && g.status === 'playing';
+  const hasCard = ui.tab === 'bureau' && !decorating && !!ui.selected && (g.people.some((p) => p.id === ui.selected) || g.candidates.some((c) => c.id === ui.selected));
   const pw = panelWidth(vw, ui.panelWide > 0);
 
-  const inset = phone ? { right: 0, bottom: hasCard && !panelOpen ? sheetH : 0 } : { right: panelOpen ? pw + 24 : hasCard ? CARD_W + 24 : 0, bottom: 0 };
+  const inset = phone
+    ? { right: 0, bottom: decorating ? decorH : hasCard && !panelOpen ? sheetH : 0 }
+    : { right: panelOpen ? pw + 24 : hasCard || decorating ? CARD_W + 24 : 0, bottom: 0 };
 
   const onSelect = useCallback((id: Id | null) => {
     if (id && store.get().tab !== 'bureau') store.open('bureau');
@@ -119,10 +125,12 @@ export default function GameScreen() {
         <PanelHost phone={phone} />
       </main>
       {hasCard && !panelOpen && <PersonCard ref={sheetRef} phone={phone} />}
-      <FirstDay phone={phone} />
+      {decorating && <DecorEditor ref={decorRef} phone={phone} />}
+      {!panelOpen && !hasCard && !decorating && g.status === 'playing' && <DecorButton phone={phone} />}
+      {!decorating && <FirstDay phone={phone} />}
       <EventDialog />
       <CrisisDialog phone={phone} />
-      <CrisisBanner phone={phone} hidden={panelOpen || hasCard} />
+      <CrisisBanner phone={phone} hidden={panelOpen || hasCard || decorating} />
       <EndScreens />
       <Toaster />
     </div>

@@ -4,13 +4,20 @@ import type { BrandCommand, DecorCommand } from '../../core/identityTypes';
 import type { Command, CommandResult } from '../../core/commands';
 import type { GameState } from '../../core/types';
 import { handleBrandCommand } from './brand';
-import { handleDecorCommand } from './decor';
+import { decorMonth, decorOf, handleDecorCommand } from './decor';
 
 export * from './brand';
 export * from './decor';
 
 export const identitySystem: System = {
   id: 'identity',
+  day(s) {
+    // after a move, the bought furniture goes to the store room of the new office
+    if (s.decor && s.decor.office !== s.company.office) decorOf(s);
+  },
+  month(s, ctx) {
+    decorMonth(s, ctx);
+  },
 };
 
 export function isIdentityCommand(cmd: Command): cmd is BrandCommand | DecorCommand {

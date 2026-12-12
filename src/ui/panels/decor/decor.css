@@ -1,0 +1,29 @@
+/* Edit mode of the office (DecorEditor.tsx): a card (wide screens) or a sheet (phones) over the 3D office. */
+.dc-panel { gap: 10px; }
+.g-sheet.dc-panel { max-height: min(46vh, 380px); }
+.dc-head { display: flex; align-items: center; gap: 10px; }
+.dc-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dc-title b { font-size: 17px; font-weight: 900; }
+.dc-title span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.dc-scroll { min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px 2px; }
+.dc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 16px; background: var(--soft); color: var(--ink); text-align: left; min-height: 44px; }
+.dc-item:disabled { opacity: 0.55; }
+.dc-item:not(:disabled):active { transform: scale(0.98); }
+.dc-name { font-size: 14px; font-weight: 900; }
+.dc-price { font-size: 12px; font-weight: 800; color: var(--accent); }
+.dc-fx { font-size: 12px; font-weight: 700; color: var(--ok); }
+.dc-lock { font-size: 12px; font-weight: 700; color: var(--muted); }
+.dc-empty { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0; }
+.dc-paint { display: flex; flex-direction: column; gap: 8px; }
+.dc-label { font-size: 13px; font-weight: 800; color: var(--muted); }
+.dc-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.dc-swatch { width: 44px; height: 44px; border-radius: 14px; border: 3px solid; box-shadow: var(--shadow); }
+.dc-swatch.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dc-placing { display: flex; flex-direction: column; gap: 8px; }
+.dc-hint { font-size: 13px; font-weight: 700; color: var(--muted); }
+.dc-hint.bad { color: var(--bad); }
+.dc-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dc-row .k-btn { padding: 0 12px; }
+.dc-open { position: absolute; z-index: 9; top: calc(var(--top) + var(--hud-h) + 12px); right: var(--right); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 16px; background: var(--card); color: var(--ink); font-weight: 900; font-size: 14px; box-shadow: var(--shadow); }
+.dc-open.phone { width: 48px; padding: 0; justify-content: center; border-radius: 16px; }
