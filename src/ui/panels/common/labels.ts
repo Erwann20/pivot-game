@@ -80,6 +80,7 @@ export const LEDGER_LINES: { key: string; label: string; pnl: boolean; in: boole
   { key: 'interest', label: 'Intérêts d’emprunt', pnl: true, in: false },
   { key: 'crises', label: 'Crises et imprévus', pnl: true, in: false },
   { key: 'other', label: 'Divers', pnl: true, in: false },
+  { key: 'decor', label: 'Aménagement du bureau', pnl: true, in: false },
   { key: 'structure', label: 'Frais de structure', pnl: true, in: false },
   { key: 'expansion', label: 'Implantations à l’étranger', pnl: true, in: false },
   { key: 'subsidiaries', label: 'Charges des filiales', pnl: true, in: false },

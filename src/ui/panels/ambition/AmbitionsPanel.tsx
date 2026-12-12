@@ -21,6 +21,7 @@ import {
   structureCost,
   type RankRow,
 } from '../../../engine/systems/ambition';
+import { readWealth } from '../../../engine/systems/wealth';
 import { store, useStore } from '../../../game/store';
 import { Bar, Chip } from '../../kit';
 import { pct } from '../common/labels';
@@ -76,7 +77,8 @@ function ObjectiveRow({ g, o }: { g: GameState; o: Objective }) {
   );
 }
 
-export function RankList({ rows }: { rows: RankRow[] }) {
+/** given: what the player gave to good causes (wealth system), shown next to his name */
+export function RankList({ rows, given = 0 }: { rows: RankRow[]; given?: number }) {
   return (
     <div>
       {rows.map((r, i) => (
@@ -86,7 +88,7 @@ export function RankList({ rows }: { rows: RankRow[] }) {
             <span className="am-pos">{r.rank}</span>
             <span className="am-who">
               <b>{r.player ? `${r.name} (toi)` : r.name}</b>
-              <span>{r.company} · {r.trade} · {r.country}</span>
+              <span>{r.company} · {r.trade} · {r.country}{r.player && given > 0 ? ` · ${formatMoney(given)} donnés` : ''}</span>
             </span>
             <span className="am-money">{formatMoney(r.fortune)}</span>
           </div>
@@ -144,7 +146,7 @@ function Overview({ g }: { g: GameState }) {
         <span className="pn-text">
           {above ? <>Il te manque <b>{formatMoney(above.fortune - me.fortune)}</b> pour dépasser {above.name} ({above.company}).</> : <>Tu es la plus grande fortune de la tech.</>}
         </span>
-        <RankList rows={shortRanking(rows)} />
+        <RankList rows={shortRanking(rows)} given={readWealth(g).given} />
         <Item onClick={() => store.open('ambitions', 'ranking')} label="Voir tout le classement">
           <span className="pn-grow pn-name">Tout le classement</span>
         </Item>
@@ -220,8 +222,8 @@ function RankingScreen({ g }: { g: GameState }) {
     <Screen>
       <Header title="Fortunes de la tech" sub={`Le classement au ${formatDate(g.clock.day)}`} onBack={() => store.open('ambitions', null)} />
       <Section>
-        <span className="k-muted">Les plus grandes fortunes de la tech dans le monde, et toi. Ta fortune, c’est ton argent personnel plus la valeur de tes parts : devenir le plus riche, c’est le but du jeu.</span>
-        <RankList rows={rows} />
+        <span className="k-muted">Les plus grandes fortunes de la tech dans le monde, et toi. Ta fortune, c’est ton argent personnel, la valeur de tes parts et ce que tu possèdes à côté (placements, participations, biens) : devenir le plus riche, c’est le but du jeu.</span>
+        <RankList rows={rows} given={readWealth(g).given} />
       </Section>
     </Screen>
   );

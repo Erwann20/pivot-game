@@ -22,6 +22,7 @@ import { Research } from './products/Research';
 import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
 import { InfraView } from './infra/InfraView';
+import { ProductBrandScreen } from './brand/BrandScreens';
 
 export function ProductsView({ g, sub: route, split = false }: { g: GameState; sub: string | null; split?: boolean }) {
   // the old `ecosystem:<id>` is the sheet of that product or service
@@ -43,6 +44,7 @@ export function ProductsView({ g, sub: route, split = false }: { g: GameState; s
     if (product && part === 'campaigns') return <Campaigns g={g} product={product} />;
     if (product && part === 'deals') return <Deals g={g} product={product} />;
     if (product && part === 'money') return <Monetization g={g} product={product} />;
+    if (product && part === 'brand') return <ProductBrandScreen g={g} product={product} />;
     if (product && part === 'feature' && rest.length) return <FeatureSheet g={g} product={product} featureId={rest.join(':')} />;
     if (product) return <ProductSheet g={g} product={product} />;
   }

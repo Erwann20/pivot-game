@@ -10,6 +10,8 @@ import { forgetLead, isLead, leadEffect, orgChanged, releaseTeam } from './org';
 import { DOMAINS, setHead } from './heads';
 import { titleMorale } from './titles';
 import { loadChanged } from './load';
+import { decorEnergy, decorMorale } from '../identity/decor';
+import { lifestyleEnergy, lifestyleMorale } from '../wealth';
 
 /** someone leaves: their people go to the lead above, the domains they headed go back to the founder */
 export function leaveOrg(s: GameState, p: Person): void {
@@ -68,6 +70,14 @@ export function moraleFactors(s: GameState, data: GameData, p: Person): MoraleFa
     add(label, v);
   }
   add(officeOf(s, data).comfort >= 0 ? 'Bureau agréable' : 'Bureau inconfortable', officeOf(s, data).comfort * 250 * (p.founder ? 0.5 : 1));
+  // identity system (decor.ts): what the player put in the office, compared with the office as delivered
+  const decor = decorMorale(s, data);
+  add(decor >= 0 ? 'Bureau bien aménagé' : 'Bureau dégarni', decor);
+  // wealth system: the founder's way of life
+  if (p.founder) {
+    const life = lifestyleMorale(s);
+    add(life >= 0 ? 'Ton train de vie' : 'Tu vis au-dessus de tes moyens', life);
+  }
   const c = s.company;
   if (c.cash < 0) add('La trésorerie est dans le rouge', p.founder ? -15 : -10);
   else if (runwayMonths(s, data) < 3) add('La société manque d’argent', p.founder ? -8 : -5);
@@ -89,7 +99,9 @@ export function moodDay(s: GameState, ctx: Ctx): void {
   for (const p of s.people) {
     if (!hasArrived(s, p)) continue;
     // energy: a night (or a weekend day) of rest, faster when tired
-    p.energy = clamp(p.energy + (weekend ? 12 : 4) + 0.1 * (100 - p.energy), 0, 100);
+    // rest corners and kitchen of the office (decor.ts), the founder's home (wealth)
+    const extra = decorEnergy(s, data) + (p.founder ? lifestyleEnergy(s) : 0);
+    p.energy = clamp(p.energy + (weekend ? 12 : 4) + 0.1 * (100 - p.energy) + extra, 0, 100);
     // morale drifts toward its target
     const before = p.morale;
     const target = moraleTarget(s, data, p);

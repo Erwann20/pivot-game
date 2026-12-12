@@ -8,6 +8,8 @@ import { dayToDate, formatMoney, formatNumber, inCountry } from '../../engine/co
 import { DATA } from '../../engine/data';
 import { store, useStore } from '../../game/store';
 import { Chip, Tile } from '../kit';
+import { brandColor, brandOf } from '../../engine/systems/identity/brand';
+import { LogoMark } from './brand/Logo';
 import { ambitionMarketScreen, CompetitorDeal, GroupLink } from './ambition/GroupScreens';
 import { Donut, Legend } from './common/charts';
 import { competitionLevel, country, initial, marketPotential, productType, sharesOf, typeGroups, typeState } from './common/derive';
@@ -67,7 +69,12 @@ function MarketOverview({ g }: { g: GameState }) {
   const competitors = g.competitors.filter((c) => c.typeId === type.id).sort((a, b) => Number(b.alive) - Number(a.alive) || b.users - a.users);
   const present = g.products.some((p) => p.typeId === type.id && p.stage !== 'closed');
   let pi = 0;
-  const color = (s: { player: boolean; color: string }) => (s.player ? PLAYER_COLORS[pi++ % PLAYER_COLORS.length] : s.color);
+  // identity system: the player's products take their brand colour
+  const color = (s: { id: string; player: boolean; color: string }) => (s.player ? (g.products.some((p) => p.id === s.id) ? brandColor(g, s.id) : PLAYER_COLORS[pi++ % PLAYER_COLORS.length]) : s.color);
+  const logoOf = (id: string) => {
+    const b = g.products.some((p) => p.id === id) ? brandOf(g, id) : null;
+    return b ? <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 6 }}><LogoMark spec={b.logo} size={18} /></span> : null;
+  };
   const slices = shares.map((s) => ({ id: s.id, label: s.name, value: s.users, color: color(s) }));
   const mine = shares.filter((s) => s.player).reduce((a, s) => a + s.share, 0);
   return (
@@ -92,7 +99,7 @@ function MarketOverview({ g }: { g: GameState }) {
                   <div key={s.id} className="k-between" style={{ fontSize: 13, fontWeight: 700 }}>
                     <span className="pn-ellipsis">
                       <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: slices[i].color, marginRight: 6 }} />
-                      {s.player ? <b>{s.name} (toi)</b> : s.name}
+                      {s.player ? <b>{logoOf(s.id)}{s.name} (toi)</b> : s.name}
                     </span>
                     <span className="pn-num">{pct(Math.round(s.share * 100))}</span>
                   </div>

@@ -27,6 +27,9 @@ export function OfficeScreen({ g }: { g: GameState }) {
           <Chip tone={free ? undefined : 'warn'}>{free} libre{free > 1 ? 's' : ''}</Chip>
           <Chip>{formatMoney(officeRent(g, current.rent))} par mois</Chip>
         </div>
+        {/* identity system (decoration): furniture, decoration and colours, placed in the 3D office */}
+        <Btn onClick={() => store.open('bureau', 'decor')}>Aménager le bureau</Btn>
+        <span className="k-muted">Plantes, canapé, baby-foot, cuisine, tableaux, couleurs : un peu de moral, d’énergie et d’attrait pour les candidats. Tes meubles te suivent quand tu déménages.</span>
       </Section>
       <Section title="Déménager">
         <div className="pn-gap" role="radiogroup" aria-label="Bureaux">

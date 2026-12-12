@@ -1,0 +1,18 @@
+/* Identity screens (logos): previews, pickers, swatches */
+.br-preview { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.br-sizes { display: flex; align-items: flex-end; gap: 12px; }
+.br-word { display: inline-flex; align-items: center; min-width: 0; }
+.br-word > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+.br-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.br-grid.fonts { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.br-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border-radius: 14px; background: #fff; border: 2px solid var(--line); color: var(--ink); font-size: 12px; min-height: 44px; }
+.br-pick.on { border-color: var(--accent); background: var(--soft); }
+.br-pick:focus-visible, .br-swatch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.br-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.br-swatch { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(40, 30, 70, 0.15); box-shadow: inset 0 0 0 3px #fff; }
+.br-swatch.on { border: 3px solid var(--accent); }
+.br-swatch:disabled { opacity: 0.25; }
+.br-designer { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.br-logo-btn { padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; }
+.br-logo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

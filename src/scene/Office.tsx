@@ -18,15 +18,21 @@ const MUGS = [P.mug, '#ff9db0', '#ffcf4a', '#8ed8ff', '#a6e36e'];
 
 // ——— static meshes ———
 
+/** colours of the walls and the floor chosen by the player (decoration), absent = the office's own */
+export interface RoomPaint { wall?: string; trim?: string; floor?: string; floorLine?: string }
+
 const ROOMS = new Map<string, THREE.BufferGeometry>();
-function roomGeometry(layout: Layout) {
-  let g = ROOMS.get(layout.id);
+function roomGeometry(layout: Layout, paint: RoomPaint) {
+  const key = `${layout.id}|${layout.desks.length}|${paint.wall ?? ''}|${paint.floor ?? ''}`;
+  let g = ROOMS.get(key);
   if (!g) {
     const b = new Builder();
-    if (layout.desks.length > 8) lightDetail(() => layout.build(b));
-    else layout.build(b);
+    const room = { ...layout.room, ...Object.fromEntries(Object.entries(paint).filter(([, v]) => v)) };
+    const painted = { ...layout, room };
+    if (layout.desks.length > 8) lightDetail(() => layout.build.call(painted, b));
+    else layout.build.call(painted, b);
     g = b.build();
-    ROOMS.set(layout.id, g);
+    ROOMS.set(key, g);
   }
   return g;
 }
@@ -37,8 +43,8 @@ function Static({ geometry, own }: { geometry: THREE.BufferGeometry; own: boolea
   return <primitive object={mesh} />;
 }
 
-export function Room({ layout }: { layout: Layout }) {
-  return <Static geometry={roomGeometry(layout)} own={false} />;
+export function Room({ layout, paint = {} }: { layout: Layout; paint?: RoomPaint }) {
+  return <Static geometry={roomGeometry(layout, paint)} own={false} />;
 }
 
 /** desks, chairs and computers (or cartons on free desks), rebuilt only when a desk gets or loses its owner */

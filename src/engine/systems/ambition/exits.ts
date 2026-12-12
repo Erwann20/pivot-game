@@ -6,6 +6,7 @@ import type { GameData, GameState } from '../../core/types';
 import { clamp, dateToDay, FOUNDER_ID, formatDay, formatMoney } from '../../core/util';
 import { fortune, founderShare, monthlyRevenue, totalShares, valuation } from '../finance/selectors';
 import { investorClimate } from '../finance';
+import { personalAssets, settleFounderLoan } from '../wealth';
 import { companyMetrics, stageIndex, STAGE_DEFS } from './stages';
 import { giants, playerRank, ranking, type RivalDef } from './rivals';
 
@@ -115,6 +116,8 @@ export function completeSale(s: GameState, ctx: Ctx, a: AmbitionState, o: Buyout
   const proceeds = Math.round(founderProceeds(s, net));
   o.status = 'accepted';
   s.founder.cash += proceeds;
+  // wealth system: the buyer pays back the founder's current account
+  s.founder.cash += settleFounderLoan(s);
   const name = s.company.name;
   ctx.news({ title: `${o.buyer} rachète ${name}`, body: `${o.buyer} met la main sur ${name} pour ${formatMoney(o.price)}.`, effect: reason === 'ousted' ? 'Vendue par son conseil d’administration.' : 'Une sortie qui fait parler.', tag: 'company' });
   ctx.log(reason === 'ousted' ? `Le conseil vend ${name} à ${o.buyer} : tu touches ${formatMoney(proceeds)}` : `${name} est vendue à ${o.buyer} : tu touches ${formatMoney(proceeds)}`, 'milestone');
@@ -164,7 +167,8 @@ function giantEnters(s: GameState, ctx: Ctx, a: AmbitionState): void {
 /** the career ends: a summary is kept, the game stops */
 export function endCareer(s: GameState, ctx: Ctx, a: AmbitionState, reason: CareerEndReason, extra: Partial<CareerEnd> = {}): void {
   if (a.end) return;
-  const f = reason === 'sold' || reason === 'ousted' ? s.founder.cash : reason === 'bankrupt' ? s.founder.cash : fortune(s, ctx.data);
+  // wealth system: what the founder owns besides his cash (investments, stakes, home...) stays his
+  const f = reason === 'sold' || reason === 'ousted' || reason === 'bankrupt' ? s.founder.cash + personalAssets(s, ctx.data) : fortune(s, ctx.data);
   a.end = { reason, day: s.clock.day, fortune: Math.round(f), stage: a.stage, rank: playerRank(s, ctx.data, f), ...extra };
   if (reason === 'era') {
     ctx.log('Fin de l’époque jouable : bilan de ta carrière', 'milestone');

@@ -7,6 +7,7 @@ import { opsCoverage } from './ops';
 import { platformEffects } from '../platforms/effects';
 import { moneyArpu, moneyEffects } from '../monetization/effects';
 import { expansionReach } from '../ambition/expansion';
+import { brandConversion } from '../identity/brand';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -205,7 +206,8 @@ export function productActor(s: GameState, data: GameData, p: Product): Actor {
     audience: type ? featureAudience(type, p) : 0,
     satisfaction: p.ops?.satisfaction,
     awareness: p.ops?.awareness ?? 0,
-    conversion: (1 + REDESIGN_CONVERSION * (p.redesign ?? 0)) * pf.conversion * (1 - SLOW_CONVERSION * slowdown(p)),
+    // identity system (brand.ts): a strong identity converts better, a failed one worse
+    conversion: (1 + REDESIGN_CONVERSION * (p.redesign ?? 0)) * pf.conversion * (1 - SLOW_CONVERSION * slowdown(p)) * brandConversion(p),
     marketingReturn: BASIC_MARKETING,
   };
 }

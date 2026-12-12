@@ -7,13 +7,15 @@ import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, MenuButton, ScreenHelp, Seg, Tile, toast, type MenuGroup } from '../../kit';
+import { ProductLogo } from '../brand/Logo';
+import { ProductBrandCard } from '../brand/BrandScreens';
 import { AssignPicker } from '../common/AssignPicker';
 import { offerFull } from '../../../engine/systems/infra';
 import { hostLabel } from '../infra/shared';
 import { LineChart, thinLabels } from '../common/charts';
 import { activeCampaigns, boardCards, capacity, cardMode, cardStarted, cardTitle, cardWork, contractRevenue, featureLevel, hasRole, leadChance, managerOf, MAX_LEVEL, openLeads, pipelineValue, queues, remainingOf, type QueueView } from '../../../engine/systems/products';
 import { isBrick } from '../../../engine/systems/platforms/rules';
-import { productColor, coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, personColor, productType, revenueModel, shortName, taskLabel, techName, userGrowth, workersOn } from '../common/derive';
+import { coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, personColor, productType, revenueModel, shortName, taskLabel, techName, userGrowth, workersOn } from '../common/derive';
 import { pct, plural, ROLE_HIRE, ROLE_LABEL } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
@@ -32,7 +34,7 @@ export function ProductSheet({ g, product: p, back = true }: { g: GameState; pro
   const service = isBrick(p);
   return (
     <Screen>
-      <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<Tile letter={initial(p.name)} color={productColor(g, p)} size={44} />} />
+      <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<button className="br-logo-btn" onClick={() => store.open('produits', `${p.id}:brand`)} aria-label={`Logo et identité de ${p.name}`}><ProductLogo g={g} p={p} size={44} /></button>} />
       <ScreenHelp id="fiche-produit" title="La fiche d’un produit">
         Tout ce qui concerne ce produit au même endroit : qui travaille dessus (change leur tâche d’un clic), pourquoi ses revenus bougent, ses fonctionnalités à améliorer, ses services et ses serveurs.
       </ScreenHelp>
@@ -48,6 +50,7 @@ export function ProductSheet({ g, product: p, back = true }: { g: GameState; pro
       <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
       {p.stage !== 'closed' && <QualityCard g={g} product={p} />}
       {p.stage !== 'closed' && !service && <MoneyCard product={p} />}
+      {p.stage !== 'closed' && !service && <ProductBrandCard g={g} product={p} />}
       {p.stage !== 'closed' && !service && <ServicesCard g={g} product={p} />}
       {p.stage !== 'closed' && <InfraCard product={p} />}
       {p.stage !== 'closed' && <CloseCard product={p} />}

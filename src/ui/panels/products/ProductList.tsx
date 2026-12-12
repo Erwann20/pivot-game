@@ -5,9 +5,10 @@ import type { GameState, Product } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
 import { isBrick } from '../../../engine/systems/platforms/rules';
 import { store } from '../../../game/store';
-import { Btn, Chip, MenuButton, ScreenHelp, Tile, type MenuGroup } from '../../kit';
-import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType, shortName, workersOn } from '../common/derive';
+import { Btn, Chip, MenuButton, ScreenHelp, type MenuGroup } from '../../kit';
+import { featureProgress, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType, shortName, workersOn } from '../common/derive';
 import { plural } from '../common/labels';
+import { ProductLogo } from '../brand/Logo';
 import { Empty, Header, Icon, Screen, Section } from '../common/ui';
 import { brickValue } from '../ecosystem/value';
 import './products.css';
@@ -82,7 +83,7 @@ function ProductRow({ g, p, on }: { g: GameState; p: Product; on: boolean }) {
   return (
     <div className={`pd-row ${on ? 'on' : ''} ${p.stage === 'closed' ? 'closed' : ''}`}>
       <button className="pd-main" onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`} aria-current={on || undefined}>
-        <Tile letter={initial(p.name)} color={productColor(g, p)} size={40} />
+        <ProductLogo g={g} p={p} size={40} />
         <span className="pn-col pn-min0 pn-grow" style={{ gap: 2 }}>
           <span className="k-between" style={{ gap: 8 }}>
             <b className="pn-ellipsis pd-name">{p.name}</b>

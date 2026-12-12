@@ -15,8 +15,9 @@ import { brickContribution, platformEffects } from '../../../engine/systems/plat
 import { brickShare, clientLeadChance, cutReputation, inquiryChance, leaveChance, INQUIRY_DAYS } from '../../../engine/systems/platforms/clients';
 import { brickAudience, brickCreateBlock, brickDef, brickPower, bricksOf, familyOf, isBrick, outsideFamilies, PROVIDER_FAMILIES, PROVIDER_ROLE, servedBy, thirdParty, type ProviderFamily } from '../../../engine/systems/platforms/rules';
 import { store } from '../../../game/store';
-import { Btn, Chip, Concept, ScreenHelp, Tile, useIsPhone } from '../../kit';
-import { initial, LIFE_LABEL, lifeStage, productColor, productType } from '../common/derive';
+import { Btn, Chip, Concept, ScreenHelp, useIsPhone } from '../../kit';
+import { LIFE_LABEL, lifeStage, productType } from '../common/derive';
+import { ProductLogo } from '../brand/Logo';
 import { formatCount, inDays, pct, plural, ROLE_HIRE } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Item, Screen, Section, Stat, useCommand } from '../common/ui';
 import { effectChips, levelPhrase, levelText } from './labels';
@@ -147,7 +148,7 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
         <div className="eco-col left">
           {products.map((p, i) => (
             <button key={p.id} className="eco-node" style={{ top: y(i, products.length) - 24 }} onClick={() => open(p.id)} aria-label={`Ouvrir ${p.name}`}>
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={32} />
+              <ProductLogo g={g} p={p} size={32} />
               <span className="pn-ellipsis">{p.name}</span>
             </button>
           ))}
@@ -316,7 +317,7 @@ function Links({ g, b }: { g: GameState; b: Product }) {
         return (
           <div key={p.id} className="k-between">
             <button className="k-row pn-min0 eco-link" onClick={() => open(p.id)} aria-label={`Ouvrir ${p.name}`}>
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={36} />
+              <ProductLogo g={g} p={p} size={36} />
               <span className="pn-col pn-min0" style={{ gap: 0 }}>
                 <span className="pn-name pn-ellipsis">{p.name}</span>
                 <span className="k-muted pn-ellipsis">{on && v ? `${perMonth(v)} grâce à lui` : `${formatNumber(p.users)} utilisateurs`}</span>

@@ -4,6 +4,7 @@ import type { GameData, GameState, Ledger, Person } from '../../core/types';
 import { dateToDay, FOUNDER_ID, monthIndex, yearOf } from '../../core/util';
 import { officeOf } from '../team/rules';
 import { monthlyMarketing, monthlyServerCost } from '../products';
+import { founderLoan, personalAssets } from '../wealth';
 
 /** ledger lines that are cash movements, not income or costs */
 export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay',
@@ -129,7 +130,8 @@ export function valuation(s: GameState, _data: GameData): number {
   const ipo = s.ambition?.ipo;
   if (ipo?.status === 'listed') return Math.max(0, ipo.price * totalShares(s));
   const c = s.company;
-  const netCash = c.cash - outstandingDebt(s);
+  // wealth system: the founder's current account is a debt of the company too (it is counted in his fortune)
+  const netCash = c.cash - outstandingDebt(s) - founderLoan(s);
   const growth = Math.max(-0.3, Math.min(1.5, revenueGrowth(s) * 10));
   // ambition system: the company's course (specialist leader, diversified group) moves the multiple
   const ops = monthlyRevenue(s) * 12 * revenueMultiple(s.clock.day) * (1 + growth) * (s.ambition?.valueMul ?? 1);
@@ -138,9 +140,10 @@ export function valuation(s: GameState, _data: GameData): number {
   return Math.max(0, ops + Math.max(0, netCash), floor, netCash);
 }
 
-/** founder's fortune: personal cash + value of the shares (+ later: assets - debts) */
+/** founder's fortune: personal cash + value of the shares + personal assets (wealth system: investments, stakes,
+ *  home and car, current account lent to the company) */
 export function fortune(s: GameState, data: GameData): number {
-  return s.founder.cash + founderShare(s) * valuation(s, data);
+  return s.founder.cash + founderShare(s) * valuation(s, data) + personalAssets(s, data);
 }
 
 /** month index of today */

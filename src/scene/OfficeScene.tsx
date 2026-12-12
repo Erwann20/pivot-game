@@ -14,6 +14,9 @@ import { eveningOf, Lights } from './Lights';
 import { ActorView, Cat, Desks, DeskView, Room, Screens } from './Office';
 import { officeView, type Actor } from './people';
 import { ServerRoom } from './serverRoom';
+import { BrandSigns } from './brandSign';
+import { DecorEditLayer, DecorItems } from './decor';
+import { FLOOR_COLORS, readDecor, WALL_COLORS } from '../engine/systems/identity/decor';
 import './scene.css';
 
 export interface OfficeSceneProps {
@@ -51,6 +54,13 @@ export default function OfficeScene({ selected, onSelect, inset, onRecruit, onCa
   const layout = layoutFor(officeId, deskCount);
   // recomputed at every store change (one per game hour at most): cheap, and the 3D parts below are memoised
   const view = g ? officeView(g, DATA, layout, deskCount) : { actors: [], desks: [] };
+  // decoration (identity system): furniture in place, colours, edit mode (bureau, sub `decor`)
+  const decor = g ? readDecor(g) : null;
+  const items = decor?.items ?? [];
+  const wall = WALL_COLORS.find((c) => c.id === decor?.wall);
+  const floor = FLOOR_COLORS.find((c) => c.id === decor?.floor);
+  const paint = useMemo(() => ({ wall: wall?.wall, trim: wall?.trim, floor: floor?.floor, floorLine: floor?.line }), [wall, floor]);
+  const editing = ui.tab === 'bureau' && ui.sub === 'decor';
   const hour = g?.clock.hour ?? 14;
   const evening = eveningOf(hour);
 
@@ -74,12 +84,15 @@ export default function OfficeScene({ selected, onSelect, inset, onRecruit, onCa
       >
         <LabelsCtx.Provider value={labels}>
           <Lights hour={hour} layout={layout} shadowSize={SHADOW_SIZE} />
-          <Room layout={layout} />
+          <Room layout={layout} paint={paint} />
+          <DecorItems layout={layout} items={items} />
+          {editing && <DecorEditLayer layout={layout} items={items} />}
           <Desks layout={layout} desks={view.desks} />
           <Screens layout={layout} desks={view.desks} />
           <Cat layout={layout} />
           <ServerRoom layout={layout} />
-          {view.desks.map((d) => (
+          <BrandSigns layout={layout} />
+          {!editing && view.desks.map((d) => (
             <DeskView key={`${layout.id}:${d.index}`} desk={d} selected={!!d.owner && d.owner === selected} detail={detail} onSelect={onSelect} onRecruit={onRecruit} />
           ))}
           {view.actors.map((a) => (

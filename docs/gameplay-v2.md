@@ -164,6 +164,28 @@ Code : `src/engine/systems/crises/garage.ts` et les objectifs courts de `src/eng
 - **Objectifs courts** : tant qu’on est au garage, des objectifs de 3 à 5 mois remplacent ceux de fin d’année. Ils visent le double des utilisateurs, le double des ventes, un mois dans le vert ou une première recrue.
 - **Le fondateur seul plafonne toujours** : rien dans ces moments ne remplace une équipe (test « seul contre équipe »).
 
+## 10. Argent perso, identité et bureau
+
+Code : `src/engine/systems/wealth/` (état `GameState.wealth`) et `src/engine/systems/identity/` (`brand.ts`, `decor.ts`, état `Product.brand`, `Company.brand`, `GameState.decor`). Ces champs sont absents des anciennes sauvegardes : ils sont créés à la première action, et leur absence vaut « rien de spécial ».
+
+- **Argent perso** (onglet Moi, lien depuis Finances). L’argent du fondateur (`founder.cash`) suit ses propres règles, hors du grand livre de la société.
+  - Train de vie : logement (loué ou acheté, frais d’achat et de revente), voiture qui perd de la valeur, voyages. Effets sur l’énergie et le moral du fondateur. Trop de luxe quand la société manque d’argent coûte de la réputation et le moral de l’équipe.
+  - Placements : livret, actions, immobilier, crypto (à partir de 2009). Les krachs sont datés (2000-2002, 2008, 2020, 2022) ; la courbe de la crypto est tirée pour chaque partie. Les placements protègent une fortune, ils ne remplacent pas une société qui marche (vérifié par `pnpm sim`, rapport `balance-report-wealth.txt`).
+  - Business angel : des dossiers arrivent ; la plupart échouent, quelques-uns sont rachetés ou entrent en Bourse.
+  - Remettre de l’argent dans la société : apport en compte courant (sans intérêt, perdu en cas de faillite, remboursé à la vente) ou augmentation de capital.
+  - Philanthropie : dons ponctuels ou fondation, montant affiché dans le classement.
+  - Tout compte dans la fortune et donc dans le classement.
+- **Identité** :
+  - Chaque produit et la société ont un logo (forme, signe, couleur, police) que le joueur peut changer.
+  - Une refonte confiée à un designer donne une note qui dépend de son talent et de son moral. La note joue sur la conversion et la notoriété ; une refonte ratée fait perdre de la notoriété.
+  - Le logo apparaît dans les listes, les fiches, le marché, les actualités et sur l’enseigne du bureau 3D.
+- **Bureau** (bouton « Aménager » dans le bureau 3D, `bureau decor`) :
+  - Grille de 50 cm : poser, tourner, déplacer, ranger des objets. Les objets se posent au sol ou contre un mur, jamais sur un poste ni dans un passage.
+  - Couleur des murs et du sol.
+  - Environ vingt objets, débloqués par époque et par taille de locaux, avec un prix et parfois un entretien mensuel (ligne « Aménagement du bureau »).
+  - Effets légers sur le moral, la récupération d’énergie et l’attrait pour les candidats, plafonnés (moral +6, énergie +2 par nuit, +8 points d’acceptation), et divisés par la taille de l’équipe.
+  - Le mobilier livré avec chaque local sert de référence : le garder ne change rien, le ranger fait baisser le moral. Au déménagement, ce qui a été acheté part en réserve.
+
 ## Ordre de développement
 
 1. Métiers (en cours).

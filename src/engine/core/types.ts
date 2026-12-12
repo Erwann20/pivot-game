@@ -5,6 +5,8 @@
 import type { HostState, InfraState } from './infraTypes';
 import type { CrisesState } from './crisisTypes';
 import type { AmbitionState } from './ambitionTypes';
+import type { WealthState } from './wealthTypes';
+import type { Brand, DecorState } from './identityTypes';
 
 export type Id = string;
 
@@ -60,7 +62,9 @@ export type Task =
   /** team system (roles): the founder leads the company (investors, partners, press, senior hires); founder only */
   | { kind: 'lead' }
   /** infra: installs, repairs, upgrades and maintains the machines, moves the products between hosts */
-  | { kind: 'infra' };
+  | { kind: 'infra' }
+  /** identity system (brand.ts): a designer redesigns the identity of a product (target: Product id) or of the company ('company') */
+  | { kind: 'brand'; target: Id };
 
 export interface Person {
   id: Id;
@@ -354,6 +358,8 @@ export interface Product {
   money?: MonetizationState;
   /** added by the ecosystem system (platform bricks only): the player's products it is plugged into */
   platform?: PlatformState;
+  /** added by the identity system (brand.ts): logo, brand colour, quality of the identity; absent = generated from the name */
+  brand?: Brand;
 }
 
 /** a platform brick's own state (systems/platforms) */
@@ -562,6 +568,8 @@ export interface Company {
   lastPostMoney: number | null;
   /** consecutive month closes with negative cash */
   negativeMonths: number;
+  /** added by the identity system (brand.ts): the company's logo; absent = generated from the name */
+  brand?: Brand;
 }
 
 export interface Founder {
@@ -714,6 +722,10 @@ export interface GameState {
   /** added by the team system (organisation, org.ts): heads of domain, their decisions, the founder's load alerts;
    *  absent in older saves */
   org?: OrgState;
+  /** added by the wealth system: the founder's way of life, investments, stakes, current account, gifts; absent in older saves */
+  wealth?: WealthState;
+  /** added by the identity system (decor.ts): furniture and colours of the office; absent = the office as delivered */
+  decor?: DecorState;
   /** added by the messages system: facts of the running month folded into its summary instead of notices; absent in
    *  older saves */
   digest?: Digest;
