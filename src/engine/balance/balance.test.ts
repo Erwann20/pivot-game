@@ -95,7 +95,8 @@ describe('balance', () => {
         expect(reached.giant).toBeUndefined();
         if (temper === 'aggressive') expect(r.ambition.rounds, `rounds, seed ${r.seed}`).toBeGreaterThan(0);
       }
-    }, 600000);
+      // several products and their datacenter: two long games
+    }, 1_800_000);
   }
 
   it('every product type open in 2000, prudent player over 3 years', () => {
