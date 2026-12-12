@@ -23,6 +23,14 @@ function ambitious(): GameState {
   a.markets.push({ country: 'be', day: g.clock.day - 50, monthly: 15_000, setup: 120_000 });
   const c = g.competitors[0];
   if (c) a.subsidiaries.push({ competitorId: c.id, boughtDay: g.clock.day - 40, price: 500_000, mode: 'grow', baseMarketing: 3000, revenue: 20_000, costs: 15_000 });
+  // big projects, money placed and paid out, a mature market
+  a.projects = [
+    { id: 'pj1', defId: 'lab', startDay: g.clock.day - 200, readyDay: g.clock.day - 80, status: 'done', spent: 900_000, monthly: 80_000, strength: 1, untilDay: null, outcome: ['Lancé.', 'Le laboratoire ouvre avec une belle équipe.'] },
+    { id: 'pj2', defId: 'brand-tv', startDay: g.clock.day - 10, readyDay: g.clock.day + 35, status: 'running', spent: 900_000, monthly: 0, strength: 0, untilDay: null, outcome: ['Lancé.'] },
+  ];
+  a.treasury = { placed: 2_000_000, pending: { amount: 500_000, day: g.clock.day + 12 }, earned: 18_000 };
+  a.payouts = [{ kind: 'dividend', day: g.clock.day - 100, amount: 300_000, founder: 150_000 }];
+  if (c) a.endgame = { mature: { [c.typeId]: g.clock.day - 500 }, told: {}, antitrustUntil: g.clock.day + 200, lost: { mature: 12_000, shift: 3000 } };
   return g;
 }
 
@@ -32,8 +40,8 @@ describe('ambition screens render', () => {
       const g = make();
       const competitor = g.competitors[0]?.id ?? 'x';
       const list: [string, React.ReactElement][] = [
-        ...[null, 'stages', 'ranking', 'career'].map((sub) => [`ambitions ${sub}`, <AmbitionsView g={g} sub={sub} />] as [string, React.ReactElement]),
-        ...['rounds', 'board', 'ipo', 'exit', 'buyout:bo1', 'funding'].map((sub) => [`finances ${sub}`, <FinancesView g={g} sub={sub} />] as [string, React.ReactElement]),
+        ...[null, 'stages', 'ranking', 'career', 'projects', 'pressure'].map((sub) => [`ambitions ${sub}`, <AmbitionsView g={g} sub={sub} />] as [string, React.ReactElement]),
+        ...['rounds', 'board', 'ipo', 'exit', 'buyout:bo1', 'funding', 'payout', null].map((sub) => [`finances ${sub}`, <FinancesView g={g} sub={sub} />] as [string, React.ReactElement]),
         ...['group', `buy:${competitor}`, `competitor:${competitor}`, null].map((sub) => [`marche ${sub}`, <MarketView g={g} sub={sub} />] as [string, React.ReactElement]),
       ];
       for (const [label, el] of list) {
@@ -43,6 +51,13 @@ describe('ambition screens render', () => {
       }
     });
   }
+
+  it('shows the big projects, what threatens a giant and the money of the company', () => {
+    const g = ambitious();
+    expect(renderToStaticMarkup(<AmbitionsView g={g} sub="projects" />)).toContain('Laboratoire de recherche');
+    expect(renderToStaticMarkup(<AmbitionsView g={g} sub="pressure" />)).toContain('Rachats interdits');
+    expect(renderToStaticMarkup(<FinancesView g={g} sub="payout" />)).toContain('Placer la trésorerie');
+  });
 
   it('shows the stage, the objectives and the ranking', () => {
     const g = ambitious();

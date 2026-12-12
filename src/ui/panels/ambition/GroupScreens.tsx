@@ -12,6 +12,7 @@ import {
   countryCost,
   countryRefusal,
   countryWeight,
+  integrationOdds,
   FOREIGN_SHARE,
   MAX_COUNTRY_WEIGHT,
   MERGE_DEBT,
@@ -181,6 +182,7 @@ export function BuyScreen({ g, competitor: c }: { g: GameState; competitor: Comp
   const refusal = acquisitionRefusal(g, DATA, a, c, pay, mode);
   const shares = sharesFor(g, DATA, price);
   const keep = a.strategy === 'diversify' ? MERGE_KEEP.diversify : MERGE_KEEP.base;
+  const odds = integrationOdds(g, DATA, a, c);
   const buy = async () => {
     const yes = await confirmDialog({ title: `Racheter ${c.name} ?`, body: `${formatMoney(price)} ${pay === 'cash' ? 'payés comptant' : `payés en actions (${Math.round(shares.stake * 1000) / 10} % de ta société)`}.`, ok: 'Racheter' });
     if (yes) run({ type: 'finance/acquire', competitorId: c.id, pay, mode }, () => store.open('marche', 'group'));
@@ -212,6 +214,11 @@ export function BuyScreen({ g, competitor: c }: { g: GameState; competitor: Comp
           <span className="pn-text">{c.name} devient une filiale : elle garde ses utilisateurs et sa marque, ses revenus et ses coûts s’ajoutent aux tiens. Une nouvelle activité pour ton groupe.</span>
         )}
       </Section>
+      {odds.big && (
+        <Section title="Intégration">
+          <span className="pn-text">Une grosse acquisition pour ta taille : {Math.round(odds.failed * 100)} % de risque que l’intégration tourne mal (utilisateurs perdus, départs, moral en berne), {Math.round(odds.rough * 100)} % qu’elle soit laborieuse. Un groupe diversifié et des managers réduisent le risque.</span>
+        </Section>
+      )}
       {refusal ? <Alert>{refusal}</Alert> : <Btn kind="primary" onClick={buy}>Racheter pour {formatMoney(price)}</Btn>}
       {error && <Alert>{error}</Alert>}
     </Screen>
@@ -250,6 +257,12 @@ export function GroupLink({ g }: { g: GameState }) {
           <div className="pn-grow pn-col" style={{ gap: 1 }}>
             <b className="pn-name">Groupe et international</b>
             <span className="k-muted">{bits.length ? bits.join(' · ') : atLeast(a, 'scaleup') ? 'Racheter, ouvrir un pays, choisir ton cap.' : 'Rachats et pays étrangers dès l’étape Scale-up.'}</span>
+          </div>
+        </Item>
+        <Item onClick={() => store.open('ambitions', 'pressure')} label="Tes marchés et ce qui les menace">
+          <div className="pn-grow pn-col" style={{ gap: 1 }}>
+            <b className="pn-name">Tes marchés et ce qui les menace</b>
+            <span className="k-muted">Maturité, ruptures technologiques, autorités de la concurrence</span>
           </div>
         </Item>
       </div>

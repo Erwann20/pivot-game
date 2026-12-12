@@ -10,6 +10,7 @@ import { monthlyCosts, monthlyRevenue } from '../finance/selectors';
 import { addAwareness, ensureOps } from '../products/ops';
 import { daysInMonth, revenuePerUser } from '../products/rules';
 import { isBrick } from '../platforms/rules';
+import { placedCash } from '../ambition/perks';
 
 // ——— state ———
 
@@ -64,21 +65,31 @@ export function crisisPace(s: GameState): Pace {
   const users = s.products.reduce((a, p) => a + (p.stage === 'live' ? p.users : 0), 0);
   const tier: Pace['tier'] = staff >= 9 || users >= 150_000 ? 2 : staff >= 3 || users >= CRISIS_USERS ? 1 : 0;
   const hard = s.difficulty === 'hard';
-  const gap = [Infinity, 45, 34][tier] * (hard ? 0.8 : 1);
-  const chance = [0, 1 / 30, 1 / 24][tier] * (hard ? 1.3 : 1);
+  // ambition system: a scale-up and beyond have more to lose, and more people watching (AmbitionState.exposure)
+  const x = sizeExposure(s);
+  const gap = ([Infinity, 45, 34][tier] * (hard ? 0.8 : 1)) / x;
+  const chance = [0, 1 / 30, 1 / 24][tier] * (hard ? 1.3 : 1) * Math.min(1.6, x);
   return { tier, gap: Math.round(gap), chance };
 }
 
-/** what a month weighs for this company, € (stakes of the crises follow it): the revenue, or half the costs */
+/** exposure of the company to the crises from its stage (ambition system), never below 1: the small companies keep the
+ *  pace of the crises they always had */
+export function sizeExposure(s: GameState): number {
+  return Math.max(1, s.ambition?.exposure ?? 1);
+}
+
+/** what a month weighs for this company, € (stakes of the crises follow it): the revenue, or half the costs; a big
+ *  company's crises cost more (its exposure) */
 export function monthScale(s: GameState, data: GameData): number {
-  return Math.max(2500, monthlyRevenue(s), monthlyCosts(s, data) * 0.5);
+  return Math.max(2500, monthlyRevenue(s), monthlyCosts(s, data) * 0.5) * sizeExposure(s);
 }
 
 /** under two months of costs in cash, the game does not pile a blow on top: only good surprises may come */
 export const SHORT_RUNWAY_MONTHS = 2;
 
 export function shortRunway(s: GameState, data: GameData): boolean {
-  return s.company.cash < monthlyCosts(s, data) * SHORT_RUNWAY_MONTHS;
+  // money placed by the company (ambition system) is still a cushion
+  return s.company.cash + placedCash(s) < monthlyCosts(s, data) * SHORT_RUNWAY_MONTHS;
 }
 
 /** a round amount for the cards: 100 € steps under 10 000 €, then 500 €, 5 000 €, 50 000 € */

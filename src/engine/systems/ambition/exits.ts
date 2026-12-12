@@ -136,9 +136,14 @@ export function rejectOffer(s: GameState, ctx: Ctx, a: AmbitionState, o: BuyoutO
 
 /** monthly, for groups and giants: a giant may decide to attack the main market on its own (rumour three months ahead) */
 export function giantsMonth(s: GameState, ctx: Ctx, a: AmbitionState): void {
-  if (stageIndex(a.stage) < stageIndex('group') || a.threat) return;
-  if (!ctx.rng.chance(a.stage === 'giant' ? 0.04 : 0.025)) return;
+  if (a.threat) return;
   const main = companyMetrics(s).main;
+  // a group or a giant, or a scale-up that dominates a big market: the giants want its users (more often the bigger
+  // and the more dominant it is)
+  const leader = !!main && main.share >= 0.5 && stageIndex(a.stage) >= stageIndex('scaleup') && companyMetrics(s).users >= 1_000_000;
+  if (stageIndex(a.stage) < stageIndex('group') && !leader) return;
+  const base = a.stage === 'giant' ? 0.04 : a.stage === 'group' ? 0.025 : 0.02;
+  if (!ctx.rng.chance(base * Math.max(1, a.exposure) * (1 + (main?.share ?? 0)))) return;
   const list = giants(s);
   if (!main || !list.length) return;
   const buyer = ctx.rng.pick(list);

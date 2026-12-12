@@ -17,7 +17,9 @@ export const CPA_TREND: Curve = [[2000, 1.5], [2005, 2.4], [2010, 3.8], [2020, 6
 /** marketing budget (€ / month) where returns start to fall */
 export const MARKETING_KNEE = 20000;
 /** revenue per user multiplier by year (online advertising and payment mature) */
-export const ARPU_TREND: Curve = [[2000, 1], [2002, 1.4], [2004, 2.2], [2006, 3.2], [2010, 4.5], [2020, 6]];
+// unchanged until 2003 (the start of the game keeps its balance); from 2003 the rise is slower (end-game balancing:
+// the revenue of 2004-2005 no longer explodes)
+export const ARPU_TREND: Curve = [[2000, 1], [2002, 1.4], [2003, 1.8], [2005, 2.2], [2007, 2.8], [2010, 3.6], [2020, 5]];
 /** users brought by one point of sales work (prospecting) */
 export const SALES_USERS = 5;
 /** return of the basic advertising budget (no marketer, no campaign) compared with a steered campaign at the era's cost */

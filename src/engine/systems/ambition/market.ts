@@ -8,6 +8,7 @@ import { clamp, FOUNDER_ID, formatDay, formatMoney, monthIndex } from '../../cor
 import { investorClimate, sellNewShares, transferShares } from '../finance';
 import { ledgerRevenue, monthlyRevenue, outstandingDebt, revenueGrowth, revenueMultiple, totalShares } from '../finance/selectors';
 import { atLeast } from './stages';
+import { placedCash } from './perks';
 
 /** monthly revenue a company needs to be listed, € (about 10 M€ a year) */
 export const IPO_REVENUE = 800_000;
@@ -32,7 +33,7 @@ export const IPO_CLIMATE = 0.6;
 export function fundamentalValue(s: GameState): number {
   const revenue = monthlyRevenue(s);
   const growth = clamp(revenueGrowth(s) * 10, -0.4, 1.5);
-  const netCash = s.company.cash - outstandingDebt(s);
+  const netCash = s.company.cash + placedCash(s) - outstandingDebt(s);
   const mood = Math.sqrt(Math.max(0.3, investorClimate(s.clock.day)));
   return Math.max(0, revenue * 12 * revenueMultiple(s.clock.day) * (1 + growth) * (s.ambition?.valueMul ?? 1) * mood + Math.max(0, netCash));
 }

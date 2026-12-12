@@ -26,6 +26,11 @@ export function freshAmbition(s: GameState): AmbitionState {
     threat: null,
     end: null,
     marks: {},
+    projects: [],
+    treasury: { placed: 0, pending: null, earned: 0 },
+    payouts: [],
+    endgame: { mature: {}, told: {}, antitrustUntil: null, lost: { mature: 0, shift: 0 } },
+    integrations: [],
   };
 }
 

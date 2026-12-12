@@ -15,6 +15,9 @@ import { acceptSheet, answerRound, boardMonth, boardPressure, requestRound } fro
 import { ipoRefusal, saleRefusal, sellShares, startIpo, stockDay, stockMonth } from './market';
 import { buyoutMonth, completeSale, endCareer, exitsDay, giantsMonth, rejectOffer, seekRefusal } from './exits';
 import { acquire, acquisitionRefusal, countryRefusal, groupMonth, openCountry, refreshCourse, strategyRefusal, subsidiariesDay, subsidiaryAction, STRATEGY_INFO } from './group';
+import { projectDef, projectRefusal, projectsDay, projectsMonth, startProject, stopProject } from './projects';
+import { buyBack, payDividend, payoutRefusal, placeCash, placeRefusal, treasuryDay, treasuryMonth, withdrawCash, withdrawRefusal } from './payouts';
+import { pressureDay, pressureMonth } from './pressure';
 
 export { ambitionOf, readAmbition } from './state';
 export * from './stages';
@@ -25,6 +28,10 @@ export * from './market';
 export * from './exits';
 export * from './group';
 export * from './expansion';
+export * from './projects';
+export * from './payouts';
+export * from './pressure';
+export * from './perks';
 
 /** reaches every stage whose conditions are met (one at a time, in order) */
 function climb(s: GameState, ctx: Ctx, a: AmbitionState): void {
@@ -64,6 +71,10 @@ export const ambitionSystem: System = {
     stockDay(s, ctx, a);
     a.pressure = boardPressure(s, a);
     exitsDay(s, ctx, a);
+    // big company spending, placed money, the pressure of the end of the game
+    projectsDay(s, ctx, a);
+    treasuryDay(s, ctx, a);
+    pressureDay(s, ctx, a);
   },
   month(s, ctx) {
     const a = ambitionOf(s);
@@ -78,6 +89,9 @@ export const ambitionSystem: System = {
     stockMonth(s, ctx, a);
     buyoutMonth(s, ctx, a);
     giantsMonth(s, ctx, a);
+    projectsMonth(s, ctx, a);
+    treasuryMonth(s, ctx, a);
+    pressureMonth(s, ctx, a);
   },
 };
 
@@ -95,6 +109,11 @@ const AMBITION_TYPES = new Set<string>([
   'finance/openCountry',
   'finance/closeCountry',
   'finance/setStrategy',
+  'finance/startProject',
+  'finance/stopProject',
+  'finance/payout',
+  'finance/placeCash',
+  'finance/withdrawCash',
 ]);
 
 export function isAmbitionCommand(cmd: Command): cmd is AmbitionCommand {
@@ -199,6 +218,40 @@ export function handleAmbitionCommand(s: GameState, ctx: Ctx, cmd: AmbitionComma
       a.strategyDay = s.clock.day;
       refreshCourse(s, a);
       ctx.log(`Nouveau cap : ${STRATEGY_INFO[cmd.strategy].name}`, 'milestone');
+      return ok();
+    }
+    case 'finance/startProject': {
+      const def = projectDef(cmd.projectId);
+      const why = projectRefusal(s, data, a, def);
+      if (why) return fail(why);
+      return ok(startProject(s, ctx, a, def!).id);
+    }
+    case 'finance/stopProject': {
+      const run = (a.projects ?? []).find((r) => r.id === cmd.runId);
+      if (!run) return fail('Ce projet n’existe pas.');
+      const why = stopProject(s, ctx, run);
+      return why ? fail(why) : ok(run.id);
+    }
+    case 'finance/payout': {
+      const amount = Math.round(cmd.amount);
+      const why = payoutRefusal(s, data, a, cmd.kind, amount);
+      if (why) return fail(why);
+      if (cmd.kind === 'dividend') payDividend(s, ctx, a, amount);
+      else buyBack(s, ctx, a, amount);
+      return ok();
+    }
+    case 'finance/placeCash': {
+      const amount = Math.round(cmd.amount);
+      const why = placeRefusal(s, data, a, amount);
+      if (why) return fail(why);
+      placeCash(s, ctx, a, amount);
+      return ok();
+    }
+    case 'finance/withdrawCash': {
+      const amount = Math.round(cmd.amount);
+      const why = withdrawRefusal(a, amount);
+      if (why) return fail(why);
+      withdrawCash(s, ctx, a, amount);
       return ok();
     }
   }

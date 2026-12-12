@@ -7,6 +7,7 @@ import { opsCoverage } from './ops';
 import { platformEffects } from '../platforms/effects';
 import { moneyArpu, moneyEffects } from '../monetization/effects';
 import { expansionReach } from '../ambition/expansion';
+import { projectArpu } from '../ambition/perks';
 
 /** server capacity added by each performance level done on the product board (+25 % of the base each) */
 export const PERF_CAPACITY = 0.25;
@@ -101,7 +102,8 @@ export function revenuePerUser(s: GameState, data: GameData, p: Product, day = s
   const model = revenueModel(data, p.revenueModel);
   if (!model) return 0;
   // monetization settings (ad formats, sales of the slots, tiers, options): 1 with the defaults
-  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu) * moneyArpu(s, data, p);
+  // ambition system: the technology bets won (mobile, AI) add a little for good (ambition/perks.ts)
+  return model.arpu * priceFactorOf(model, p.price) * arpuTrend(day) * adsClimate(model.id, day) * countryArpu(s, data) * (1 + inventionEffects(data, p, s.lab).arpu) * moneyArpu(s, data, p) * (1 + projectArpu(s));
 }
 
 /** monthly revenue of the signed contracts running on a day, € (sales pipeline, see deals.ts) */

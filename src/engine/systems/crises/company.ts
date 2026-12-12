@@ -9,6 +9,7 @@ import { monthlyPayroll, monthlyRevenue } from '../finance/selectors';
 import { resign } from '../team/mood';
 import { handleInfraCommand, machineDef, machineName, machinesOnSale } from '../infra';
 import { isBrick } from '../platforms/rules';
+import { lobbyFactor } from '../ambition/perks';
 import {
   averageEnergy, averageMorale, crisesOf, employees, liveProducts, money, monthScale, pct, response, roundMoney, techLabel, techPeople, users, type CrisisDef,
 } from './rules';
@@ -510,7 +511,8 @@ export const COMPANY_CRISES: CrisisDef[] = [
       const gdpr = yearOf(s.clock.day) >= GDPR_YEAR;
       const M = monthScale(s, ctx.data);
       const group = ctx.rng.pick(PRIVACY_GROUPS);
-      const fine = gdpr ? roundMoney(clamp(M * 1.2, 20_000, 30_000_000)) : roundMoney(clamp(M * 0.3, 3000, 1_000_000));
+      // ambition system: lobbying softens the fines (projects.ts)
+      const fine = roundMoney((gdpr ? clamp(M * 1.2, 20_000, 30_000_000) : clamp(M * 0.3, 3000, 1_000_000)) * lobbyFactor(s).fine);
       const comply = roundMoney(clamp(M * 0.1, 1000, 500_000));
       const settle = roundMoney(fine * 0.35);
       const lawyers = roundMoney(clamp(M * 0.05, 1000, 200_000));

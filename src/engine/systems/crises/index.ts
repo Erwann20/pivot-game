@@ -12,10 +12,12 @@ import { COMPANY_CRISES } from './company';
 import { CRASH_CRISES, GOOD_SURPRISES } from './good';
 import { RIVAL_CRISES } from './rivals';
 import {
-  crisisById, crisesOf, crisisDay, crisisPace, effectsDay, effectsHour, EVENT_GAP, GRACE_DAYS, JOURNAL_MAX, LAST_EVENT, makeKit, MAX_OPEN, openCrises, shortRunway, type CrisisDef,
+  crisisById, crisesOf, crisisDay, crisisPace, effectsDay, effectsHour, EVENT_GAP, GRACE_DAYS, JOURNAL_MAX, LAST_EVENT, makeKit, MAX_OPEN, openCrises, shortRunway, sizeExposure, type CrisisDef,
 } from './rules';
+import { SIZE_CRISES } from './size';
+import { lobbyFactor, patentShield } from '../ambition/perks';
 
-export const CRISES: CrisisDef[] = [...COMPANY_CRISES, ...RIVAL_CRISES, ...GOOD_SURPRISES, ...CRASH_CRISES];
+export const CRISES: CrisisDef[] = [...COMPANY_CRISES, ...RIVAL_CRISES, ...GOOD_SURPRISES, ...CRASH_CRISES, ...SIZE_CRISES];
 
 const BY_ID = new Map(CRISES.map((d) => [d.id, d]));
 
@@ -51,10 +53,23 @@ export function eligibleCrises(s: GameState, data: GameData): { def: CrisisDef; 
     if (def.window) continue;
     const last = fired[def.id];
     if (last !== undefined && s.clock.day - last < def.cooldown) continue;
-    const weight = def.weight(s, data);
+    const weight = def.weight(s, data) * sizeWeight(s, def.id);
     if (weight > 0) out.push({ def, weight });
   }
   return out;
+}
+
+/** crises that grow with the size of the company (ambition system): the regulators and the class actions watch the
+ *  big ones most (lobbying calms them), the patent trolls aim at the rich (a patent bank deters them), the press and the
+ *  incidents follow the size. The good surprises do not. */
+const REGULATORS = new Set(['privacy', 'antitrust', 'class-action']);
+const SCRUTINY = new Set(['leak', 'outage', 'buzz', 'investigation']);
+export function sizeWeight(s: GameState, id: string): number {
+  const x = sizeExposure(s);
+  if (REGULATORS.has(id)) return x * x * lobbyFactor(s).weight;
+  if (id === 'patent') return x * patentShield(s);
+  if (SCRUTINY.has(id)) return x;
+  return 1;
 }
 
 /** first launch of the company's products, or null */
@@ -215,5 +230,5 @@ export function isCrisisCommand(cmd: { type: string }): cmd is CrisisCommand {
   return cmd.type === 'world/respond' || cmd.type === 'world/crisisLater';
 }
 
-export { crisisPace, crisesOf, crisisById, daysLeft, effectsOf, monthScale, openCrises, type CrisisDef, type Pace } from './rules';
+export { crisisPace, crisesOf, crisisById, daysLeft, effectsOf, monthScale, openCrises, sizeExposure, type CrisisDef, type Pace } from './rules';
 export { leakRisk, outageRisk } from './company';

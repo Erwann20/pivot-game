@@ -12,6 +12,7 @@ import { LEDGER_LINES, pct } from '../common/labels';
 import { axisMonth, monthTitle } from '../common/time';
 import { Alert, Empty, Header, Icon, Screen, Section, Stepper, useCommand } from '../common/ui';
 import { holderColor } from './CapTableScreen';
+import { PayoutLink } from '../ambition/ProjectScreens';
 
 const PROJECTION_MONTHS = 6;
 
@@ -31,7 +32,8 @@ export function monthlyNet(g: GameState): number | null {
   const runway = runwayMonths(g, DATA);
   if (Number.isFinite(runway) && runway > 0) return -g.company.cash / runway;
   const last = g.company.months[g.company.months.length - 1];
-  if (last) return ledgerResult(last);
+  // the start of a big project and the yearly corporate tax are one-off: they do not set the pace
+  if (last) return ledgerResult(last) + (last.lines.projects ?? 0) + (last.lines.tax ?? 0);
   const costs = monthlyCosts(g, DATA);
   return costs ? -costs : null;
 }
@@ -54,6 +56,7 @@ export function FinanceOverview({ g }: { g: GameState }) {
       <CashCard g={g} />
       <Accounts g={g} />
       <CapitalCard g={g} />
+      <PayoutLink g={g} />
       <Loans g={g} />
       <FounderSalary g={g} />
     </Screen>

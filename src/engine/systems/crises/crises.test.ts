@@ -96,6 +96,22 @@ function richGame(seed = 7, day = dateToDay(2019, 3, 4)): GameState {
   return s;
 }
 
+/** the rich company grown into a group: a dominant product used by millions, funds at the board losing patience (the
+ *  crises of the big companies, size.ts) */
+function bigGame(): GameState {
+  const s = richGame();
+  const a = ambitionOf(s);
+  a.stage = 'group';
+  a.exposure = 1.2;
+  a.pressure = 0.6;
+  a.board = { seats: 2, confidence: 30, target: null, misses: 1, saleDay: null, frozenUntil: null, stakes: [], rounds: 1 };
+  s.products[0].users = 2_000_000;
+  s.products[0].ops!.satisfaction = 50;
+  return s;
+}
+
+const SIZE_IDS = new Set(['antitrust', 'class-action', 'activist']);
+
 function open(s: GameState, id: string): Crisis {
   const c = openCrisis(s, makeCtx(s, DATA), crisisDef(id)!);
   if (!c) throw new Error(`${id} did not open`);
@@ -108,7 +124,7 @@ describe('crises catalogue', () => {
   it('can build every crisis and apply every answer, the fallback included', () => {
     expect(isBrick({ typeId: 'pf-ad-server' })).toBe(true);
     for (const def of CRISES) {
-      const base = richGame();
+      const base = SIZE_IDS.has(def.id) ? bigGame() : richGame();
       expect(def.weight(base, DATA), def.id).toBeGreaterThan(0);
       const opened = structuredClone(base);
       const c = open(opened, def.id);
