@@ -67,10 +67,64 @@ export function closeLedger(s: GameState, ctx: Ctx): Ledger {
   return closed;
 }
 
+// ——— corporate tax ———
+
+/** reduced rate of the small companies, up to this profit (France, from 2002) */
+export const TAX_SMALL = { upTo: 38_120, rate: 0.15 };
+
+/** normal rate of the corporate tax by year */
+export function taxRate(year: number): number {
+  return year < 2020 ? 0.333 : year < 2022 ? 0.28 : 0.25;
+}
+
+/** tax on a year's taxable profit, € */
+export function taxOn(profit: number, year: number): number {
+  if (profit <= 0) return 0;
+  const small = Math.min(profit, TAX_SMALL.upTo);
+  return Math.round(small * TAX_SMALL.rate + (profit - small) * taxRate(year));
+}
+
+/** profit of each closed calendar year before tax, and what is taxable once the past losses are carried forward */
+export function taxableYears(s: GameState): { year: number; profit: number; taxable: number; carried: number }[] {
+  const byYear = new Map<number, number>();
+  for (const l of s.company.months) {
+    const y = 2000 + Math.floor(l.month / 12);
+    byYear.set(y, (byYear.get(y) ?? 0) + ledgerRevenue(l) - ledgerCosts(l) + (l.lines.tax ?? 0));
+  }
+  const out: { year: number; profit: number; taxable: number; carried: number }[] = [];
+  let carry = 0;
+  for (const [year, profit] of [...byYear.entries()].sort((a, b) => a[0] - b[0])) {
+    const base = profit - carry;
+    carry = base < 0 ? -base : 0;
+    out.push({ year, profit, taxable: Math.max(0, base), carried: carry });
+  }
+  return out;
+}
+
+/** first year whose profit is taxed (paid in May 2003): the first years of a young company stay untaxed, as with the
+ *  French « jeune entreprise innovante » status, and the early game is left as it was */
+export const FIRST_TAXED_YEAR = 2002;
+
+/** on the 1st of May: the corporate tax on last year's profit, past losses deducted (at most the cash there is) */
+export function payCorporateTax(s: GameState, ctx: Ctx): void {
+  const month = s.company.current.month;
+  if (month % 12 !== 3) return;
+  const year = 2000 + Math.floor(month / 12) - 1;
+  if (year < FIRST_TAXED_YEAR) return;
+  const row = taxableYears(s).find((x) => x.year === year);
+  // a year only partly lived by this company (founded during it) counts as well; a year not closed yet does not
+  if (!row || row.taxable <= 0) return;
+  const tax = Math.min(taxOn(row.taxable, year), Math.max(0, Math.round(s.company.cash)));
+  if (tax <= 0) return;
+  ctx.book('tax', tax);
+  ctx.notify(`Impôt sur les sociétés pour ${year} : ${formatMoney(tax)} sur ${formatMoney(row.taxable)} de bénéfice imposable.`, 'money', { tab: 'finances' });
+}
+
 /** the month close (first thing on the 1st): costs, closing, cash alerts, bankruptcy */
 export function closeMonth(s: GameState, ctx: Ctx): void {
   if (s.status !== 'playing') return;
   bookMonthlyCosts(s, ctx);
+  payCorporateTax(s, ctx);
   const c = s.company;
   c.negativeMonths = c.cash < 0 ? c.negativeMonths + 1 : 0;
   // the month's summary (sales, costs, the company's cash) is written by the messages system once every system closed

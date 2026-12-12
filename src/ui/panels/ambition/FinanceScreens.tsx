@@ -36,6 +36,7 @@ import { pct } from '../common/labels';
 import { axisMonth } from '../common/time';
 import { Alert, Empty, Header, Item, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
 import './ambition.css';
+import { PayoutScreen } from './ProjectScreens';
 
 const sharePct = (v: number) => pct(Math.round(v * 1000) / 10, 1);
 const back = () => store.open('finances', 'funding');
@@ -349,6 +350,7 @@ export function ambitionFinanceScreen(g: GameState, sub: string | null) {
   if (sub === 'board') return <BoardScreen g={g} />;
   if (sub === 'ipo') return <IpoScreen g={g} />;
   if (sub === 'exit') return <ExitScreen g={g} />;
+  if (sub === 'payout') return <PayoutScreen g={g} />;
   if (sub?.startsWith('buyout:')) {
     const o = readAmbition(g).buyouts.find((x) => x.id === sub.slice(7));
     if (o) return <BuyoutScreen g={g} offer={o} />;

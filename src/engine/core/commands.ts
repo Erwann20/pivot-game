@@ -173,7 +173,15 @@ export type AmbitionCommand =
   | { type: 'finance/openCountry'; country: Id }
   | { type: 'finance/closeCountry'; country: Id }
   /** the company's course: specialist of its market, diversified group, or neither */
-  | { type: 'finance/setStrategy'; strategy: 'none' | 'focus' | 'diversify' };
+  | { type: 'finance/setStrategy'; strategy: 'none' | 'focus' | 'diversify' }
+  /** big company spending (ambition/projects.ts): starts a project of the catalogue, or stops a running one */
+  | { type: 'finance/startProject'; projectId: string }
+  | { type: 'finance/stopProject'; runId: Id }
+  /** company money to the shareholders: a dividend, or a buyback of the other shareholders' shares (ambition/payouts.ts) */
+  | { type: 'finance/payout'; kind: 'dividend' | 'buyback'; amount: number }
+  /** places company money at the era's rate, or asks it back (it comes back in 30 days) */
+  | { type: 'finance/placeCash'; amount: number }
+  | { type: 'finance/withdrawCash'; amount: number };
 
 export type Command = TeamCommand | ProductCommand | FinanceCommand | WorldCommand | InfraCommand | CrisisCommand | AmbitionCommand
   /** the founder's personal money (systems/wealth), logos (systems/identity/brand.ts), office decoration (systems/identity/decor.ts) */

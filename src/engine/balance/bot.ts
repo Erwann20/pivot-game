@@ -34,6 +34,7 @@ import { botCrises, crisisSummary, type CrisisSummary } from './crisisBot';
 import { crisesOf } from '../systems/crises';
 import { ambitionBotDay, ambitionTeam, GROWTH_ROLES, type AmbitionTemper } from './ambitionBot';
 import { ambitionOf } from '../systems/ambition';
+import { corporateBotDay, type CorporateTemper } from './corporateBot';
 
 /** salary the bot expects to pay a new hire (confirmed developer, press ad), € per month */
 const HIRE_SALARY = 2700;
@@ -169,6 +170,9 @@ export interface BotOptions {
   ambition?: AmbitionTemper;
   /** ambition decisions taken (command types), filled when given */
   decisions?: string[];
+  /** big company spending (corporateBot.ts): projects, payouts and placed money. Default: the strategy's temper for
+   *  prudent and aggressive players (false turns it off, to measure without it) */
+  corporate?: CorporateTemper | false;
 }
 
 /** the team strategies hire as fast as the aggressive player and spend like it (same pace, different roles) */
@@ -456,6 +460,9 @@ export function botDay(s: GameState, strategy: Strategy, data: GameData = DATA, 
   // last resort before a negative close: the founder's own savings
   if (careful && runwayMonths(s, data) < 1 && s.founder.cash >= 1000) run(s, { type: 'finance/invest', amount: Math.min(s.founder.cash, 10000) }, data);
   if (opts.ambition) ambitionBotDay(s, data, opts.ambition, opts.decisions);
+  // big company spending, once a month
+  const corporate = opts.corporate ?? opts.ambition ?? (strategy === 'aggressive' ? 'aggressive' : strategy === 'prudent' || strategy === 'inventor' ? 'prudent' : false);
+  if (corporate) corporateBotDay(s, data, corporate, opts.decisions);
 }
 
 export interface BotReport {
@@ -483,20 +490,25 @@ export interface BotReport {
   crises: CrisisSummary;
   /** ambition: day each stage was reached, decisions taken, objectives done, end of the career */
   ambition: { reached: Partial<Record<string, number>>; decisions: string[]; objectives: number; end: string | null; listed: boolean; rounds: number; countries: number; subsidiaries: number };
+  /** money out of the company by ledger line, summed over each year's closed months (one record per year) */
+  spend: Record<string, number>[];
 }
 
 /** plays `years` years with a strategy and returns one line per year */
 export function playBot(strategy: Strategy, seed: number, years = 5, data: GameData = DATA, product: BotProduct = BOT_PRODUCT, opts: BotOptions = {}): BotReport {
   const s = newGame({ ...BOT_SETUP, seed, difficulty: opts.difficulty ?? BOT_SETUP.difficulty }, data);
-  if (opts.ambition && !opts.decisions) opts = { ...opts, decisions: [] };
+  if (!opts.decisions) opts = { ...opts, decisions: [] };
   if (opts.noCrises) crisesOf(s).flags.calm = 1e9;
   const rows: BotReport['rows'] = [];
   const months: BotReport['months'] = [];
   let hireDay: number | null = null;
   const paces = { careful: 0, fast: 0, won: 0, lost: 0 };
   const loads: number[] = [];
+  const spend: Record<string, number>[] = [];
   let seen = s.notices[0]?.id;
   for (let y = 0; y < years && s.status === 'playing'; y++) {
+    const year: Record<string, number> = {};
+    spend.push(year);
     for (let d = 0; d < 365 && s.status === 'playing'; d++) {
       botDay(s, strategy, data, product, opts);
       const closed = s.company.months.length;
@@ -512,6 +524,7 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
       if (s.company.months.length > closed) {
         const p = s.products[0];
         const m = s.company.months[s.company.months.length - 1];
+        for (const [k, v] of Object.entries(m.lines)) if (k !== 'revenue') year[k] = Math.round((year[k] ?? 0) + v);
         months.push({ month: m.month, users: p?.users ?? 0, revenue: Math.round(m.lines.revenue ?? 0), cash: Math.round(s.company.cash), quality: Math.round(p?.quality ?? 0), satisfaction: Math.round(p?.ops?.satisfaction ?? 0), tickets: Math.round(p?.ops?.tickets ?? 0), bugs: Math.round(p?.bugs ?? 0) });
       }
     }
@@ -530,7 +543,7 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   paces.fast = rushed.get(s)?.size ?? 0;
   const a = ambitionOf(s);
   const ambition = { reached: { ...a.reached }, decisions: opts.decisions ?? [], objectives: a.past.filter((o) => o.status === 'done').length, end: a.end?.reason ?? null, listed: a.ipo?.status === 'listed', rounds: a.board?.rounds ?? 0, countries: a.markets.length, subsidiaries: a.subsidiaries.length };
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s), ambition };
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s), ambition, spend };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;

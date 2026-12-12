@@ -211,4 +211,77 @@ export interface AmbitionState {
   end: CareerEnd | null;
   /** memory of the notices (key -> day) */
   marks: Record<string, number>;
+  /** big company spending (projects.ts): research lab, brand campaigns, headquarters, lobbying, technology bets,
+   *  patent bank. Absent in older saves (filled by ambitionOf). */
+  projects?: ProjectRun[];
+  /** money the company placed (payouts.ts): earns the era's rate, comes back with a notice */
+  treasury?: TreasuryState;
+  /** dividends and share buybacks done, newest first (12 at most) */
+  payouts?: PayoutRecord[];
+  /** the pressure of a big company (pressure.ts): markets that mature, technology shifts, antitrust */
+  endgame?: EndgameState;
+  /** integrations of the big acquisitions, newest first (8 at most) */
+  integrations?: IntegrationRecord[];
+}
+
+// ——— big company spending (systems/ambition/projects.ts) ———
+
+/** a big project of the company: bought once (or run for a while), with an uncertain result and a lasting effect */
+export interface ProjectRun {
+  id: Id;
+  /** ProjectDef id */
+  defId: string;
+  startDay: number;
+  /** the result is known (or the effect starts) on this day */
+  readyDay: number;
+  status: 'running' | 'done' | 'failed' | 'stopped';
+  /** money paid so far for it, € (once and every month) */
+  spent: number;
+  /** € each month while it lasts (0 = none) */
+  monthly: number;
+  /** strength of the result, drawn when it is known (0 = failed, 1 = as announced, more = better than hoped) */
+  strength: number;
+  /** the lasting effect ends on this day (null = for good, or while the monthly cost is paid) */
+  untilDay: number | null;
+  /** what happened, one sentence per step, oldest first */
+  outcome: string[];
+}
+
+export interface TreasuryState {
+  /** money placed, € */
+  placed: number;
+  /** a withdrawal on its way: the money comes back on this day */
+  pending: { amount: number; day: number } | null;
+  /** interest earned so far, € */
+  earned: number;
+}
+
+export interface PayoutRecord {
+  kind: 'dividend' | 'buyback';
+  day: number;
+  /** money that left the company, € */
+  amount: number;
+  /** the founder's part after tax (dividend), or his share of the company after the buyback */
+  founder: number;
+}
+
+/** a technology shift or a mature market, as the game tracks it */
+export interface EndgameState {
+  /** product type id -> first day its market was found saturated (the decline starts a year later) */
+  mature: Record<Id, number>;
+  /** disruption id -> day it was announced in the news */
+  told: Record<string, number>;
+  /** acquisitions frozen until this day by an antitrust decision (null = free) */
+  antitrustUntil: number | null;
+  /** users lost to the decline of mature markets and to the shifts, since the start (for the interface) */
+  lost: { mature: number; shift: number };
+}
+
+/** how the integration of a big acquisition went */
+export interface IntegrationRecord {
+  name: string;
+  day: number;
+  result: 'smooth' | 'rough' | 'failed';
+  /** users lost because of it */
+  users: number;
 }

@@ -52,6 +52,8 @@ export function acquisitionRefusal(s: GameState, data: GameData, a: AmbitionStat
   if (isOwned(s, c.id)) return `${c.name} est déjà ta filiale.`;
   if (a.board?.frozenUntil && a.board.frozenUntil > s.clock.day) return `Ton conseil gèle les rachats jusqu’au ${formatDay(a.board.frozenUntil)}.`;
   if (a.board?.saleDay) return 'Ton conseil a décidé de vendre la société.';
+  const frozen = a.endgame?.antitrustUntil;
+  if (frozen && frozen > s.clock.day) return `L’autorité de la concurrence t’interdit tout rachat jusqu’au ${formatDay(frozen)}.`;
   const price = acquisitionPrice(s, data, c);
   const value = valuation(s, data);
   const cap = STAGE_DEFS[a.stage].acquisitionCap;
@@ -85,9 +87,52 @@ function merge(s: GameState, a: AmbitionState, c: Competitor, p: Product): numbe
   return users;
 }
 
+// ——— integration of a big acquisition ———
+
+/** an acquisition weighs this share of the buyer's value or more: its integration may go wrong */
+export const BIG_DEAL = 0.15;
+
+/** chances that the integration goes badly (rough) or fails, from the size of the deal, the course and the management */
+export function integrationOdds(s: GameState, data: GameData, a: AmbitionState, c: Competitor): { rough: number; failed: number; big: boolean } {
+  const ratio = acquisitionPrice(s, data, c) / Math.max(1, valuation(s, data));
+  if (ratio < BIG_DEAL) return { rough: 0, failed: 0, big: false };
+  const managers = s.people.filter((p) => p.hiredDay <= s.clock.day && (p.role === 'manager' || p.lead)).length;
+  const failed = Math.max(0.05, Math.min(0.4, 0.1 + 0.25 * Math.min(1, ratio) - (a.strategy === 'diversify' ? 0.07 : 0) - Math.min(0.06, managers * 0.015)));
+  return { rough: 0.25, failed, big: true };
+}
+
+/** draws how the integration goes and applies it: users lost, debt, morale. Returns a sentence (empty when smooth) */
+function integrate(s: GameState, ctx: Ctx, a: AmbitionState, c: Competitor, mode: 'merge' | 'keep', odds: ReturnType<typeof integrationOdds>, p: Product | null): string {
+  if (!odds.big) return '';
+  const r = ctx.rng.next();
+  const result: 'smooth' | 'rough' | 'failed' = r < odds.failed ? 'failed' : r < odds.failed + odds.rough ? 'rough' : 'smooth';
+  let lost = 0;
+  if (result !== 'smooth') {
+    const share = result === 'failed' ? 0.3 : 0.12;
+    if (mode === 'merge' && p) {
+      lost = Math.round(p.users * share * 0.5);
+      p.users -= lost;
+      p.debt = Math.min(100, p.debt + (result === 'failed' ? 12 : 5));
+    } else {
+      lost = Math.round(c.users * share);
+      c.users -= lost;
+      c.quality = Math.max(20, c.quality - (result === 'failed' ? 12 : 5));
+    }
+    if (result === 'failed') for (const x of s.people) if (!x.founder) x.morale = Math.max(0, x.morale - 8);
+  }
+  (a.integrations ??= []).unshift({ name: c.name, day: s.clock.day, result, users: lost });
+  if (a.integrations.length > 8) a.integrations.length = 8;
+  if (result === 'smooth') return ' L’intégration se passe bien.';
+  return result === 'failed'
+    ? ` L’intégration tourne mal : cultures qui s’opposent, départs en série, ${formatNumber(lost)} utilisateurs perdus et le moral de l’équipe en berne.`
+    : ` L’intégration est laborieuse : ${formatNumber(lost)} utilisateurs perdus en route.`;
+}
+
 export function acquire(s: GameState, ctx: Ctx, a: AmbitionState, c: Competitor, pay: 'cash' | 'shares', mode: 'merge' | 'keep'): void {
   const data = ctx.data;
   const price = acquisitionPrice(s, data, c);
+  // drawn before the deal changes the company's value
+  const odds = integrationOdds(s, data, a, c);
   if (pay === 'cash') ctx.book('acquisitions', price);
   else issueShares(s, { id: `seller-${c.id}`, name: `Anciens actionnaires de ${c.name}`, kind: 'fund' }, sharesFor(s, data, price).shares);
   const name = s.company.name;
@@ -95,13 +140,13 @@ export function acquire(s: GameState, ctx: Ctx, a: AmbitionState, c: Competitor,
   if (mode === 'merge') {
     const p = mergeTarget(s, c.typeId)!;
     const users = merge(s, a, c, p);
-    text = `${name} rachète ${c.name} pour ${formatMoney(price)} et l’intègre à ${p.name} : ${formatNumber(users)} utilisateurs passent chez toi.`;
+    text = `${name} rachète ${c.name} pour ${formatMoney(price)} et l’intègre à ${p.name} : ${formatNumber(users)} utilisateurs passent chez toi.` + integrate(s, ctx, a, c, mode, odds, p);
   } else {
     a.subsidiaries.push({ competitorId: c.id, boughtDay: s.clock.day, price, mode: 'steady', baseMarketing: Math.max(500, c.marketing) });
     c.cash = SUB_CASH;
     c.lastMove = `racheté par ${name}`;
     c.lastMoveDay = s.clock.day;
-    text = `${name} rachète ${c.name} pour ${formatMoney(price)} et en fait une filiale.`;
+    text = `${name} rachète ${c.name} pour ${formatMoney(price)} et en fait une filiale.` + integrate(s, ctx, a, c, mode, odds, null);
   }
   s.founder.reputation = Math.min(100, s.founder.reputation + 2);
   ctx.log(text, 'milestone');

@@ -186,6 +186,27 @@ Code : `src/engine/systems/wealth/` (état `GameState.wealth`) et `src/engine/sy
   - Effets légers sur le moral, la récupération d’énergie et l’attrait pour les candidats, plafonnés (moral +6, énergie +2 par nuit, +8 points d’acceptation), et divisés par la taille de l’équipe.
   - Le mobilier livré avec chaque local sert de référence : le garder ne change rien, le ranger fait baisser le moral. Au déménagement, ce qui a été acheté part en réserve.
 
+## 11. Fin de partie : l’argent de la société et la pression des grands
+
+Code : `ambition/projects.ts`, `payouts.ts`, `pressure.ts`, `perks.ts` (lu par les autres systèmes), `crises/size.ts`, impôt dans `finance/close.ts`. Écrans `ambitions/projects`, `ambitions/pressure`, `finances/payout`.
+
+- **Grands projets** : chacun coûte cher, son résultat se tire à la livraison, son effet dure. Aucun n’est rentable pour tout le monde.
+  - **Laboratoire de recherche** (Scale-up) : recherches 40 % plus courtes et +8 points de réussite, parfois une percée ; cher chaque mois, inutile sans recherches.
+  - **Campagnes de marque** : télévision (Startup), sponsoring d’un club pendant deux saisons (Groupe), Super Bowl (Groupe). Nouveaux utilisateurs et notoriété, de un quart à deux fois l’effet selon le tirage ; n’aide qu’un produit qui peut encore grandir.
+  - **Siège emblématique** (Groupe) : réputation +8, moral +10 ; un chantier sur trois dérape (+40 %, quatre mois de retard).
+  - **Lobbying** (Groupe), deux ans : régulateurs deux fois moins actifs, amendes −30 % ; 2 % de risque de scandale chaque mois.
+  - **Paris technologiques** : web participatif (2004,5), cloud (2006), mobile (2007), IA (2020). Tôt, plus risqué et plus payant ; un échec garde 40 % du travail.
+  - **Banque de brevets** (Scale-up, 2002) : procès en brevet plus rares, copies retardées de six mois, licences.
+  - **Rachats** : une acquisition qui pèse plus de 15 % de ta valeur peut mal s’intégrer (utilisateurs perdus, dette, moral).
+- **L’argent rendu ou placé** : dividende (30 % d’impôt pour toi, l’argent change de poche mais quitte les risques de la société), rachat d’actions (prime de 4 à 12 %, ta part monte, la pression des investisseurs baisse), placement au taux de l’époque (30 jours pour revenir, retrait d’urgence avec 5 % de pénalité si la caisse passe sous zéro). On garde toujours six mois de dépenses en caisse.
+- **Impôt sur les sociétés** chaque 1er mai, sur le bénéfice de l’année passée : 15 % jusqu’à 38 120 €, puis 33,3 % (28 % en 2020, 25 % ensuite). Les pertes passées se reportent. Rien n’est dû sur 2000 et 2001 : le début de partie ne change pas.
+- **Crises selon la taille** : `ambition.exposure` au-delà de 1 rapproche les crises et grossit leurs montants ; régulateurs et actions collectives pèsent l’exposition au carré, procès en brevet et incidents l’exposition. Nouvelles crises : enquête antitrust au-delà de 45 % d’un marché (engagements, cession, contestation ; rachats gelés deux ans), action collective contre un produit de plus d’un million d’utilisateurs, actionnaires qui réclament de l’argent quand `ambition.pressure` dépasse 0,35. Les petites sociétés gardent leur rythme.
+- **Pression de fin de partie** :
+  - **ruptures technologiques** (web participatif mi-2005, mobile 2008, cloud mi-2010 pour les services aux entreprises, IA 2023) : annoncées un an avant ; un produit sans la bonne fonction (ou sans le pari gagné) perd jusqu’à 1,2 à 2,5 % de ses utilisateurs par mois ;
+  - **marchés à maturité** : saturé à 85 %, un marché décline un an plus tard (0,4 % par mois, puis davantage, 1,5 % au plus), pour tous ses acteurs ;
+  - **géants** : ils attaquent aussi une scale-up qui domine un gros marché, plus souvent selon l’exposition et la part de marché.
+- **Équilibrage** : la hausse du revenu par utilisateur ralentit à partir de 2003 (inchangée avant). À partir de 2003, le bot place, verse des dividendes, rachète des actions et lance des projets (`balance/corporateBot.ts`) ; rapport `balance/endgame.test.ts` (graines 3 et 4, six ans).
+
 ## Ordre de développement
 
 1. Métiers (en cours).

@@ -5,11 +5,15 @@ import { dateToDay, FOUNDER_ID, monthIndex, yearOf } from '../../core/util';
 import { officeOf } from '../team/rules';
 import { monthlyMarketing, monthlyServerCost } from '../products';
 import { founderLoan, personalAssets } from '../wealth';
+import { placedCash } from '../ambition/perks';
 
 /** ledger lines that are cash movements, not income or costs */
 export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay',
   /** ambition system: companies bought (or sold back, negative), an investment rather than a cost */
-  'acquisitions']);
+  'acquisitions',
+  /** ambition system (payouts.ts): money handed to the shareholders, shares bought back, money placed (negative when
+   *  it comes back) */
+  'dividends', 'buyback', 'treasury']);
 
 export function ledgerRevenue(l: Ledger): number {
   return l.lines.revenue ?? 0;
@@ -130,8 +134,9 @@ export function valuation(s: GameState, _data: GameData): number {
   const ipo = s.ambition?.ipo;
   if (ipo?.status === 'listed') return Math.max(0, ipo.price * totalShares(s));
   const c = s.company;
-  // wealth system: the founder's current account is a debt of the company too (it is counted in his fortune)
-  const netCash = c.cash - outstandingDebt(s) - founderLoan(s);
+  // wealth system: the founder's current account is a debt of the company too (it is counted in his fortune);
+  // ambition system: money placed is still the company's (payouts.ts)
+  const netCash = c.cash + placedCash(s) - outstandingDebt(s) - founderLoan(s);
   const growth = Math.max(-0.3, Math.min(1.5, revenueGrowth(s) * 10));
   // ambition system: the company's course (specialist leader, diversified group) moves the multiple
   const ops = monthlyRevenue(s) * 12 * revenueMultiple(s.clock.day) * (1 + growth) * (s.ambition?.valueMul ?? 1);

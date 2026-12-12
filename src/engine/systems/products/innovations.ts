@@ -13,6 +13,7 @@ import { countryScale, productType } from '../market/model';
 import { addCard, boardCards, ensureBoard, MAX_CARDS } from './board';
 import { craftOf, COPIED_STRENGTH, innovationDef } from './invent-rules';
 import { leadOf, teamCraft } from './invent';
+import { copyDelayMonths, researchChanceBonus, researchWorkMul } from '../ambition/perks';
 
 // ——— tuning ———
 
@@ -112,7 +113,8 @@ function scaleWork(w: Partial<SkillMap>, k: number): Partial<SkillMap> {
 export function researchWork(s: GameState, data: GameData, def: InnovationDef): Partial<SkillMap> {
   const gap = missingEnablers(s, data, def).reduce((a, x) => a + x.gap, 0);
   const kept = s.lab?.tries[def.id]?.kept ?? 0;
-  return scaleWork(RESEARCH_WORK[def.size], (1 + WORK_PER_YEAR * advanceOf(s, def)) * (1 + WORK_PER_GAP * gap) * (1 - kept));
+  // ambition system: a research lab shortens the research (projects.ts)
+  return scaleWork(RESEARCH_WORK[def.size], (1 + WORK_PER_YEAR * advanceOf(s, def)) * (1 + WORK_PER_GAP * gap) * (1 - kept) * researchWorkMul(s));
 }
 
 export function catchUpWork(def: InnovationDef): Partial<SkillMap> {
@@ -125,7 +127,7 @@ export function researchChance(s: GameState, data: GameData, def: InnovationDef,
   const gap = missingEnablers(s, data, def).reduce((a, x) => a + x.gap, 0);
   const tries = Math.min(2, s.lab?.tries[def.id]?.tries ?? 0);
   return clamp(
-    CHANCE.base - CHANCE.perYear * advanceOf(s, def) - CHANCE.perGap * gap + 0.04 * (craft - 5) + 0.02 * (management - 4) + CHANCE.perTry * tries,
+    CHANCE.base - CHANCE.perYear * advanceOf(s, def) - CHANCE.perGap * gap + 0.04 * (craft - 5) + 0.02 * (management - 4) + CHANCE.perTry * tries + researchChanceBonus(s),
     CHANCE.min,
     CHANCE.max,
   );
@@ -133,7 +135,8 @@ export function researchChance(s: GameState, data: GameData, def: InnovationDef,
 
 /** months before the competitors copy an invention made today */
 export function copyMonths(s: GameState, def: InnovationDef, patent = false): number {
-  return COPY_MONTHS.base + COPY_MONTHS.perYear * advanceOf(s, def) + (patent ? PATENT_MONTHS : 0);
+  // ambition system: a patent bank delays the copies too (projects.ts)
+  return COPY_MONTHS.base + COPY_MONTHS.perYear * advanceOf(s, def) + (patent ? PATENT_MONTHS : 0) + copyDelayMonths(s);
 }
 
 export function patentCost(s: GameState, data: GameData): number {

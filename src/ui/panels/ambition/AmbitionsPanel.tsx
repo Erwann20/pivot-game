@@ -1,5 +1,6 @@
 // Panel « ambitions »: null (stage, next stage, objectives, ranking, what is expected) · stages (every stage) ·
-// ranking (the whole ranking of the tech fortunes) · career (career summary so far). See docs/v1.md section 6.
+// ranking (the whole ranking of the tech fortunes) · career (career summary so far) · projects (big projects) ·
+// pressure (what weighs on a big company). See docs/v1.md section 6.
 import type { Objective, StageId } from '../../../engine/core/ambitionTypes';
 import type { GameState } from '../../../engine/core/types';
 import { formatDate, formatMoney } from '../../../engine/core/util';
@@ -27,6 +28,7 @@ import { Bar, Chip } from '../../kit';
 import { pct } from '../common/labels';
 import { Alert, Empty, Header, Icon, Item, Screen, Section, Stat } from '../common/ui';
 import './ambition.css';
+import { PressureScreen, ProjectsCard, ProjectsScreen } from './ProjectScreens';
 
 const SHORT: Record<StageId, string> = { garage: 'Garage', startup: 'Startup', scaleup: 'Scale-up', group: 'Groupe', giant: 'Géant' };
 
@@ -160,6 +162,7 @@ function Overview({ g }: { g: GameState }) {
         {a.board?.saleDay && <Alert>Ton conseil a voté la vente de la société d’ici le {formatDate(a.board.saleDay)}.</Alert>}
         {a.threat && <Alert>Un géant prépare une offensive sur ton marché.</Alert>}
       </Section>
+      <ProjectsCard g={g} />
       <Section title="Décisions">
         <div className="pn-list">
           <Item onClick={() => store.open('finances', 'rounds')} label="Fonds d’investissement">
@@ -279,6 +282,8 @@ export function AmbitionsView({ g, sub }: { g: GameState; sub: string | null }) 
   if (sub === 'stages') return <StagesScreen g={g} />;
   if (sub === 'ranking') return <RankingScreen g={g} />;
   if (sub === 'career') return <CareerScreen g={g} />;
+  if (sub === 'projects') return <ProjectsScreen g={g} />;
+  if (sub === 'pressure') return <PressureScreen g={g} />;
   return <Overview g={g} />;
 }
 
