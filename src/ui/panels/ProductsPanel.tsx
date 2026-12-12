@@ -1,11 +1,14 @@
 // Panel « produits »: list · new (creation in 3 steps) · <productId> (product sheet) · <productId>:features (add features) ·
 // <productId>:board (product board) · <productId>:invent (invent a feature) · <productId>:research (breakthrough innovations) ·
 // <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
-// ecosystem (bricks and their links) · ecosystem:<productId> (a brick, or the bricks plugged into a product) ·
+// ecosystem (« Services maison »: the player's own services, engine bricks) · ecosystem:<productId> (old route: the sheet) ·
 // <productId>:money (monetization settings) · <productId>:feature:<featureId> (sheet of a live feature) ·
 // infra, infra:site:<id>, infra:machine:<id>, infra:product:<id> (the Infrastructure screen, src/ui/panels/infra).
+// On large screens the list stays on the left of a product's sheet (Split).
 import type { GameState } from '../../engine/core/types';
 import { useStore } from '../../game/store';
+import { useCanSplit, useIsPhone } from '../kit';
+import { Split } from './common/ui';
 import { EcosystemView } from './ecosystem/Ecosystem';
 import { AddFeatures } from './products/AddFeatures';
 import { Board } from './products/Board';
@@ -20,9 +23,15 @@ import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
 import { InfraView } from './infra/InfraView';
 
-export function ProductsView({ g, sub }: { g: GameState; sub: string | null }) {
+export function ProductsView({ g, sub: route, split = false }: { g: GameState; sub: string | null; split?: boolean }) {
+  // the old `ecosystem:<id>` is the sheet of that product or service
+  const sub = route?.startsWith('ecosystem:') && route.length > 10 ? route.slice(10) : route;
+  if (split && g.products.length && (sub === null || g.products.some((p) => p.id === sub))) {
+    const p = g.products.find((x) => x.id === sub) ?? g.products.find((x) => x.stage !== 'closed') ?? g.products[0];
+    return <Split sheet list={<ProductList g={g} selectedId={p.id} />} detail={<div key={p.id} className="pn-split-pane"><ProductSheet g={g} product={p} back={false} /></div>} />;
+  }
   if (sub === 'new') return <CreateProduct g={g} />;
-  if (sub === 'ecosystem' || sub?.startsWith('ecosystem:')) return <EcosystemView g={g} sub={sub} />;
+  if (sub === 'ecosystem' || sub === 'ecosystem:') return <EcosystemView g={g} />;
   if (sub === 'infra' || sub?.startsWith('infra:')) return <InfraView g={g} sub={sub} />;
   if (sub) {
     const [id, part, ...rest] = sub.split(':');
@@ -42,6 +51,10 @@ export function ProductsView({ g, sub }: { g: GameState; sub: string | null }) {
 
 export default function ProductsPanel() {
   const ui = useStore();
+  const canSplit = useCanSplit();
+  const phone = useIsPhone();
   if (!ui.game) return null;
-  return <ProductsView key={ui.sub ?? ''} g={ui.game} sub={ui.sub} />;
+  const split = canSplit && !phone;
+  const sheet = split && (ui.sub === null || ui.game.products.some((p) => p.id === ui.sub));
+  return <ProductsView key={sheet ? 'split' : (ui.sub ?? '')} g={ui.game} sub={ui.sub} split={split} />;
 }

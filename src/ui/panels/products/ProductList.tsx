@@ -1,15 +1,22 @@
-// List of the company's products, with their stage, users, revenue, quality and alerts.
-import type { GameState } from '../../../engine/core/types';
+// List of the company's products, then its « services maison » (engine bricks), then the closed ones: stage, users,
+// revenue, who works on it, alerts, and a menu of the usual actions on each row. On large screens it stays on the left
+// of the open sheet (selectedId).
+import type { GameState, Product } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
-import { infraOf } from '../../../engine/systems/infra';
+import { isBrick } from '../../../engine/systems/platforms/rules';
 import { store } from '../../../game/store';
-import { Btn, Chip, Tile } from '../../kit';
-import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
+import { Btn, Chip, MenuButton, ScreenHelp, Tile, type MenuGroup } from '../../kit';
+import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType, shortName, workersOn } from '../common/derive';
+import { plural } from '../common/labels';
 import { Empty, Header, Icon, Screen, Section } from '../common/ui';
-import { EcosystemEntry } from '../ecosystem/Ecosystem';
+import { brickValue } from '../ecosystem/value';
+import './products.css';
 
-export function ProductList({ g }: { g: GameState }) {
-  const products = [...g.products].sort((a, b) => (a.stage === 'closed' ? 1 : 0) - (b.stage === 'closed' ? 1 : 0));
+export function ProductList({ g, selectedId = null }: { g: GameState; selectedId?: string | null }) {
+  const open = g.products.filter((p) => p.stage !== 'closed');
+  const products = open.filter((p) => !isBrick(p));
+  const services = open.filter((p) => isBrick(p));
+  const closed = g.products.filter((p) => p.stage === 'closed');
   const live = g.products.filter((p) => p.stage === 'live');
   const revenue = live.reduce((a, p) => a + monthlyRevenue(p), 0);
   return (
@@ -23,82 +30,117 @@ export function ProductList({ g }: { g: GameState }) {
           </Btn>
         }
       />
-      <EcosystemEntry g={g} />
-      {!products.length && (
+      <ScreenHelp id="produits" title="Tes produits">
+        Chaque ligne mène à la fiche du produit : ses chiffres, qui travaille dessus, pourquoi ses revenus bougent. Le bouton ⋯ donne les actions courantes sans ouvrir la fiche.
+      </ScreenHelp>
+      {!g.products.length && (
         <Section>
           <p className="pn-title">Ton premier produit</p>
           <Empty>Choisis un type de site, une pile technique et les fonctionnalités de départ. Ensuite, affecte-toi dessus depuis sa fiche pour le développer.</Empty>
         </Section>
       )}
-      {g.products.some((p) => p.stage === 'live') && (
-        <button className="k-card" style={{ textAlign: 'left' }} onClick={() => store.open('produits', 'infra')} aria-label="Ouvrir l’infrastructure">
-          <div className="k-between">
-            <div className="pn-col pn-min0" style={{ gap: 2 }}>
-              <span className="pn-name">Infrastructure</span>
-              <span className="k-muted pn-ellipsis">{infraSummary(g)}</span>
-            </div>
-            <Icon name="chevron" size={18} />
-          </div>
-        </button>
+      {products.length > 0 && (
+        <div className="pn-list pd-list">
+          {products.map((p) => (
+            <ProductRow key={p.id} g={g} p={p} on={p.id === selectedId} />
+          ))}
+        </div>
       )}
-      {products.map((p) => {
-        const type = productType(p.typeId);
-        const stage = lifeStage(g, p);
-        const alerts = productAlerts(g, p);
-        const core = p.features.filter((f) => type?.features.find((d) => d.id === f.id)?.core);
-        const coreDone = core.length ? core.reduce((a, f) => a + featureProgress(f), 0) / core.length : 0;
-        return (
-          <button key={p.id} className="k-card" style={{ textAlign: 'left', opacity: p.stage === 'closed' ? 0.7 : 1 }} onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`}>
-            <div className="k-row">
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={46} />
-              <div className="pn-grow pn-col">
-                <span className="pn-title pn-ellipsis">{p.name}</span>
-                <span className="k-muted pn-ellipsis">{type?.name ?? p.typeId}</span>
-              </div>
-              <Chip tone={stage === 'growth' ? 'ok' : stage === 'decline' ? 'warn' : undefined}>{LIFE_LABEL[stage]}</Chip>
-            </div>
-            {p.stage === 'building' ? (
-              <div className="pn-col">
-                <div className="k-between pn-text">
-                  <span>Fonctionnalités de base</span>
-                  <b className="pn-accent pn-num">{Math.round(coreDone)}&nbsp;%</b>
-                </div>
-                <div className="k-bar"><div style={{ width: `${coreDone}%` }} /></div>
-              </div>
-            ) : (
-              <div className="pn-stats" style={{ gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
-                <Mini label="Utilisateurs" value={formatNumber(p.users)} />
-                <Mini label="Par mois" value={formatMoney(monthlyRevenue(p))} />
-                <Mini label="Qualité" value={`${Math.round(p.quality)}`} />
-              </div>
-            )}
-            {alerts.length > 0 && (
-              <div className="pn-wrap">
-                {alerts.map((a) => (
-                  <Chip key={a.text} tone={a.tone}>{a.text}</Chip>
-                ))}
-              </div>
-            )}
-          </button>
-        );
-      })}
+      {services.length > 0 && (
+        <>
+          <p className="pd-group">Services maison</p>
+          <div className="pn-list pd-list">
+            {services.map((p) => (
+              <ProductRow key={p.id} g={g} p={p} on={p.id === selectedId} />
+            ))}
+          </div>
+        </>
+      )}
+      {closed.length > 0 && (
+        <>
+          <p className="pd-group">Fermés</p>
+          <div className="pn-list pd-list">
+            {closed.map((p) => (
+              <ProductRow key={p.id} g={g} p={p} on={p.id === selectedId} />
+            ))}
+          </div>
+        </>
+      )}
     </Screen>
   );
 }
 
-/** one line on the machines: how many, how many down, or where the products run */
-function infraSummary(g: GameState): string {
-  const infra = infraOf(g);
-  const broken = infra.machines.filter((m) => m.broken).length;
-  if (!infra.machines.length) return 'Tes produits tournent sur une offre d’hébergement';
-  return `${infra.machines.length} machine${infra.machines.length > 1 ? 's' : ''}${broken ? `, ${broken} en panne` : ''} · ${infra.sites.length} site${infra.sites.length > 1 ? 's' : ''}`;
-}
-
-function Mini({ label, value }: { label: string; value: string }) {
+function ProductRow({ g, p, on }: { g: GameState; p: Product; on: boolean }) {
+  const type = productType(p.typeId);
+  const stage = lifeStage(g, p);
+  const alerts = productAlerts(g, p);
+  const core = p.features.filter((f) => type?.features.find((d) => d.id === f.id)?.core);
+  const coreDone = core.length ? core.reduce((a, f) => a + featureProgress(f), 0) / core.length : 0;
+  const workers = workersOn(g, p.id);
+  const service = isBrick(p);
+  const value = service && p.stage === 'live' ? brickValue(g, p).gain : 0;
   return (
-    <div className="pn-col" style={{ gap: 0, minWidth: 0 }}>
-      <span className="k-muted">{label}</span>
-      <b className="pn-num pn-ellipsis" style={{ fontSize: 16, fontWeight: 900 }}>{value}</b>
+    <div className={`pd-row ${on ? 'on' : ''} ${p.stage === 'closed' ? 'closed' : ''}`}>
+      <button className="pd-main" onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`} aria-current={on || undefined}>
+        <Tile letter={initial(p.name)} color={productColor(g, p)} size={40} />
+        <span className="pn-col pn-min0 pn-grow" style={{ gap: 2 }}>
+          <span className="k-between" style={{ gap: 8 }}>
+            <b className="pn-ellipsis pd-name">{p.name}</b>
+            <Chip tone={stage === 'growth' ? 'ok' : stage === 'decline' ? 'warn' : undefined}>{LIFE_LABEL[stage]}</Chip>
+          </span>
+          {p.stage === 'building' ? (
+            <span className="pd-line">
+              <span className="k-muted pn-ellipsis">Fonctionnalités de base {Math.round(coreDone)} %</span>
+              <span className="k-bar pd-bar"><span style={{ display: 'block', height: '100%', borderRadius: 99, width: `${coreDone}%`, background: 'var(--accent)' }} /></span>
+            </span>
+          ) : p.stage === 'live' ? (
+            <span className="pd-figs">
+              <span><b className="pn-num">{formatNumber(p.users)}</b> <span className="k-muted">{service ? 'clients' : 'utilisateurs'}</span></span>
+              <span><b className="pn-num">{formatMoney(monthlyRevenue(p))}</b> <span className="k-muted">par mois</span></span>
+              {service ? (
+                value !== 0 && <span><b className={`pn-num ${value > 0 ? 'pn-ok' : 'pn-warn'}`}>{formatMoney(value, { sign: true })}</b> <span className="k-muted">pour tes produits</span></span>
+              ) : (
+                <span><b className="pn-num">{Math.round(p.quality)}</b> <span className="k-muted">qualité</span></span>
+              )}
+            </span>
+          ) : (
+            <span className="k-muted pn-ellipsis">{type?.name ?? p.typeId}</span>
+          )}
+          {p.stage !== 'closed' && (
+            <span className="k-muted pn-ellipsis">
+              {workers.length ? `${workers.slice(0, 3).map(shortName).join(', ')}${workers.length > 3 ? ` et ${workers.length - 3} autres` : ''} dessus` : 'Personne dessus'}
+            </span>
+          )}
+          {alerts.length > 0 && (
+            <span className="pn-wrap">
+              {alerts.map((a) => (
+                <Chip key={a.text} tone={a.tone}>{a.text}</Chip>
+              ))}
+            </span>
+          )}
+        </span>
+      </button>
+      {p.stage !== 'closed' && <MenuButton label={`Actions pour ${p.name}`} groups={() => productMenu(g, p)} />}
     </div>
   );
+}
+
+/** the usual actions on a product, from its row */
+export function productMenu(g: GameState, p: Product): MenuGroup[] {
+  const go = (sub: string) => () => store.open('produits', sub);
+  const items = [
+    { label: 'Ouvrir le tableau', detail: 'Fonctionnalités à faire, en cours, en ligne', onSelect: go(`${p.id}:board`) },
+    { label: 'Ajouter des fonctionnalités', onSelect: go(`${p.id}:features`) },
+  ];
+  if (p.stage === 'live') {
+    items.push({ label: 'Revenus et monétisation', onSelect: go(`${p.id}:money`) });
+    items.push({ label: 'Campagnes', onSelect: go(`${p.id}:campaigns`) });
+    items.push({ label: 'Contrats et prospects', onSelect: go(`${p.id}:deals`) });
+    items.push({ label: 'Serveurs', detail: p.load > 0.85 ? `Charge ${Math.round(p.load * 100)} %` : undefined, onSelect: go(`infra:product:${p.id}`) });
+  }
+  const workers = workersOn(g, p.id);
+  return [
+    { items: [{ label: 'Ouvrir la fiche', onSelect: go(p.id) }, ...items] },
+    { title: 'Équipe', items: [{ label: workers.length ? `Voir les ${plural(workers.length, 'personne', 'personnes')} dessus` : 'Affecter quelqu’un', onSelect: () => store.open('equipe', `filtre:${p.id}`) }] },
+  ];
 }

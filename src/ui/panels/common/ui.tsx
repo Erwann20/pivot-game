@@ -228,10 +228,10 @@ export function useCommand() {
 }
 
 /** a list and a sheet side by side (large screens): the panel takes the room beside the rail, each column scrolls */
-export function Split({ list, detail }: { list: ReactNode; detail: ReactNode }) {
+export function Split({ list, detail, sheet = false }: { list: ReactNode; detail: ReactNode; sheet?: boolean }) {
   useSplitPanel(true);
   return (
-    <div className="pn-split">
+    <div className={`pn-split ${sheet ? 'sheet' : ''}`}>
       <div className="pn-split-list">{list}</div>
       <div className="pn-split-detail">{detail}</div>
     </div>

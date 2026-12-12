@@ -1,0 +1,23 @@
+/* Product list (ProductList) and the product sheet's team card: one row per product in a cream card, its figures on one
+   line, the ⋯ menu on the right; the open product highlighted when the sheet is beside the list. */
+
+.pd-list { background: var(--card); border-radius: var(--radius); padding: 4px 12px; box-shadow: var(--shadow); }
+.pd-row { display: flex; align-items: center; gap: 4px; }
+.pd-row.on { background: var(--soft); margin: 0 -8px; padding: 0 8px; border-radius: 14px; }
+.pd-row.closed { opacity: 0.65; }
+.pd-main { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; padding: 10px 0; text-align: left; min-height: 56px; }
+.pd-main:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
+.pd-name { font-size: 16px; font-weight: 900; }
+.pd-figs { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 14px; }
+.pd-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pd-bar { flex: 1; max-width: 140px; height: 6px; }
+.pd-row > .k-btn.icon { width: 40px; min-width: 40px; min-height: 40px; background: transparent; box-shadow: none; color: var(--muted); }
+.pd-row > .k-btn.icon:hover { background: var(--soft); color: var(--accent); }
+.pd-group { margin: 6px 4px -4px; font-size: 12px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+
+/* « Qui travaille dessus »: a person per row, the task as a menu */
+.pd-who { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.pd-who + .pd-who { border-top: 1.5px solid var(--line); }
+.pd-who > button:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; text-align: left; }
+.pd-why li { margin: 0 0 6px 18px; }
+.pd-why button { text-align: left; font-weight: 700; color: var(--accent); }

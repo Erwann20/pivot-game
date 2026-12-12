@@ -87,7 +87,7 @@ describe('the catalogue of bricks', () => {
     expect(year('pf-dsp')).toBe(2008);
     expect(year('pf-cloud')).toBe(2006);
     expect(year('pf-ai-models')).toBeGreaterThanOrEqual(2020);
-    expect(DATA.productCategories?.some((c) => c.id === 'platform' && c.name === 'Plateformes et infrastructures')).toBe(true);
+    expect(DATA.productCategories?.some((c) => c.id === 'platform' && c.name === 'Services maison')).toBe(true);
     expect(DATA.revenueModels).toContainEqual(USAGE_MODEL);
     for (const t of BRICK_TYPES) {
       expect(DATA.productTypes.find((x) => x.id === t.id)?.category, t.id).toBe('platform');
@@ -173,7 +173,7 @@ describe('starting a brick', () => {
     expect(dispatch(s, { type: 'product/link', productId: b.id, targetId: p.id, on: true }).ok).toBe(true);
     expect(b.platform!.links).toEqual([p.id]);
     expect(dispatch(s, { type: 'product/link', productId: b.id, targetId: b.id, on: true }).ok).toBe(false);
-    expect(dispatch(s, { type: 'product/link', productId: p.id, targetId: b.id, on: true })).toEqual({ ok: false, reason: `${p.name} n’est pas une brique.` });
+    expect(dispatch(s, { type: 'product/link', productId: p.id, targetId: b.id, on: true })).toEqual({ ok: false, reason: `${p.name} n’est pas un service maison.` });
     const other = brick(s, 'pf-audience');
     expect(dispatch(s, { type: 'product/link', productId: other.id, targetId: b.id, on: true }).ok).toBe(false);
     dispatch(s, { type: 'product/link', productId: b.id, targetId: p.id, on: false });

@@ -132,6 +132,8 @@ button.pn-item:focus-visible, .pn-option:focus-visible, .pn-back:focus-visible {
 /* list and sheet side by side (Split) */
 .g-panel-body > .pn-split { flex: 1 1 auto; min-height: 0; }
 .pn-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); gap: 16px; height: 100%; min-height: 0; }
+/* a short list beside a long sheet (products): the sheet gets the room */
+.pn-split.sheet { grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.3fr); }
 .pn-split-list, .pn-split-detail, .pn-split-pane { min-height: 0; height: 100%; }
 .pn-split-list > .pn-screen, .pn-split-pane > .pn-screen { padding: 4px 4px 28px; }
 .pn-split-detail { border-radius: 24px; background: color-mix(in srgb, var(--card) 45%, transparent); }

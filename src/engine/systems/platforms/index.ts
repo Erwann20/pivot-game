@@ -56,7 +56,7 @@ function squeezeNotices(s: GameState, ctx: Ctx): void {
     const key = `squeeze:${f}`;
     if (t.markup < SQUEEZE_NOTICE || marks[key] !== undefined || !t.name) continue;
     marks[key] = s.clock.day;
-    ctx.notify(`${t.name} (${PROVIDER_ROLE[f].toLowerCase()}) augmente ses tarifs de ${Math.round((t.markup - 1) * 100)} % : sans brique à toi, tes produits paient.`, 'money', { tab: 'produits', id: 'ecosystem' });
+    ctx.notify(`${t.name} (${PROVIDER_ROLE[f].toLowerCase()}) augmente ses tarifs de ${Math.round((t.markup - 1) * 100)} % : sans service maison, tes produits paient.`, 'money', { tab: 'produits', id: 'ecosystem' });
   }
 }
 
@@ -75,12 +75,12 @@ export function isPlatformCommand(cmd: ProductCommand): cmd is PlatformCommand {
 }
 
 export function handlePlatformCommand(s: GameState, ctx: Ctx, b: Product, cmd: PlatformCommand): CommandResult {
-  if (!isBrick(b)) return fail(`${b.name} n’est pas une brique.`);
+  if (!isBrick(b)) return fail(`${b.name} n’est pas un service maison.`);
   if (cmd.type === 'product/platformClient') return handleClientAccess(s, ctx, b, cmd.dealId, cmd.action);
   const target = s.products.find((p) => p.id === cmd.targetId);
   if (!target) return fail('Ce produit n’existe pas.');
-  if (target.id === b.id) return fail('Une brique ne se branche pas sur elle-même.');
-  if (isBrick(target) && cmd.on) return fail('Une brique se branche sur un produit, pas sur une autre brique.');
+  if (target.id === b.id) return fail('Un service maison ne se branche pas sur lui-même.');
+  if (isBrick(target) && cmd.on) return fail('Un service maison se branche sur un produit, pas sur un autre service.');
   if (target.stage === 'closed') return fail(`${target.name} est fermé.`);
   const links = (b.platform ??= { links: [] }).links;
   const on = links.includes(target.id);
