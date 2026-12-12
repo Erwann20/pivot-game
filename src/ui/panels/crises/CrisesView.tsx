@@ -25,7 +25,7 @@ function CrisesHome({ g }: { g: GameState }) {
   const bad = past.filter((c) => c.tone === 'bad').length;
   return (
     <Screen>
-      <Header title="Crises" sub={past.length ? `${plural(bad, 'crise traversée', 'crises traversées')}, ${plural(past.length - bad, 'bonne surprise', 'bonnes surprises')}` : undefined} onBack={() => store.open('actus')} />
+      <Header title="Crises" sub={past.length ? `${plural(bad, 'crise traversée', 'crises traversées')}, ${plural(past.length - bad, 'bonne surprise', 'bonnes surprises')}` : undefined} />
       {open.length > 0 ? (
         open.map((c) => (
           <Section key={c.id} title={crisisKicker(c)} right={c.severity === 'grave' && c.tone === 'bad' ? <Chip tone="bad">Grave</Chip> : undefined}>

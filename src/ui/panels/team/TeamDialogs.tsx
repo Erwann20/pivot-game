@@ -166,7 +166,7 @@ function TeamDialog({ g, o }: { g: GameState; o: Extract<Open, { kind: 'team' }>
       {productId && <p className="tm-effect">Ses développeurs et designers passent sur le tableau du produit, son support et son marketing aussi une fois en ligne. Les recrues de l’équipe y commencent.</p>}
       <span className="k-muted">Membres ({members.size})</span>
       <div className="tm-picklist">
-        {g.people.filter((p) => p.id !== lead).map((p) => {
+        {g.people.filter((p) => p.id !== lead).sort((a, b) => Number(o.memberIds.includes(b.id)) - Number(o.memberIds.includes(a.id))).map((p) => {
           const t = teamOfPerson(g, p);
           return (
             <label key={p.id} className="tm-pick">

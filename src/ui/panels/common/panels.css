@@ -37,7 +37,7 @@
 .pn-col { display: flex; flex-direction: column; gap: 4px; }
 .pn-gap { display: flex; flex-direction: column; gap: 10px; }
 .pn-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.pn-btns { display: flex; gap: 8px; }
+.pn-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .pn-btns > * { flex: 1; }
 
 .pn-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -37,7 +37,7 @@ export function FundingHub({ g }: { g: GameState }) {
   const pending = c.offers.filter((o) => o.status === 'pending');
   return (
     <Screen>
-      <Header title="Se financer" sub={`Trésorerie ${formatMoney(c.cash)}`} onBack={() => store.open('finances', null)} />
+      <Header title="Se financer" sub={`Trésorerie ${formatMoney(c.cash)}`} />
       {pending.length > 0 && (
         <Section title="Offres reçues">
           <div className="pn-list">

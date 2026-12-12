@@ -116,25 +116,19 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
             ))}
           </select>
         </label>
-        <label className="tm-filter">
-          <span className="sr-only">Regrouper</span>
-          <select value={grouped} onChange={(e) => setGrouped(e.target.value as Grouping)} aria-label="Regrouper">
-            <option value="team">Par équipe</option>
-            <option value="product">Par produit</option>
-            <option value="none">Sans regrouper</option>
-          </select>
-        </label>
+        {!phone && <GroupSelect value={grouped} onChange={setGrouped} />}
+      </div>
+      <div className="tm-tools">
+        {phone && <GroupSelect value={grouped} onChange={setGrouped} />}
         {phone && (
           <button className={`tm-toggle ${selecting ? 'on' : ''}`} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setPicked(new Set()); }}>
             {selecting ? 'Terminé' : 'Choisir'}
           </button>
         )}
-      </div>
-      <div className="tm-tools">
-        <Btn onClick={() => openCreateTeam({ memberIds: [...picked] })}>
-          <Icon name="plus" size={16} /> Créer une équipe
-        </Btn>
-        <span className="k-muted pn-grow" style={{ fontSize: 13 }}>{teamsOf(g).length ? plural(teamsOf(g).length, 'équipe', 'équipes') : 'Regroupe des gens autour d’un responsable ou d’un produit.'}</span>
+        <button className="tm-toggle" onClick={() => openCreateTeam({ memberIds: [...picked] })}>
+          {phone ? '+ Équipe' : '+ Créer une équipe'}
+        </button>
+        {!phone && <span className="k-muted pn-grow" style={{ fontSize: 13 }}>{teamsOf(g).length ? plural(teamsOf(g).length, 'équipe', 'équipes') : 'Regroupe des gens autour d’un responsable ou d’un produit.'}</span>}
       </div>
       {g.candidates.length > 0 && (
         <button className="tm-banner" onClick={() => store.open('equipe', 'recrutement')}>
@@ -186,6 +180,19 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
 /** the people dragged: the selection when the row dragged is selected, otherwise this row */
 function dragIds(picked: Set<string>, id: string): string[] {
   return picked.has(id) ? [...picked] : [id];
+}
+
+function GroupSelect({ value, onChange }: { value: Grouping; onChange: (v: Grouping) => void }) {
+  return (
+    <label className="tm-filter">
+      <span className="sr-only">Regrouper</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as Grouping)} aria-label="Regrouper">
+        <option value="team">Par équipe</option>
+        <option value="product">Par produit</option>
+        <option value="none">Sans regrouper</option>
+      </select>
+    </label>
+  );
 }
 
 /** puts several people in a team, says how it went */
@@ -360,7 +367,7 @@ function TeamGroups({ g, people, picked, selectedId, showChecks, toggle }: { g: 
               </span>
               {t && size > 0 && (
                 <MenuButton kind="soft" label={`Donner une tâche à toute l’équipe ${t.name}`} groups={() => teamTaskMenu(g, t)} width={340}>
-                  Tâche pour tous
+                  {phone ? 'Tâche' : 'Tâche pour tous'}
                 </MenuButton>
               )}
               {t && <MenuButton label={`Actions pour l’équipe ${t.name}`} groups={() => teamMenu(g, t)} />}

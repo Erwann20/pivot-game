@@ -92,7 +92,7 @@ function Overview({ g }: { g: GameState }) {
       {(list.length > 0 || taken > 0) && (
         <div className="pn-stats">
           <Stat label="Gagné par tes produits" value={perMonth(gained)} sub="Grâce à tes services" tone={gained >= 0 ? 'ok' : 'warn'} />
-          <Stat label="Payé aux clients" value={perMonth(clients, false)} sub="Sociétés qui les utilisent" tone="ok" />
+          <Stat label="Vendu à d’autres" value={perMonth(clients, false)} sub="Sociétés clientes de tes services" tone="ok" />
           <Stat label="Pris par les fournisseurs" value={taken > 0 ? perMonth(taken, false) : '—'} sub={taken > 0 ? 'Ce qu’un service à toi garderait' : 'Rien d’estimable'} tone={taken > 0 ? 'warn' : undefined} />
         </div>
       )}

@@ -334,7 +334,7 @@ function TeamCard({ g, product: p }: { g: GameState; product: Product }) {
         {team ? (
           <Btn onClick={() => store.open('equipe', `hire:team:${team.id}`)}>Recruter pour l’équipe</Btn>
         ) : (
-          g.people.length > 1 && <Btn onClick={() => openCreateTeam({ productId: p.id, name: `Équipe ${p.name}`, memberIds: on.map((x) => x.id) })}>Créer l’équipe {p.name}</Btn>
+          g.people.length > 1 && <Btn onClick={() => openCreateTeam({ productId: p.id, name: `Équipe ${p.name}`, memberIds: on.map((x) => x.id) })}>Créer son équipe</Btn>
         )}
       </div>
     </Section>

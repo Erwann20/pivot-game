@@ -44,7 +44,7 @@ function InfraHome({ g }: { g: GameState }) {
   const monthly = infraMonthlyCost(g, DATA);
   return (
     <Screen>
-      <Header title="Infrastructure" sub={`${plural(infra.machines.length, 'machine', 'machines')} · ${money(monthly)} par mois`} onBack={() => store.open('produits', null)} />
+      <Header title="Infrastructure" sub={`${plural(infra.machines.length, 'machine', 'machines')} · ${money(monthly)} par mois`} />
       {broken > 0 && <Alert>{plural(broken, 'machine en panne', 'machines en panne')} : ouvre le site pour voir laquelle.</Alert>}
       <div className="pn-stats">
         <Stat label="Coût par mois" value={money(monthly)} sub="Locations, électricité, bande passante" />
