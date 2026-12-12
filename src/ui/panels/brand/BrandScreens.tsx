@@ -97,7 +97,7 @@ function BrandEditor({ g, target, onBack }: { g: GameState; target: Id; onBack: 
   const loses = brand.by === 'designer' && brand.score > home;
   return (
     <Screen>
-      <Header title={target === 'company' ? 'Identité de la société' : `Identité de ${name}`} sub={name} onBack={onBack} />
+      <Header title={target === 'company' ? 'Identité de la société' : `Identité ${/^[aeiouyàâéèêëîïôöûü]/i.test(name) ? 'd’' : 'de '}${name}`} sub={name} onBack={onBack} />
       <Section title="Aperçu">
         <div className="br-preview">
           <LogoMark spec={draft} size={96} label={`Logo de ${name}`} />
