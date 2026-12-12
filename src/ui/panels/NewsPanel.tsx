@@ -4,11 +4,21 @@ import type { GameState, NewsItem } from '../../engine/core/types';
 import { dayToDate, formatDate, monthIndex } from '../../engine/core/util';
 import { useStore } from '../../game/store';
 import { Chip } from '../kit';
+import { brandOf } from '../../engine/systems/identity/brand';
+import { LogoMark } from './brand/Logo';
 import { NEWS_TAG_LABEL } from './common/labels';
 import { monthTitle } from './common/time';
 import { Empty, Header, Pills, Screen, Section } from './common/ui';
 
 type Filter = 'all' | NewsItem['tag'];
+
+/** identity system: the logo of the player's product (or company) a piece of news is about */
+function newsLogo(g: GameState, n: NewsItem): ReactNode {
+  const text = `${n.title} ${n.body}`;
+  const p = g.products.filter((x) => x.name.length > 2 && text.includes(x.name)).sort((a, b) => b.name.length - a.name.length)[0];
+  const b = p ? brandOf(g, p.id) : n.tag === 'company' || text.includes(g.company.name) ? brandOf(g, 'company') : null;
+  return b ? <LogoMark spec={b.logo} size={24} /> : null;
+}
 const TAGS: NewsItem['tag'][] = ['tech', 'market', 'economy', 'competitor', 'company'];
 
 export function NewsView({ g, top }: { g: GameState; top?: ReactNode }) {
@@ -41,7 +51,7 @@ export function NewsView({ g, top }: { g: GameState; top?: ReactNode }) {
                   <time className="pn-tag" dateTime={dayToDate(n.day).toISOString().slice(0, 10)}>{formatDate(n.day)}</time>
                   <Chip tone={n.tag === 'company' ? 'ok' : undefined}>{NEWS_TAG_LABEL[n.tag]}</Chip>
                 </div>
-                <h2 className="pn-name">{n.title}</h2>
+                <h2 className="pn-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{newsLogo(g, n)}<span>{n.title}</span></h2>
                 <p className="pn-text">{n.body}</p>
                 {n.effect && <p className="pn-news-effect">Effet : {n.effect}</p>}
               </article>

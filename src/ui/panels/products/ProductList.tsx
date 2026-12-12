@@ -3,8 +3,9 @@ import type { GameState } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
 import { infraOf } from '../../../engine/systems/infra';
 import { store } from '../../../game/store';
-import { Btn, Chip, Tile } from '../../kit';
-import { productColor, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
+import { Btn, Chip } from '../../kit';
+import { ProductLogo } from '../brand/Logo';
+import { featureProgress, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType } from '../common/derive';
 import { Empty, Header, Icon, Screen, Section } from '../common/ui';
 import { EcosystemEntry } from '../ecosystem/Ecosystem';
 
@@ -50,7 +51,7 @@ export function ProductList({ g }: { g: GameState }) {
         return (
           <button key={p.id} className="k-card" style={{ textAlign: 'left', opacity: p.stage === 'closed' ? 0.7 : 1 }} onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`}>
             <div className="k-row">
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={46} />
+              <ProductLogo g={g} p={p} size={46} />
               <div className="pn-grow pn-col">
                 <span className="pn-title pn-ellipsis">{p.name}</span>
                 <span className="k-muted pn-ellipsis">{type?.name ?? p.typeId}</span>

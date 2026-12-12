@@ -30,6 +30,10 @@ export interface BrandProject {
   done: number;
   /** design skill × work put in (the craft behind the outcome) */
   craft: number;
+  /** morale × work put in (a designer with the blues does duller work) */
+  mood?: number;
+  /** name of the designer (kept when they leave) */
+  name?: string;
   day: number;
   /** € spent on the production (printing, sign, files), booked at the start */
   budget: number;
@@ -43,6 +47,8 @@ export interface Brand {
   day: number;
   /** name of the designer who made it */
   designer?: string;
+  /** a designer's identity: how it was received (failed below 40, great from 70) */
+  outcome?: 'failed' | 'fair' | 'great';
   project?: BrandProject;
 }
 

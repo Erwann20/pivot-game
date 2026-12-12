@@ -13,8 +13,9 @@ import { brickContribution, platformEffects } from '../../../engine/systems/plat
 import { brickShare, clientLeadChance, cutReputation, inquiryChance, leaveChance, INQUIRY_DAYS } from '../../../engine/systems/platforms/clients';
 import { brickAudience, brickCreateBlock, brickDef, brickPower, bricksOf, isBrick, outsideFamilies, PROVIDER_FAMILIES, PROVIDER_ROLE, servedBy, thirdParty } from '../../../engine/systems/platforms/rules';
 import { store } from '../../../game/store';
-import { Btn, Chip, Tile, useIsPhone, useWidePanel } from '../../kit';
-import { initial, LIFE_LABEL, lifeStage, productColor, productType } from '../common/derive';
+import { Btn, Chip, useIsPhone, useWidePanel } from '../../kit';
+import { LIFE_LABEL, lifeStage, productType } from '../common/derive';
+import { ProductLogo } from '../brand/Logo';
 import { formatCount, inDays, pct, plural, ROLE_HIRE } from '../common/labels';
 import { Alert, Confirm, Empty, Header, Item, Screen, Section, Stat, useCommand } from '../common/ui';
 import { effectChips, levelPhrase, levelText } from './labels';
@@ -116,7 +117,7 @@ function MapCard({ g, products, bricks: list }: { g: GameState; products: Produc
         <div className="eco-col left">
           {products.map((p, i) => (
             <button key={p.id} className="eco-node" style={{ top: y(i, products.length) - 24 }} onClick={() => open(`ecosystem:${p.id}`)} aria-label={`Briques de ${p.name}`}>
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={32} />
+              <ProductLogo g={g} p={p} size={32} />
               <span className="pn-ellipsis">{p.name}</span>
             </button>
           ))}
@@ -199,7 +200,7 @@ function BrickScreen({ g, b }: { g: GameState; b: Product }) {
   const share = brickShare(g, b);
   return (
     <Screen>
-      <Header title={b.name} sub={`${type?.name ?? ''} · ${LIFE_LABEL[lifeStage(g, b)]}`} onBack={() => open('ecosystem')} action={<Tile letter={initial(b.name)} color={productColor(g, b)} size={44} />} />
+      <Header title={b.name} sub={`${type?.name ?? ''} · ${LIFE_LABEL[lifeStage(g, b)]}`} onBack={() => open('ecosystem')} action={<ProductLogo g={g} p={b} size={44} />} />
       {b.stage === 'building' && (
         <Alert tone="info">En construction : ses effets commencent à son lancement. Tu peux déjà la brancher sur tes produits.</Alert>
       )}
@@ -256,7 +257,7 @@ function Links({ g, b }: { g: GameState; b: Product }) {
         return (
           <div key={p.id} className="k-between">
             <div className="k-row pn-min0">
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={36} />
+              <ProductLogo g={g} p={p} size={36} />
               <div className="pn-col pn-min0" style={{ gap: 0 }}>
                 <span className="pn-name pn-ellipsis">{p.name}</span>
                 <span className="k-muted pn-ellipsis">{isBrick(p) ? familyName(p) : `${formatNumber(p.users)} utilisateurs`}</span>
