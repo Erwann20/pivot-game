@@ -30,6 +30,7 @@ import { platformBotDay, platformTask, playerBrick } from './platform-bot';
 import { advertiserContracts, moneySettings } from '../systems/monetization';
 import { infraBotDay } from './infraBot';
 import { infraOf } from '../systems/infra';
+import { isBrick } from '../systems/platforms/rules';
 import { botCrises, crisisSummary, type CrisisSummary } from './crisisBot';
 import { crisesOf } from '../systems/crises';
 import { ambitionBotDay, ambitionTeam, GROWTH_ROLES, type AmbitionTemper } from './ambitionBot';
@@ -481,8 +482,33 @@ export interface BotReport {
   loads: number[];
   /** crises of the game and what they gave */
   crises: CrisisSummary;
+  /** infrastructure and portfolio: notices about the servers (by kind), hardware failures, users lost or missed because
+   *  of the outages, live products (bricks aside) at the end of each year, months played */
+  infra: InfraStats;
   /** ambition: day each stage was reached, decisions taken, objectives done, end of the career */
   ambition: { reached: Partial<Record<string, number>>; decisions: string[]; objectives: number; end: string | null; listed: boolean; rounds: number; countries: number; subsidiaries: number };
+}
+
+export interface InfraStats {
+  notices: Record<InfraNoticeKind, number>;
+  failures: number;
+  lost: number;
+  months: number;
+  products: number[];
+}
+
+export type InfraNoticeKind = 'overheat' | 'hot' | 'saturated' | 'failure' | 'power' | 'other';
+
+/** the kind of a notice about the servers, null for the others */
+export function infraNoticeKind(n: { text: string; target?: { id?: string | null } }): InfraNoticeKind | null {
+  const t = n.text;
+  if (t.includes('(surchauffe)')) return 'overheat';
+  if (t.includes('trop chaud')) return 'hot';
+  if (/saturent|saturés|sont chargés à/.test(t)) return 'saturated';
+  if (t.includes('en panne')) return 'failure';
+  if (/disjoncteur|Coupure de courant|courant disponible/.test(t)) return 'power';
+  if (n.target?.id?.startsWith('infra')) return 'other';
+  return null;
 }
 
 /** plays `years` years with a strategy and returns one line per year */
@@ -496,6 +522,8 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   const paces = { careful: 0, fast: 0, won: 0, lost: 0 };
   const loads: number[] = [];
   let seen = s.notices[0]?.id;
+  const infra: InfraStats = { notices: { overheat: 0, hot: 0, saturated: 0, failure: 0, power: 0, other: 0 }, failures: 0, lost: 0, months: 0, products: [] };
+  let failuresSeen = 0;
   for (let y = 0; y < years && s.status === 'playing'; y++) {
     for (let d = 0; d < 365 && s.status === 'playing'; d++) {
       botDay(s, strategy, data, product, opts);
@@ -506,7 +534,13 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
         if (n.id === seen) break;
         if (n.text.startsWith('Tu sors « ')) paces.won++;
         else if (/ sort « .* » avant toi/.test(n.text)) paces.lost++;
+        const kind = infraNoticeKind(n);
+        if (kind) infra.notices[kind]++;
       }
+      // hardware failures of the running month (the counter starts again each month)
+      const f = s.infra?.month?.failures ?? 0;
+      infra.failures += f >= failuresSeen ? f - failuresSeen : f;
+      failuresSeen = f;
       seen = s.notices[0]?.id;
       if (hireDay === null && opts.plus && s.people.some((x) => x.role === opts.plus && x.hiredDay <= s.clock.day)) hireDay = s.clock.day;
       if (s.company.months.length > closed) {
@@ -520,6 +554,7 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
     const p = s.products[0];
     const roles = s.people.filter((x) => !x.founder).map((x) => x.role.slice(0, 3)).sort().join(',');
     loads.push(Math.round(founderLoad(s).total * 100) / 100);
+    infra.products.push(s.products.filter((x) => x.stage === 'live' && !isBrick(x)).length);
     rows.push({ year: 2000 + y, cash: Math.round(s.company.cash), users: Math.round(users), revenue: Math.round(last?.lines.revenue ?? 0), people: s.people.length, fortune: Math.round(fortune(s, data)), quality: Math.round(p?.quality ?? 0), satisfaction: Math.round(p?.ops?.satisfaction ?? 0), awareness: Math.round(p?.ops?.awareness ?? 0), contracts: Math.round(p ? contractRevenue(p, s.clock.day) : 0), roles, stage: ambitionOf(s).stage });
   }
   const all = s.products.flatMap((p) => (p.inventions ?? []).filter((x) => p.features.some((f) => f.id === x.id && f.status === 'live')));
@@ -530,7 +565,9 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
   paces.fast = rushed.get(s)?.size ?? 0;
   const a = ambitionOf(s);
   const ambition = { reached: { ...a.reached }, decisions: opts.decisions ?? [], objectives: a.past.filter((o) => o.status === 'done').length, end: a.end?.reason ?? null, listed: a.ipo?.status === 'listed', rounds: a.board?.rounds ?? 0, countries: a.markets.length, subsidiaries: a.subsidiaries.length };
-  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s), ambition };
+  infra.lost = Math.round(s.products.reduce((a, x) => a + (x.ops?.outageLost ?? 0), 0));
+  infra.months = s.company.months.length;
+  return { strategy, seed, status: s.status, endDay: s.clock.day, launchDay: s.products[0]?.launchDay ?? null, rows, months, hireDay, inventions: all.filter((x) => !x.innovationId).length, innovations, brick: strategy === 'platform' ? brick : undefined, paces, loads, crises: crisisSummary(s), ambition, infra };
 }
 
 export const isFounder = (id: string) => id === FOUNDER_ID;

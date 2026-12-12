@@ -366,8 +366,12 @@ export interface ProductOps {
   bugsIn: number;
   /** incidents opened over about the last 30 days (fading count) */
   incidentsRecent: number;
-  /** running month: tickets answered, tickets abandoned, users who left because of it, incidents, bugs reported */
-  month?: { answered: number; abandoned: number; lostUsers: number; incidents: number; bugsIn: number };
+  /** running month: tickets answered, tickets abandoned, users who left because of it, incidents, bugs reported;
+   *  outage: users lost or missed because the product was down (added by the delegation work, absent in older saves) */
+  month?: { answered: number; abandoned: number; lostUsers: number; incidents: number; bugsIn: number; outage?: number };
+  /** added by the products system: users lost (extra departures) or missed (sign-ups that failed) because the product
+   *  was down, since its launch; absent in older saves */
+  outageLost?: number;
 }
 
 /** a marketing campaign: prepared by marketing work, then run for some days with a budget (campaigns.ts) */

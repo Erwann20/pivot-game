@@ -10,7 +10,7 @@ import { cleanupInventions, teamIdeas } from './invent';
 import { innovationsDay } from './innovations';
 import { pilotPass } from './pilot';
 import { racesDay } from './pace';
-import { adviseQueues, incidentDowntime, opsDay } from './ops';
+import { adviseQueues, ensureOps, incidentDowntime, monthOps, opsDay } from './ops';
 import { campaignsCredit, campaignsDay } from './campaigns';
 import { dealsDay, openLeads } from './deals';
 import { featuresDay } from './featureLife';
@@ -94,6 +94,7 @@ export function productsDay(s: GameState, ctx: Ctx): void {
       const flow = dailyFlow(productActor(s, data, p), m, ctx.rng, salesPerProduct, campaigns.reduce((a, x) => a + x.base, 0));
       p.users = Math.max(0, Math.round(p.users + flow.gain - flow.lost - leaving));
       campaignsCredit(s, ctx, p, campaigns, flow.campaign);
+      countOutageLoss(p, flow.gain, flow.lost);
     }
     p.gain = p.users - before;
     milestones(s, ctx, p, before);
@@ -178,4 +179,19 @@ function saturation(s: GameState, ctx: Ctx, p: Product): void {
       ? `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ${p.host ? 'ajoute une machine' : `ton offre d’hébergement est au maximum, installe ${p.name} sur ta propre infrastructure`} avant la panne.`
       : `Les serveurs de ${p.name} sont chargés à ${Math.round(p.load * 100)} % : ajoute un serveur avant la panne.`, 'product', { tab: 'produits', id: infra ? `infra:product:${p.id}` : p.id });
   }
+}
+
+/** users an outage cost today: the extra departures (churn x (1 + 4 x downtime), market model) and the sign-ups that
+ *  failed (gain x (1 - 0.7 x downtime)); kept on the product and in the month (infrastructure report, portfolio) */
+export function countOutageLoss(p: Product, gain: number, lost: number): number {
+  const d = p.downtime ?? 0;
+  if (d <= 0) return 0;
+  const departed = (lost * 4 * d) / (1 + 4 * d);
+  const missed = d < 1 ? (gain * 0.7 * d) / (1 - 0.7 * d) : 0;
+  const n = departed + missed;
+  const o = ensureOps(p);
+  o.outageLost = (o.outageLost ?? 0) + n;
+  const m = monthOps(p);
+  m.outage = (m.outage ?? 0) + n;
+  return n;
 }
