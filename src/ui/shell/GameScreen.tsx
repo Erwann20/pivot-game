@@ -4,7 +4,9 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import type { Id } from '../../engine/core/types';
 import { store, useStore } from '../../game/store';
 import OfficeScene from '../../scene/OfficeScene';
-import { toast, Toaster, useIsPhone } from '../kit';
+import { Menu, openSheet, SheetHost, toast, Toaster, useIsPhone } from '../kit';
+import { quickPostMenu } from '../panels/team/TeamList';
+import { CommandPalette } from './CommandPalette';
 import { EndScreens } from './EndScreens';
 import { CrisisBanner, CrisisDialog } from '../panels/crises/CrisisDialog';
 import { EventDialog } from './EventDialog';
@@ -114,7 +116,7 @@ export default function GameScreen() {
             selected={ui.selected}
             onSelect={onSelect}
             inset={inset}
-            onRecruit={() => store.open('equipe', 'hire')}
+            onRecruit={() => openSheet('Recruter', (close) => <Menu groups={quickPostMenu(store.get().game!)} onDone={close} />, { width: 320 })}
             onCandidate={(id) => store.open('equipe', `candidate:${id}`)}
             active={!(phone && panelOpen) && !split}
           />
@@ -135,6 +137,8 @@ export default function GameScreen() {
       <CrisisDialog phone={phone} />
       <CrisisBanner phone={phone} hidden={panelOpen || hasCard || decorating} />
       <EndScreens />
+      <SheetHost />
+      {!phone && <CommandPalette />}
       <Toaster />
     </div>
   );

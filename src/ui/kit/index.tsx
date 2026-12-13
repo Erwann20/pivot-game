@@ -7,7 +7,7 @@ export { Avatar, shade } from './Avatar';
 export { toast, act, clearToasts, Toaster, type ToastTone } from './toast';
 export { Modal, confirmDialog, DialogHost } from './dialog';
 export { useIsPhone, useWidePanel, useCanSplit, useSplitPanel, PHONE_MAX, SPLIT_MIN } from './hooks';
-export { Menu, MenuButton, Popover, type MenuItem, type MenuGroup } from './menu';
+export { Menu, MenuButton, Popover, openSheet, closeSheet, SheetHost, type MenuItem, type MenuGroup } from './menu';
 export { Concept, ScreenHelp } from './help';
 export { SKILL_LABEL, SKILL_ICON, SKILL_COLOR, plural, roleName, personTitle, firstName, colorFor, taskInfo, formatRunway, type TaskInfo } from './labels';
 

@@ -1,6 +1,6 @@
 // Popovers and action menus: a menu opened from a button of a list row (« ⋯ »), anchored to it with the mouse, as a sheet
 // at the bottom of the screen on phones. Closes on a choice, a click outside or Échap.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useIsPhone } from './hooks';
 import { Icon, type IconName } from './icons';
@@ -27,12 +27,14 @@ export function Popover({ anchor, onClose, children, label, width = 300 }: { anc
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   useLayoutEffect(() => {
-    if (phone || !anchor) return;
+    if (phone) return;
     const place = () => {
-      const r = anchor.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const w = Math.min(width, vw - 16);
+      // without an anchor (opened from the keyboard or a 3D object): centred, near the top
+      if (!anchor || !anchor.isConnected) return setPos({ left: Math.round((vw - w) / 2), top: Math.round(vh * 0.14), width: w, maxHeight: Math.round(vh * 0.72) });
+      const r = anchor.getBoundingClientRect();
       const left = Math.max(8, Math.min(vw - w - 8, r.right - w));
       const below = vh - r.bottom - 12;
       const above = r.top - 12;
@@ -149,5 +151,46 @@ export function MenuButton({ label, groups, children, kind = 'plain', className 
         </Popover>
       )}
     </>
+  );
+}
+
+/** a light panel opened from anywhere (a 3D object, a notification, the keyboard): a bottom sheet on phones, a small
+ *  window on computers, closed after the choice. One at a time; <SheetHost /> is rendered by the game screen. */
+interface SheetOpen {
+  label: string;
+  width?: number;
+  anchor: HTMLElement | null;
+  render: (close: () => void) => ReactNode;
+}
+
+let sheet: SheetOpen | null = null;
+const sheetListeners = new Set<() => void>();
+const setSheet = (v: SheetOpen | null) => {
+  sheet = v;
+  sheetListeners.forEach((l) => l());
+};
+
+export function openSheet(label: string, render: (close: () => void) => ReactNode, opts: { anchor?: HTMLElement | null; width?: number } = {}): void {
+  setSheet({ label, render, anchor: opts.anchor ?? null, width: opts.width });
+}
+
+export function closeSheet(): void {
+  setSheet(null);
+}
+
+export function SheetHost() {
+  const s = useSyncExternalStore(
+    (l) => {
+      sheetListeners.add(l);
+      return () => sheetListeners.delete(l);
+    },
+    () => sheet,
+    () => null,
+  );
+  if (!s) return null;
+  return (
+    <Popover anchor={s.anchor} onClose={closeSheet} label={s.label} width={s.width ?? 340}>
+      {s.render(closeSheet)}
+    </Popover>
   );
 }

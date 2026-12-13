@@ -149,3 +149,26 @@
 .g-end-actions .k-btn { min-height: 52px; font-size: 16px; }
 .g-chart { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .g-chart svg { width: 100%; height: 110px; display: block; }
+
+/* office card: the likely next tasks, one touch each */
+.g-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-quick:empty { display: none; }
+.g-quick-task { min-height: 44px; padding: 0 14px; border-radius: 14px; background: var(--soft); color: var(--accent); font-weight: 800; font-size: 13px; text-align: left; }
+.g-quick-task:hover { background: #e8dcf8; }
+.g-card-actions .k-btn.flex { flex: 1; }
+
+/* quick search (CommandPalette.tsx) */
+.cp-scrim { align-items: flex-start; padding-top: 12vh; }
+.cp-box { width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; border-radius: 22px; background: var(--card); box-shadow: var(--shadow-lg); overflow: hidden; animation: k-pop 0.16s ease-out; }
+.cp-search { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1.5px solid var(--line); color: var(--muted); }
+.cp-search input { flex: 1; min-width: 0; min-height: 40px; border: 0; background: transparent; font: inherit; font-size: 17px; font-weight: 700; color: var(--ink); outline: none; }
+.cp-search kbd { font: inherit; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 8px; background: var(--soft); color: var(--muted); }
+.cp-list { list-style: none; margin: 0; padding: 6px; max-height: 56vh; overflow-y: auto; }
+.cp-item { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 12px; text-align: left; color: var(--ink); }
+.cp-item svg { flex: none; color: var(--accent); }
+.cp-item.on { background: var(--soft); }
+.cp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cp-text b { font-size: 14px; font-weight: 800; }
+.cp-text small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.cp-group { flex: none; font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cp-empty { padding: 14px; color: var(--muted); font-weight: 700; }

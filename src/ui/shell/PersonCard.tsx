@@ -1,12 +1,15 @@
-// Card of the person (or candidate) selected in the office: a short sheet at the bottom on phones,
-// a fuller card on the right on large screens.
+// Card of the person (or candidate) selected in the office: a short sheet at the bottom on phones, a fuller card on the
+// right on large screens. Quick actions right there: the likely next tasks in one touch (a product's board…), every
+// task in a menu, the sheet.
 import { forwardRef } from 'react';
 import type { Candidate, GameState, Person } from '../../engine/core/types';
 import { SKILLS } from '../../engine/core/types';
 import { formatDay, formatMoney } from '../../engine/core/util';
 import { founderShare } from '../../engine/systems/finance';
 import { store, useStore } from '../../game/store';
-import { Avatar, Bar, Btn, Dots, Gauge, IconBtn, Kicker, personTitle, roleName, shade, SKILL_LABEL, taskInfo } from '../kit';
+import { Avatar, Bar, Btn, Dots, Gauge, IconBtn, Kicker, MenuButton, personTitle, roleName, shade, SKILL_LABEL, taskInfo } from '../kit';
+import { shortName } from '../panels/common/derive';
+import { assignAll, likelyTasks, personMenu, taskMenu } from '../panels/team/actions';
 
 export const PersonCard = forwardRef<HTMLElement, { phone: boolean }>(function PersonCard({ phone }, ref) {
   const ui = useStore();
@@ -69,9 +72,19 @@ function PersonBody({ g, p, phone }: { g: GameState; p: Person; phone: boolean }
           <div className="g-pay">{pay}</div>
         </>
       )}
+      <div className="g-quick" role="group" aria-label={`Tâches proposées pour ${p.name}`}>
+        {p.hiredDay <= g.clock.day && likelyTasks(g, p).map((o) => (
+          <button key={o.label} className="g-quick-task" onClick={() => assignAll([p], o.task)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
       <div className="g-card-actions">
-        <Btn kind="primary" flex onClick={() => store.open('equipe', `task:${p.id}`)}>Changer de tâche</Btn>
-        <Btn flex onClick={() => store.open('equipe', `person:${p.id}`)}>Voir la fiche</Btn>
+        <MenuButton kind="primary" className="flex" label={`Changer la tâche de ${shortName(p)}`} groups={() => taskMenu(g, [p])} width={340}>
+          Autre tâche
+        </MenuButton>
+        <Btn flex onClick={() => store.open('equipe', `person:${p.id}`)}>Fiche</Btn>
+        {!p.founder && <MenuButton kind="soft" label={`Actions pour ${shortName(p)}`} groups={() => personMenu(g, p)} />}
       </div>
     </>
   );
