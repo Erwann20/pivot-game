@@ -16,7 +16,7 @@ const COARSE = typeof window !== 'undefined' && window.matchMedia?.('(pointer: c
 const MAX_DPR = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, COARSE ? 1.75 : 2) : 1;
 
 /** studio light, reflections and shadow catcher of a canvas; fits the shadow and the camera around `box` */
-function Studio({ box, dir, fill, shadowSize }: { box: THREE.Box3; dir: THREE.Vector3; fill: number; shadowSize: number }) {
+function Studio({ box, dir, fill, shadowSize, floor }: { box: THREE.Box3; dir: THREE.Vector3; fill: number; shadowSize: number; floor?: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -29,11 +29,11 @@ function Studio({ box, dir, fill, shadowSize }: { box: THREE.Box3; dir: THREE.Ve
     return () => { env.dispose(); scene.environment = null; };
   }, [gl, scene]);
   useEffect(() => {
-    fitShadow(stage, box);
+    fitShadow(stage, box, floor);
     camera.aspect = size.width / Math.max(1, size.height);
     frameBox(camera, box, dir, fill);
     invalidate();
-  }, [stage, box, camera, size.width, size.height, dir, fill, invalidate]);
+  }, [stage, box, camera, size.width, size.height, dir, fill, floor, invalidate]);
   return <primitive object={stage.group} />;
 }
 
@@ -125,8 +125,8 @@ export function dioramaLayout(life: DioramaLife): Placement[] {
   if (boats.length === 2) out.push({ id: 'sailboat', p: [-3.05, 0.02, 0.25], ry: 0.45, size: 1.05 }, { id: 'motoryacht', p: [-2.4, 0.02, 1.15], ry: 0.25, size: 1.45 });
   if (has.has('helicopter')) out.push({ id: 'helicopter', p: [2.85, 0.03, -0.95], ry: 0.7, size: 1.25 });
   if (has.has('jet')) out.push({ id: 'jet', p: [3.2, 0, 1.25], ry: -0.35, size: 1.7 });
-  if (has.has('island')) out.push({ id: 'island', p: [-4.9, 1.4, -2.6], ry: 0.3, size: 2.0, float: true });
-  if (has.has('club')) out.push({ id: 'club', p: [4.9, 1.2, -2.8], ry: -0.3, size: 2.2, float: true });
+  if (has.has('island')) out.push({ id: 'island', p: [-3.5, 2.1, -3.3], ry: 0.3, size: 2.0, float: true });
+  if (has.has('club')) out.push({ id: 'club', p: [3.5, 2.0, -3.4], ry: -0.3, size: 2.2, float: true });
   let spot = 0;
   for (const id of life.luxuries) {
     if (!(id in SMALL_SIZE) || spot >= SPOTS.length) continue;
@@ -218,7 +218,7 @@ function floatBase(size: number): THREE.Mesh {
   return m.clone();
 }
 
-const DIORAMA_DIR = new THREE.Vector3(0.3, 0.52, 1.3).normalize();
+const DIORAMA_DIR = new THREE.Vector3(0.3, 0.62, 1.3).normalize();
 
 function DioramaScene({ life, fresh }: { life: DioramaLife; fresh: string | null }) {
   const spin = useRef<THREE.Group>(null);
@@ -230,7 +230,7 @@ function DioramaScene({ life, fresh }: { life: DioramaLife; fresh: string | null
   const island = useMemo(() => staticMesh(islandGeo(lagoon, pad, strip)), [lagoon, pad, strip]);
   // framing box: the island and every piece on it (a purchase may widen it a little)
   const box = useMemo(() => {
-    const b = new THREE.Box3(new THREE.Vector3(-4.35, -1.6, -3.2), new THREE.Vector3(4.35, 0.2, 3.25));
+    const b = new THREE.Box3(new THREE.Vector3(-4.35, -0.7, -3.2), new THREE.Vector3(4.35, 0.2, 3.25));
     for (const at of layout) {
       const bb = modelGeometry(at.id).boundingBox!;
       const s = at.size / Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 0.01);
@@ -244,7 +244,7 @@ function DioramaScene({ life, fresh }: { life: DioramaLife; fresh: string | null
   useDrag(spin);
   return (
     <>
-      <Studio box={box} dir={DIORAMA_DIR} fill={0.96} shadowSize={COARSE ? 1024 : 2048} />
+      <Studio box={box} dir={DIORAMA_DIR} fill={0.96} shadowSize={COARSE ? 1024 : 2048} floor={-2.2} />
       <group ref={spin}>
         <primitive object={island} />
         {layout.map((at) => <Piece key={at.id} at={at} fresh={at.id === fresh} />)}

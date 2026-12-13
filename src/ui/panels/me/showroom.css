@@ -2,7 +2,7 @@
 
 /* ——— « Ta vie » ——— */
 .sh-life { display: flex; flex-direction: column; gap: 10px; padding: 0 0 14px; border-radius: 26px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
-.sh-life-stage { position: relative; height: 250px; background: radial-gradient(120% 90% at 50% 30%, #fff6ee 0%, #ffe6d6 45%, #e9defd 100%); }
+.sh-life-stage { position: relative; height: 236px; background: radial-gradient(120% 90% at 50% 30%, #fff6ee 0%, #ffe6d6 45%, #e9defd 100%); }
 .wide .sh-life-stage { height: 310px; }
 .sh-life-canvas { position: absolute; inset: 0; }
 .sh-life-canvas.loading { background: radial-gradient(40% 25% at 50% 60%, rgba(98, 71, 217, 0.08), transparent); }

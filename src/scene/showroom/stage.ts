@@ -29,7 +29,7 @@ export function createStage(shadowSize = 1024): Stage {
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 5;
   group.add(sun, sun.target);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#4b2f7a', opacity: 0.17 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#4b2f7a', opacity: 0.17, depthWrite: false }));
   ground.receiveShadow = true;
   ground.raycast = () => {};
   group.add(ground);
@@ -49,9 +49,9 @@ export function applyEnvironment(scene: THREE.Scene, env: THREE.Texture) {
   scene.environmentIntensity = STYLE.env;
 }
 
-/** puts the shadow catcher under a box and fits the sun's shadow camera around it */
-export function fitShadow(stage: Stage, box: THREE.Box3) {
-  stage.ground.position.y = box.min.y + 0.001;
+/** puts the shadow catcher under a box (or at `floor`) and fits the sun's shadow camera around it */
+export function fitShadow(stage: Stage, box: THREE.Box3, floor = box.min.y) {
+  stage.ground.position.y = floor + 0.001;
   const c = box.getCenter(new THREE.Vector3());
   const r = box.getBoundingSphere(new THREE.Sphere()).radius * 1.15;
   const dir = new THREE.Vector3(-3, 12, 8).normalize();
