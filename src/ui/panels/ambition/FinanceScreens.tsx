@@ -239,6 +239,14 @@ export function IpoScreen({ g }: { g: GameState }) {
   );
 }
 
+/** « 1 fois ta valeur estimée, sans prime » · « 1,4 fois ta valeur, 40 % de prime » · « 0,9 fois ta valeur, 10 % de décote » */
+export function premiumText(ratio: number): string {
+  const r = Math.round(ratio * 100) / 100;
+  const x = r.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  if (Math.abs(r - 1) < 0.01) return '1 fois ta valeur estimée, sans prime';
+  return r > 1 ? `${x} fois ta valeur, ${pct(Math.round((r - 1) * 100))} de prime` : `${x} fois ta valeur, ${pct(Math.round((1 - r) * 100))} de décote`;
+}
+
 function OfferRow({ g, o }: { g: GameState; o: BuyoutOffer }) {
   return (
     <Item onClick={() => store.open('finances', `buyout:${o.id}`)} label={`Offre de ${o.buyer}`}>
@@ -264,7 +272,7 @@ export function ExitScreen({ g }: { g: GameState }) {
         {pending.length ? <div className="pn-list">{pending.map((o) => <OfferRow key={o.id} g={g} o={o} />)}</div> : <Empty>Aucune offre pour l’instant. Les géants approchent les startups qui grandissent.</Empty>}
       </Section>
       <Section title="Chercher un acheteur">
-        <span className="pn-text">Des banquiers cherchent un acheteur pendant deux à trois mois, contre {pct(BANKER_FEE * 100)} du prix. Vendre termine la partie avec un bilan : ta fortune devient de l’argent personnel.</span>
+        <span className="pn-text">Des banquiers cherchent un acheteur pendant deux à trois mois, contre {pct(BANKER_FEE * 100)} du prix. Vendre fait de ta part de l’argent personnel, et tu continues à jouer : tu fondes une nouvelle société ou tu prends ta retraite.</span>
         <span className="k-muted">Aujourd’hui, à {formatMoney(value)}, tu toucherais environ {formatMoney(founderProceeds(g, value * (1 - BANKER_FEE)))}.</span>
         {a.saleSearch ? <Alert tone="info">Recherche en cours : réponse vers le {formatDate(a.saleSearch)}.</Alert> : refusal ? <Alert>{refusal}</Alert> : <Btn onClick={() => run({ type: 'finance/seekBuyer' })}>Mandater des banquiers</Btn>}
         {error && <Alert>{error}</Alert>}
@@ -287,19 +295,22 @@ export function BuyoutScreen({ g, offer: o }: { g: GameState; offer: BuyoutOffer
   const proceeds = founderProceeds(g, net);
   const plain = founderShare(g) * net;
   const pending = o.status === 'pending';
+  const ratio = value > 0 ? o.price / value : 1;
   const accept = async () => {
-    const yes = await confirmDialog({ title: `Vendre ${g.company.name} à ${o.buyer} ?`, body: `Tu touches ${formatMoney(proceeds)}. La partie se termine et tu verras le bilan de ta carrière.`, ok: 'Vendre', danger: true });
+    const yes = await confirmDialog({ title: `Vendre ${g.company.name} à ${o.buyer} ?`, body: `Tu touches ${formatMoney(proceeds)} en argent personnel. Ensuite, tu choisis : fonder une nouvelle société ou prendre ta retraite.`, ok: 'Vendre', danger: true });
     if (yes) run({ type: 'finance/acceptBuyout', offerId: o.id });
   };
   return (
     <Screen>
       <Header title={`Offre de ${o.buyer}`} sub={`Reçue le ${formatDate(o.day)}`} onBack={() => store.open('finances', 'exit')} />
       <div className="pn-stats">
-        <Stat label="Prix proposé" value={formatMoney(o.price)} sub={value > 0 ? `${(o.price / value).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} fois ta valeur estimée` : undefined} />
+        <Stat label="Prix proposé" value={formatMoney(o.price)} sub={value > 0 ? premiumText(ratio) : undefined} />
         <Stat label="Pour toi" value={formatMoney(proceeds)} sub={proceeds < plain * 0.99 ? 'Après les préférences des fonds' : `Tes ${sharePct(founderShare(g))} du capital`} tone="ok" />
       </div>
       <Section title="Ce que ça change">
-        <span className="pn-text">Accepter termine la partie : ta fortune devient de l’argent personnel ({formatMoney(g.founder.cash + proceeds)} au total) et tu vois le bilan de ta carrière.</span>
+        <span className="pn-text">Accepter : tu touches {formatMoney(proceeds)} en argent personnel ({formatMoney(g.founder.cash + proceeds)} au total). {g.company.name} passe à {o.buyer}, avec ses produits et son équipe.</span>
+        <span className="pn-text">Et tu continues à jouer : fonde une nouvelle société avec cet argent (ta fortune, ta réputation et tes placements te suivent), ou prends ta retraite avec le bilan de ta carrière.</span>
+        <span className="k-muted">Pendant deux ans, tu ne pourras pas relancer de produit sur les marchés de {g.company.name}.</span>
         {!o.solicited && <span className="pn-text">Refuser, c’est parier que tu feras mieux seul. Mais un géant éconduit peut lancer son propre service contre toi.</span>}
         {o.forced && <Alert>Vente imposée par ton conseil.</Alert>}
         {!pending && <Alert tone="info">Cette offre n’est plus valable.</Alert>}
@@ -338,7 +349,7 @@ export function AmbitionFunding({ g }: { g: GameState }) {
         <LinkItem sub="rounds" title="Fonds d’investissement" text={pendingSheets ? `${pendingSheets === 1 ? 'Une offre attend' : 'Deux offres attendent'} ta réponse.` : a.ipo ? 'Ta société se finance en Bourse.' : `Série ${series} : beaucoup d’argent, contre des parts, un siège au conseil et un objectif de croissance.`} />
         {a.board && <LinkItem sub="board" title="Conseil d’administration" text={`Confiance ${Math.round(a.board.confidence)} sur 100${a.board.target ? ` · objectif ${formatMoney(a.board.target.revenue)} par mois` : ''}.`} />}
         <LinkItem sub="ipo" title="Bourse" text={a.ipo?.status === 'listed' ? `Action à ${formatSharePrice(a.ipo.price)}.` : a.ipo ? 'Introduction en préparation.' : 'Entrer en Bourse à l’étape Groupe : une grosse levée, et ta fortune suit le cours.'} />
-        <LinkItem sub="exit" title="Se faire racheter" text={pendingOffers ? `${pendingOffers} offre${pendingOffers > 1 ? 's' : ''} de rachat en cours.` : 'Vendre la société termine la partie avec un bilan.'} />
+        <LinkItem sub="exit" title="Se faire racheter" text={pendingOffers ? `${pendingOffers} offre${pendingOffers > 1 ? 's' : ''} de rachat en cours.` : 'Vends la société, encaisse ta part, puis recommence ou prends ta retraite.'} />
       </div>
     </Section>
   );

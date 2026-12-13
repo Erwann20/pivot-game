@@ -3,7 +3,7 @@
 // pressure (what weighs on a big company). See docs/v1.md section 6.
 import type { Objective, StageId } from '../../../engine/core/ambitionTypes';
 import type { GameState } from '../../../engine/core/types';
-import { formatDate, formatMoney } from '../../../engine/core/util';
+import { formatDate, formatMoney, yearOf } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import {
   readAmbition,
@@ -21,6 +21,9 @@ import {
   STAGES,
   structureCost,
   type RankRow,
+  readCareer,
+  serialBonus,
+  activeNonCompete,
 } from '../../../engine/systems/ambition';
 import { readWealth } from '../../../engine/systems/wealth';
 import { store, useStore } from '../../../game/store';
@@ -153,6 +156,7 @@ function Overview({ g }: { g: GameState }) {
           <span className="pn-grow pn-name">Tout le classement</span>
         </Item>
       </Section>
+      <SerialCard g={g} />
       <Section title="Ce qu’on attend de toi">
         <div className="pn-stats">
           <Stat label="Exposition aux crises" value={`× ${a.exposure.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`} sub={a.exposure > 1 ? 'Plus grand, plus exposé' : 'Encore à l’abri'} />
@@ -269,11 +273,35 @@ export function CareerCard({ g }: { g: GameState }) {
   );
 }
 
+/** the serial entrepreneur: the companies sold, what it does for the next one, the non-compete clauses */
+export function SerialCard({ g }: { g: GameState }) {
+  const c = readCareer(g);
+  if (!c.exits.length) return null;
+  const bonus = Math.round(serialBonus(g) * 100);
+  const clauses = activeNonCompete(g);
+  const marketName = (id: string) => DATA.productTypes.find((t) => t.id === id)?.name ?? id;
+  return (
+    <Section title="Entrepreneur en série" right={`${c.exits.length} société${c.exits.length > 1 ? 's' : ''} vendue${c.exits.length > 1 ? 's' : ''}`}>
+      {c.exits.map((x, i) => (
+        <div key={i} className="pn-line">
+          <span>{x.name} · {Math.floor(yearOf(x.day))} · {x.reason === 'ousted' ? `vendue par ton conseil à ${x.buyer}` : `vendue à ${x.buyer}`}</span>
+          <span>{formatMoney(x.price)}</span>
+        </div>
+      ))}
+      {bonus > 0 && <span className="pn-text">Ton parcours rassure : les business angels et les fonds s’intéressent plus à toi et valorisent tes sociétés {bonus} % plus haut.</span>}
+      {clauses.map((n, i) => (
+        <span key={i} className="k-muted">Non-concurrence ({n.company}) : pas de produit {n.typeIds.map((id) => `« ${marketName(id)} »`).join(', ')} avant le {formatDate(n.untilDay)}.</span>
+      ))}
+    </Section>
+  );
+}
+
 function CareerScreen({ g }: { g: GameState }) {
   return (
     <Screen>
       <Header title="Ta carrière" sub={g.founder.name} onBack={() => store.open('ambitions', null)} />
       <CareerCard g={g} />
+      <SerialCard g={g} />
     </Screen>
   );
 }

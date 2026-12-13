@@ -1,12 +1,14 @@
 // Bankruptcy. Normal difficulty: the company is liquidated, the founder keeps his money and can start again.
-// Hard difficulty (or status « over »): the game ends with a summary.
+// Hard difficulty (or status « over »): the game ends with a summary. After the sale of the company (status « sold »,
+// chosen or imposed by the board): « Et maintenant ? », a new company or retirement.
 import { useState } from 'react';
 import type { GameState } from '../../engine/core/types';
 import { SKILLS } from '../../engine/core/types';
-import { formatDate, formatMoney, formatMonth, formatNumber } from '../../engine/core/util';
+import { formatDate, formatMoney, formatMonth, formatNumber, yearOf } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
 import { START_DAY } from '../../engine/game';
-import { careerSummary, finalFortune } from '../../engine/systems/ambition';
+import { activeNonCompete, careerSummary, finalFortune, readCareer, serialBonus } from '../../engine/systems/ambition';
+import { fortune } from '../../engine/systems/finance';
 import { store, useStore } from '../../game/store';
 import { act, Btn, Card, Field, Icon, Kicker, SKILL_LABEL, toast } from '../kit';
 
@@ -15,10 +17,104 @@ export function EndScreens() {
   const g = ui.game!;
   if (g.status === 'playing') return null;
   const restartable = g.status === 'bankrupt' && g.difficulty === 'normal';
+  const sold = g.status === 'sold';
   return (
-    <div className="g-end" role="dialog" aria-modal="true" aria-label={restartable ? 'Faillite' : 'Fin de partie'}>
-      <div className="g-end-col">{restartable ? <Bankrupt g={g} /> : <GameOver g={g} />}</div>
+    <div className="g-end" role="dialog" aria-modal="true" aria-label={sold ? 'Et maintenant ?' : restartable ? 'Faillite' : 'Fin de partie'}>
+      <div className="g-end-col">{sold ? <AfterSale g={g} /> : restartable ? <Bankrupt g={g} /> : <GameOver g={g} />}</div>
     </div>
+  );
+}
+
+/** the name and the money of a new company (after a bankruptcy or a sale) */
+function useNewCompanyForm(g: GameState, start: number) {
+  const [name, setName] = useState('');
+  const savings = Math.max(0, Math.floor(g.founder.cash));
+  const step = savings > 2_000_000 ? 50_000 : savings > 200_000 ? 5_000 : 500;
+  const [amount, setAmount] = useState(Math.min(savings, start));
+  const fields = (
+    <>
+      <Field label="Nom de ta nouvelle société" value={name} onChange={setName} maxLength={24} placeholder="Ex. Netalis" />
+      <div className="k-between">
+        <span className="k-muted">Apport</span>
+        <b>{formatMoney(amount)}</b>
+      </div>
+      <input
+        className="s-range"
+        type="range"
+        min={0}
+        max={savings}
+        step={step}
+        value={amount}
+        disabled={savings <= 0}
+        onChange={(e) => setAmount(Number(e.target.value))}
+        aria-label="Argent versé à la nouvelle société"
+        aria-valuetext={formatMoney(amount)}
+        style={{ '--pct': `${savings ? (amount / savings) * 100 : 0}%` } as React.CSSProperties}
+      />
+      <p className="k-muted">Tu gardes {formatMoney(savings - amount)} pour toi.</p>
+    </>
+  );
+  return { name, amount, fields };
+}
+
+function restart(name: string, amount: number) {
+  const companyName = name.trim();
+  if (!companyName) {
+    toast('Donne un nom à ta nouvelle société.', 'bad');
+    return;
+  }
+  const r = act({ type: 'finance/restart', companyName, investment: amount }, `${companyName} est créée. Bonne chance !`);
+  if (r.ok) store.open('bureau');
+}
+
+/** the companies sold so far */
+function ExitsCard({ g }: { g: GameState }) {
+  const exits = readCareer(g).exits;
+  if (!exits.length) return null;
+  return (
+    <Card>
+      <Kicker>{exits.length > 1 ? 'Tes sociétés vendues' : 'Ta société vendue'}</Kicker>
+      {exits.map((x, i) => (
+        <Line key={i} ok title={`${x.name} · ${Math.floor(yearOf(x.day))}`} text={x.reason === 'ousted' ? `Vendue par ton conseil à ${x.buyer}, tu as touché ${formatMoney(x.proceeds)}` : `Vendue à ${x.buyer}, tu as touché ${formatMoney(x.proceeds)}`} value={formatMoney(x.price)} />
+      ))}
+    </Card>
+  );
+}
+
+/** after a sale: the founder chooses, a new company or retirement */
+function AfterSale({ g }: { g: GameState }) {
+  const last = readCareer(g).exits.at(-1);
+  const form = useNewCompanyForm(g, Math.max(25_000, Math.round((g.founder.cash * 0.1) / 1000) * 1000));
+  const bonus = Math.round(serialBonus(g) * 100);
+  const clause = activeNonCompete(g).at(-1);
+  const markets = clause ? clause.typeIds.map((id) => `« ${DATA.productTypes.find((t) => t.id === id)?.name ?? id} »`).join(', ') : '';
+  const ousted = last?.reason === 'ousted';
+  return (
+    <>
+      <header className="g-end-head">
+        <span>{formatDate(g.clock.day)} · {ousted ? 'vente imposée par ton conseil' : 'sortie réussie'}</span>
+        <h1>Et maintenant ?</h1>
+        <p>{last ? (ousted ? `Ton conseil a vendu ${last.name} à ${last.buyer} pour ${formatMoney(last.price)}. Tu touches ${formatMoney(last.proceeds)}.` : `Tu as vendu ${last.name} à ${last.buyer} pour ${formatMoney(last.price)}. Tu touches ${formatMoney(last.proceeds)}.`) : `${g.company.name} est vendue.`} La partie continue.</p>
+      </header>
+      <Card>
+        <Kicker>Ce que tu as maintenant</Kicker>
+        <Line ok title="Ton argent personnel" text="La vente est encaissée" value={formatMoney(g.founder.cash)} />
+        <Line ok title="Ta fortune" text="Placements, participations et patrimoine compris" value={formatMoney(fortune(g, DATA))} />
+        <Line ok title="Ta réputation" text={bonus ? `Investisseurs plus confiants : +${bonus} % sur leur intérêt et leurs valorisations` : 'Elle te suit dans ta prochaine aventure'} value={`${Math.round(g.founder.reputation)} sur 100`} />
+      </Card>
+      <ExitsCard g={g} />
+      <Card>
+        <Kicker>Fonder une nouvelle société</Kicker>
+        <p className="g-end-text">Tu repars du garage : pas de produits, toi seul, pas de conseil ni de fonds. Ta fortune, ta réputation, ton train de vie, tes placements et tes participations te suivent.</p>
+        {clause && <p className="k-muted">Non-concurrence : pas de produit sur le marché {markets} avant le {formatDate(clause.untilDay)}.</p>}
+        {form.fields}
+      </Card>
+      <div className="g-end-actions">
+        <Btn kind="primary" onClick={() => restart(form.name, form.amount)}>Fonder une nouvelle société</Btn>
+        <Btn onClick={() => act({ type: 'finance/retire' })}>Prendre ta retraite</Btn>
+        <span className="k-muted" style={{ color: '#fff', textAlign: 'center' }}>La retraite termine la partie avec le bilan de ta carrière.</span>
+      </div>
+    </>
   );
 }
 
@@ -68,18 +164,7 @@ function Bankrupt({ g }: { g: GameState }) {
   const products = g.products.filter((p) => p.stage !== 'closed');
   const recent = g.history.slice(-3);
   const burn = recent.length ? recent.reduce((a, h) => a + h.revenue - h.costs, 0) / recent.length : 0;
-  const [name, setName] = useState('');
-  const savings = Math.max(0, Math.floor(g.founder.cash));
-  const [amount, setAmount] = useState(Math.min(savings, 25000));
-  const restart = () => {
-    const companyName = name.trim();
-    if (!companyName) {
-      toast('Donne un nom à ta nouvelle société.', 'bad');
-      return;
-    }
-    const r = act({ type: 'finance/restart', companyName, investment: amount }, `${companyName} est créée. Bonne chance !`);
-    if (r.ok) store.open('bureau');
-  };
+  const form = useNewCompanyForm(g, 25000);
   return (
     <>
       <header className="g-end-head">
@@ -109,28 +194,10 @@ function Bankrupt({ g }: { g: GameState }) {
       </Card>
       <Card>
         <Kicker>Relancer une société</Kicker>
-        <Field label="Nom de ta nouvelle société" value={name} onChange={setName} maxLength={24} placeholder="Ex. Netalis" />
-        <div className="k-between">
-          <span className="k-muted">Apport</span>
-          <b>{formatMoney(amount)}</b>
-        </div>
-        <input
-          className="s-range"
-          type="range"
-          min={0}
-          max={savings}
-          step={500}
-          value={amount}
-          disabled={savings <= 0}
-          onChange={(e) => setAmount(Number(e.target.value))}
-          aria-label="Argent versé à la nouvelle société"
-          aria-valuetext={formatMoney(amount)}
-          style={{ '--pct': `${savings ? (amount / savings) * 100 : 0}%` } as React.CSSProperties}
-        />
-        <p className="k-muted">Tu gardes {formatMoney(savings - amount)} pour toi.</p>
+        {form.fields}
       </Card>
       <div className="g-end-actions">
-        <Btn kind="primary" onClick={restart}>Relancer une société</Btn>
+        <Btn kind="primary" onClick={() => restart(form.name, form.amount)}>Relancer une société</Btn>
         <Btn kind="plain" onClick={() => store.quit()}>Revenir à l’écran titre</Btn>
       </div>
     </>
@@ -145,7 +212,7 @@ function GameOver({ g }: { g: GameState }) {
   const peak = (f: (h: GameState['history'][number]) => number) => g.history.reduce((a, h) => Math.max(a, f(h)), 0);
   const career = careerSummary(g, DATA);
   const bankrupt = g.status === 'bankrupt' || (!career.reason && g.company.cash < 0);
-  const title = career.reason === 'sold' ? `${g.company.name} est vendue` : career.reason === 'ousted' ? 'Ton conseil a vendu' : career.reason === 'era' ? 'Fin de l’époque' : 'Fin de partie';
+  const title = career.reason === 'sold' ? 'Bonne retraite' : career.reason === 'ousted' ? 'Ton conseil a vendu' : career.reason === 'era' ? 'Fin de l’époque' : 'Fin de partie';
   return (
     <>
       <header className="g-end-head">
@@ -176,6 +243,7 @@ function GameOver({ g }: { g: GameState }) {
         </div>
         {g.history.length > 1 && <CashChart g={g} />}
       </Card>
+      <ExitsCard g={g} />
       <div className="g-end-actions">
         <Btn kind="primary" onClick={() => store.quit('new')}>Nouvelle partie</Btn>
         <Btn kind="plain" onClick={() => store.quit()}>Revenir à l’écran titre</Btn>

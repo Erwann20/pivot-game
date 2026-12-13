@@ -204,6 +204,10 @@ describe('venture funds', () => {
     expect(a.board.saleDay).toBe(s.clock.day + 90);
     s.clock.day = a.board.saleDay!;
     exitsDay(s, ctx, a);
+    // the board sold the company: the founder may found a new one, or retire
+    expect(s.status).toBe('sold');
+    expect(s.career!.exits.at(-1)!.reason).toBe('ousted');
+    expect(dispatch(s, { type: 'finance/retire' }).ok).toBe(true);
     expect(s.status).toBe('over');
     expect(a.end!.reason).toBe('ousted');
   });
@@ -245,15 +249,20 @@ describe('stock market and exits', () => {
     expect(founderProceeds(s, 20_000_000)).toBeCloseTo(10_000_000, 0);
   });
 
-  it('accepting a buyout ends the career with a summary', () => {
+  it('accepting a buyout pays the founder; retiring then ends the career with a summary', () => {
     const s = newGame(setup);
     const a = at(s, 'startup');
     a.buyouts.push({ id: 'bo1', buyer: 'Orbis', buyerId: 'hallberg', price: 2_000_000, day: s.clock.day, expiresDay: s.clock.day + 30, status: 'pending' });
     const cash = s.founder.cash;
     expect(dispatch(s, { type: 'finance/acceptBuyout', offerId: 'bo1' }).ok).toBe(true);
+    // the game goes on: the founder chooses what comes next
+    expect(s.status).toBe('sold');
+    expect(a.end).toBeNull();
+    expect(s.founder.cash).toBe(cash + 2_000_000);
+    expect(dispatch(s, { type: 'finance/retire' }).ok).toBe(true);
     expect(s.status).toBe('over');
     expect(a.end!.reason).toBe('sold');
-    expect(s.founder.cash).toBe(cash + 2_000_000);
+    expect(a.end!.price).toBe(2_000_000);
     expect(a.end!.fortune).toBe(s.founder.cash);
   });
 });

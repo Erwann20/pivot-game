@@ -11,8 +11,7 @@ import {
   mergeRefusal,
   mergeShare,
   portfolioView,
-  saleOffer,
-  sellRefusal,
+  onSale,
   STANCE_NAME,
   STANCE_TEXT,
   type PortfolioRow,
@@ -101,14 +100,13 @@ export function Portfolio({ g }: { g: GameState }) {
 
 function ProductRow({ g, r, rows }: { g: GameState; r: PortfolioRow; rows: PortfolioRow[] }) {
   const { run, error } = useCommand();
-  const [ask, setAsk] = useState<null | 'close' | 'sell' | 'merge'>(null);
+  const [ask, setAsk] = useState<null | 'close' | 'merge'>(null);
   const [into, setInto] = useState<string | null>(null);
   const p = r.product;
   const live = p.stage === 'live';
   const others = rows.filter((x) => x.product.id !== p.id && x.product.stage === 'live');
   const target = others.find((x) => x.product.id === into)?.product ?? others[0]?.product;
-  const offer = live ? saleOffer(g, DATA, p) : null;
-  const sellNo = sellRefusal(p);
+  const selling = onSale(p);
   const mergeNo = mergeRefusal(p, target);
   return (
     <section className="k-card pn-col" style={{ gap: 10 }} aria-label={p.name}>
@@ -133,21 +131,13 @@ function ProductRow({ g, r, rows }: { g: GameState; r: PortfolioRow; rows: Portf
       <span className="k-muted">{STANCE_TEXT[r.stance]}</span>
       {ask === null && (
         <div className="pn-btns">
-          {live && <Btn onClick={() => setAsk('sell')} disabled={!!sellNo}>Vendre</Btn>}
+          {live && <Btn onClick={() => store.open('produits', `${p.id}:sale`)}>{selling ? 'En vente : voir les offres' : 'Vendre'}</Btn>}
           {live && others.length > 0 && <Btn onClick={() => setAsk('merge')}>Fusionner</Btn>}
           <Btn kind="danger" onClick={() => setAsk('close')}>Arrêter</Btn>
         </div>
       )}
       {ask === 'close' && (
         <Confirm question={`Arrêter ${p.name} ? ${live ? `Ses ${formatNumber(p.users)} utilisateurs partent, son équipe est libre.` : 'Le travail fait est perdu.'}`} confirm="Arrêter" onCancel={() => setAsk(null)} onConfirm={() => run({ type: 'product/close', productId: p.id }, () => setAsk(null))} />
-      )}
-      {ask === 'sell' && offer && (
-        <Confirm
-          question={`${offer.buyer ? offer.buyer.name : 'Un groupe de médias'} rachète ${p.name} pour ${formatMoney(Math.round(offer.price))}. Ses utilisateurs partent avec, son équipe reste chez toi.`}
-          confirm="Vendre"
-          onCancel={() => setAsk(null)}
-          onConfirm={() => run({ type: 'product/sell', productId: p.id }, () => setAsk(null))}
-        />
       )}
       {ask === 'merge' && target && (
         <div className="pn-col" style={{ gap: 8 }}>

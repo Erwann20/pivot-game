@@ -178,6 +178,34 @@ export interface CareerEnd {
   rank: number;
 }
 
+/** a company the founder sold (or his board sold): the serial entrepreneur's track record */
+export interface PastCompany {
+  name: string;
+  buyer: string;
+  price: number;
+  /** what the founder received */
+  proceeds: number;
+  day: number;
+  reason: 'sold' | 'ousted';
+  stage: StageId;
+  /** markets it had products in (the non-compete clause covers them) */
+  typeIds: Id[];
+}
+
+/** the buyer of a company forbids its former founder to come back on its markets for a while */
+export interface NonCompete {
+  company: string;
+  typeIds: Id[];
+  untilDay: number;
+}
+
+/** the founder's career across companies: kept when a new company starts */
+export interface CareerState {
+  /** companies sold, oldest first */
+  exits: PastCompany[];
+  nonCompete: NonCompete[];
+}
+
 export interface AmbitionState {
   /** company this state belongs to (a restart after a bankruptcy starts again from the garage) */
   companyDay: number;

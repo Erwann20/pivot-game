@@ -4,6 +4,7 @@
 import type { GameState, Product } from '../../../engine/core/types';
 import { formatMoney, formatNumber } from '../../../engine/core/util';
 import { isBrick } from '../../../engine/systems/platforms/rules';
+import { onSale } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
 import { Btn, Chip, MenuButton, ScreenHelp, type MenuGroup } from '../../kit';
 import { featureProgress, LIFE_LABEL, lifeStage, monthlyRevenue, productAlerts, productType, shortName, workersOn } from '../common/derive';
@@ -93,7 +94,7 @@ function ProductRow({ g, p, on }: { g: GameState; p: Product; on: boolean }) {
         <span className="pn-col pn-min0 pn-grow" style={{ gap: 2 }}>
           <span className="k-between" style={{ gap: 8 }}>
             <b className="pn-ellipsis pd-name">{p.name}</b>
-            <Chip tone={stage === 'growth' ? 'ok' : stage === 'decline' ? 'warn' : undefined}>{LIFE_LABEL[stage]}</Chip>
+            {onSale(p) ? <Chip tone="accent">En vente</Chip> : p.sold ? <Chip>Vendu</Chip> : <Chip tone={stage === 'growth' ? 'ok' : stage === 'decline' ? 'warn' : undefined}>{LIFE_LABEL[stage]}</Chip>}
           </span>
           {p.stage === 'building' ? (
             <span className="pd-line">

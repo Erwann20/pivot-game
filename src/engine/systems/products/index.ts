@@ -3,6 +3,7 @@
 import type { System } from '../../core/ctx';
 import type { GameData, GameState } from '../../core/types';
 import { productsDay, productsHour, productsMonth } from './life';
+import { resaleDay } from './resale';
 import { serverMonthlyCost } from './rules';
 import { platformEffects } from '../platforms/effects';
 import { infraMonthlyCost } from '../infra/rules';
@@ -10,7 +11,11 @@ import { infraMonthlyCost } from '../infra/rules';
 export const productsSystem: System = {
   id: 'products',
   hour: productsHour,
-  day: productsDay,
+  day(s, ctx) {
+    productsDay(s, ctx);
+    // resale.ts: buyers of the products up for sale
+    resaleDay(s, ctx);
+  },
   month: productsMonth,
 };
 
@@ -178,8 +183,6 @@ export {
   portfolioRow,
   portfolioView,
   productTeam,
-  saleOffer,
-  sellRefusal,
   spreadTeam,
   STANCE_NAME,
   STANCE_TEXT,
@@ -190,3 +193,19 @@ export {
   type MarketView,
   type PortfolioRow,
 } from './portfolio';
+// resale: one product sold to a competitor, a giant or a fund
+export {
+  acceptRefusal,
+  blockingCrisis,
+  BUYER_KIND_NAME,
+  eraMood,
+  offerRatio,
+  onSale,
+  pendingOffers,
+  productValue,
+  SALE_OFFER_DAYS,
+  saleImpact,
+  productSaleRefusal,
+  type ProductValue,
+  type SaleImpact,
+} from './resale';

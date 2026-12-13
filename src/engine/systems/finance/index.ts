@@ -121,12 +121,14 @@ export function handleFinanceCommand(s: GameState, ctx: Ctx, cmd: FinanceCommand
     }
 
     case 'finance/restart': {
-      if (s.status !== 'bankrupt') return fail(s.status === 'over' ? 'La partie est terminée.' : 'Ta société est toujours en activité.');
-      if (s.difficulty !== 'normal') return fail('En mode Difficile, la faillite termine la partie.');
+      // after a sale (chosen or imposed by the board) in any difficulty; after a bankruptcy in normal difficulty only
+      if (s.status !== 'bankrupt' && s.status !== 'sold') return fail(s.status === 'over' ? 'La partie est terminée.' : 'Ta société est toujours en activité.');
+      if (s.status === 'bankrupt' && s.difficulty !== 'normal') return fail('En mode Difficile, la faillite termine la partie.');
       const name = cmd.companyName.trim();
       if (!name) return fail('Donne un nom à ta nouvelle société.');
       if (s.founder.cash <= 0) return fail('Il ne te reste plus d’argent personnel pour relancer une société.');
       if (!(cmd.investment > 0) || cmd.investment > s.founder.cash) return fail(`Ton apport doit être entre 1 € et ${formatMoney(s.founder.cash)}.`);
+      if (name.toLowerCase() === s.company.name.toLowerCase() && s.status === 'sold') return fail(`${s.company.name} appartient maintenant à son acheteur : choisis un autre nom.`);
       restartCompany(s, ctx, name, Math.round(cmd.investment));
       return ok();
     }

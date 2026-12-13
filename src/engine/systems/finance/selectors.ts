@@ -11,6 +11,8 @@ import { placedCash } from '../ambition/perks';
 export const NON_PNL = new Set(['revenue', 'equity', 'loanIn', 'loanRepay',
   /** ambition system: companies bought (or sold back, negative), an investment rather than a cost */
   'acquisitions',
+  /** products system (resale.ts): a product sold to a buyer, an exceptional income rather than revenue */
+  'productSale',
   /** ambition system (payouts.ts): money handed to the shareholders, shares bought back, money placed (negative when
    *  it comes back) */
   'dividends', 'buyback', 'treasury']);

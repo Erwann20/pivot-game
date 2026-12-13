@@ -48,6 +48,26 @@ Le joueur devient un entrepreneur en série : il crée, confie, revend et recomm
 - **Après la vente** : la partie continue. L’argent rejoint la fortune du fondateur, et la réputation d’une belle sortie facilite les pitchs suivants. Une clause de non-concurrence peut interdire le même marché pendant un temps.
 - Ce système remplace l’actuelle « fin de carrière » par rachat. La fin de partie reste possible si le joueur le choisit.
 
+### Ce qui est fait (décembre 2026, sans la refonte en plusieurs sociétés)
+
+Code : `src/engine/systems/products/resale.ts` (vente d’un produit), `src/engine/systems/ambition/exits.ts` et `career.ts` (vente de la société, entrepreneur en série, non-concurrence), `restartCompany` dans `src/engine/systems/finance/close.ts`. Écrans : `src/ui/panels/products/SaleScreen.tsx`, `BuyoutScreen` dans `src/ui/panels/ambition/FinanceScreens.tsx`, « Et maintenant ? » dans `src/ui/shell/EndScreens.tsx`.
+
+- **Vendre un produit** : depuis la fiche d’un produit en ligne, « Mettre en vente ». Une à trois offres arrivent en deux à six semaines, chacune valable trois semaines :
+  - les acheteurs : un concurrent du même marché, un géant (`giants`, seulement pour un produit d’au moins 20 000 utilisateurs ou 10 000 € par mois), un fonds (`FUNDS`) ;
+  - le prix : revenus de l’année et audience (0,6 € par utilisateur), au multiple de l’époque (`revenueMultiple` et le climat des investisseurs, comme la Bourse : la bulle de 2000 paie environ 19 fois les revenus, 2002 moins de 2 fois, 2008 un quart de moins que 2007), puis croissance, part de marché, qualité et marge. Un concurrent paie de 0,95 à 1,2 fois cette valeur, un géant de 1,05 à 1,35, un fonds de 0,8 à 1 ;
+  - l’écran d’une offre montre le prix, la trésorerie et la fortune après la vente, et ce qui part : revenus par mois, utilisateurs, personnes libérées ;
+  - accepter : le prix entre dans la trésorerie (ligne « Ventes de produits », hors compte de résultat) ; le produit devient un concurrent tenu par l’acheteur (`Competitor.owner`), avec ses utilisateurs ; son équipe dédiée est dissoute comme « Dissoudre » de l’organigramme (ses gens et ses sous-équipes remontent d’un cran, leurs tâches sur le produit se vident) ; ses machines redeviennent partagées. Une belle vente donne de 1 à 5 points de réputation. Notification et actu « X rachète ton produit Y » ;
+  - impossible pour un produit en construction, une brique, ou pendant une crise grave ouverte sur le produit (une phrase dit pourquoi).
+- **Vendre la société sans fin de partie** : une vente choisie paie la part du fondateur en argent perso, puis l’écran « Et maintenant ? » propose :
+  - **Fonder une nouvelle société** (nom et apport) : retour au garage, sans produits ni équipe, sans conseil, Bourse, fonds, filiales, pays, projets, crises, serveurs ni messages à traiter de l’ancienne société. Fortune, réputation, train de vie, placements, participations et parcours suivent ;
+  - **Prendre ta retraite** : le bilan de carrière, qui liste les sociétés vendues.
+  Une vente imposée par le conseil passe par le même écran. La faillite ne change pas.
+- **Entrepreneur en série** : chaque société vendue (nom, acheteur, prix, année) est gardée dans `GameState.career`. Une belle sortie donne de la réputation (1 à 10 points selon le prix) et un bonus de 4 à 16 % par vente (30 % au plus) sur l’intérêt et les valorisations des business angels et des fonds. L’historique est sur la page Ambitions et dans le bilan.
+- **Non-concurrence** : deux ans sans produit sur les marchés de la société vendue ; la création de produit l’explique.
+- L’écran d’offre de rachat dit ce que tu touches, que tu continues à jouer, et la prime : « 1 fois ta valeur estimée, sans prime » ou « 1,4 fois ta valeur, 40 % de prime ».
+- Le bot refuse toujours les offres ; après une vente imposée par son conseil, il prend sa retraite.
+- **Reste à faire** : vendre une part du capital hors Bourse, prix de réserve, négociation, complément de prix, obligation de rester, profil du CEO dans le prix, et la refonte en plusieurs sociétés.
+
 ## 4. Pitcher un nouveau projet
 
 - **Préparer le pitch** : au lancement d’un projet, ou plus tard pour lever des fonds, le joueur prépare un pitch. Ce sont des choix, pas un mini-jeu :

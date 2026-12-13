@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import { SKILLS, type FeatureDef, type FeatureGroup, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
-import { formatMoney, formatNumber, inCountry, yearOf } from '../../../engine/core/util';
+import { formatDate, formatMoney, formatNumber, inCountry, yearOf } from '../../../engine/core/util';
+import { activeNonCompete, nonCompeteOn, nonCompeteText } from '../../../engine/systems/ambition/career';
 import { availableTechs } from '../../../engine/core/techs';
 import { DATA } from '../../../engine/data';
 import { featureOpen } from '../../../engine/systems/market/model';
@@ -37,11 +38,11 @@ export function suggestProductName(g: GameState, n = 0): string {
 export function suggestedType(g: GameState): Id | null {
   const open = (id: Id) => {
     const t = productType(id);
-    return !!t && typeState(g, t) === 'open';
+    return !!t && typeState(g, t) === 'open' && !nonCompeteOn(g, id);
   };
   const best = openMarkets(g, DATA).find((m) => open(m.typeId));
   if (best) return best.typeId;
-  for (const grp of typeGroups(g)) for (const t of grp.types) if (typeState(g, t) === 'open') return t.id;
+  for (const grp of typeGroups(g)) for (const t of grp.types) if (open(t.id)) return t.id;
   return null;
 }
 
@@ -86,7 +87,8 @@ export function CreateProduct({ g }: { g: GameState }) {
   };
 
   const stackDone = CATEGORIES.every((c) => stack[c]);
-  const ready = !!type && stackDone && !!model && !!name.trim();
+  const clause = type ? nonCompeteOn(g, type.id) : undefined;
+  const ready = !!type && stackDone && !!model && !!name.trim() && !clause;
   const techs = availableTechs(g, DATA);
   const techName = (c: TechCategory) => techs.find((t) => t.id === stack[c])?.name ?? '?';
 
@@ -110,6 +112,7 @@ export function CreateProduct({ g }: { g: GameState }) {
           </span>
         )}
         <span className="k-muted">{CATEGORIES.map(techName).join(' · ')}</span>
+        {clause && type && <Alert>{nonCompeteText(type.name, clause)} Choisis un autre type de produit.</Alert>}
         {error && <Alert>{error}</Alert>}
         <div className="pn-btns">
           <Btn kind="primary" disabled={!ready} onClick={create}>
@@ -127,6 +130,9 @@ export function CreateProduct({ g }: { g: GameState }) {
         </>
       )}
       <Section title="Type de produit">
+        {activeNonCompete(g).map((n, i) => (
+          <Alert key={i} tone="info">Non-concurrence : en vendant {n.company}, tu as promis de ne pas revenir sur {n.typeIds.length > 1 ? 'ses marchés' : 'son marché'} ({n.typeIds.map((id) => productType(id)?.name ?? id).join(', ')}) avant le {formatDate(n.untilDay)}. Les autres marchés te sont ouverts.</Alert>
+        ))}
         <TypeStep g={g} typeId={typeId} suggested={suggestedType(g)} onPick={chooseType} />
       </Section>
     </Screen>
@@ -162,6 +168,7 @@ export function TypeStep({ g, typeId, suggested, onPick }: { g: GameState; typeI
                 {mine ? ` · tu en as déjà ${mine}` : ''}
               </span>
               <div className="pn-wrap">
+                {nonCompeteOn(g, t.id) && <Chip tone="warn">Non-concurrence jusqu’au {formatDate(nonCompeteOn(g, t.id)!.untilDay)}</Chip>}
                 {t.id === suggested && <Chip tone="accent">Conseillé</Chip>}
                 {t.fromYear > yearOf(g.clock.day) && <Chip tone="accent">Ouvert en avance pour toi</Chip>}
                 <Chip tone={level.tone}>{level.text}</Chip>

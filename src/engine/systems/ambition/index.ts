@@ -13,7 +13,7 @@ import { companyMetrics, nextStage, OFFICE_STAGE, STAGE_DEFS, stageReady, atLeas
 import { objectivesDay } from './objectives';
 import { acceptSheet, answerRound, boardMonth, boardPressure, requestRound } from './funds';
 import { ipoRefusal, saleRefusal, sellShares, startIpo, stockDay, stockMonth } from './market';
-import { buyoutMonth, completeSale, endCareer, exitsDay, giantsMonth, rejectOffer, seekRefusal } from './exits';
+import { buyoutMonth, completeSale, endCareer, exitsDay, giantsMonth, rejectOffer, retire, seekRefusal } from './exits';
 import { acquire, acquisitionRefusal, countryRefusal, groupMonth, openCountry, refreshCourse, strategyRefusal, subsidiariesDay, subsidiaryAction, STRATEGY_INFO } from './group';
 import { projectDef, projectRefusal, projectsDay, projectsMonth, startProject, stopProject } from './projects';
 import { buyBack, buyOutHolder, holderBuyout, payDividend, payoutRefusal, placeCash, placeRefusal, treasuryDay, treasuryMonth, withdrawCash, withdrawRefusal } from './payouts';
@@ -32,6 +32,7 @@ export * from './projects';
 export * from './payouts';
 export * from './pressure';
 export * from './perks';
+export * from './career';
 
 /** reaches every stage whose conditions are met (one at a time, in order) */
 function climb(s: GameState, ctx: Ctx, a: AmbitionState): void {
@@ -103,6 +104,7 @@ const AMBITION_TYPES = new Set<string>([
   'finance/sellShares',
   'finance/acceptBuyout',
   'finance/rejectBuyout',
+  'finance/retire',
   'finance/seekBuyer',
   'finance/acquire',
   'finance/subsidiary',
@@ -178,6 +180,11 @@ export function handleAmbitionCommand(s: GameState, ctx: Ctx, cmd: AmbitionComma
       }
       completeSale(s, ctx, a, o);
       return ok(o.id);
+    }
+    case 'finance/retire': {
+      if (s.status !== 'sold') return fail('Ta société est toujours à toi : vends-la d’abord pour prendre ta retraite.');
+      retire(s, ctx, a);
+      return ok();
     }
     case 'finance/seekBuyer': {
       const why = seekRefusal(s, a);

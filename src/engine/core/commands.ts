@@ -113,8 +113,13 @@ export type ProductCommand =
   // portfolio (products system, portfolio.ts)
   /** the product's course in the portfolio: invest, keep, harvest */
   | { type: 'product/setStance'; productId: Id; stance: Stance }
-  /** sells the product to a buyer of its market (its users go with it) */
-  | { type: 'product/sell'; productId: Id }
+  // resale (products system, resale.ts)
+  /** puts a live product up for sale: buyers make offers within two to six weeks */
+  | { type: 'product/putOnSale'; productId: Id }
+  /** takes the product off the market (the offers waiting are turned down) */
+  | { type: 'product/stopSale'; productId: Id }
+  /** accepts an offer (the product leaves with its users, the money comes into the company) or turns it down */
+  | { type: 'product/answerSale'; productId: Id; offerId: Id; accept: boolean }
   /** closes the product and brings part of its users into another of the player's products */
   | { type: 'product/merge'; productId: Id; intoId: Id };
 
@@ -130,7 +135,7 @@ export type FinanceCommand =
   | { type: 'finance/rejectOffer'; offerId: Id }
   | { type: 'finance/repayLoan'; loanId: Id }
   | { type: 'finance/setFounderSalary'; amount: number }
-  /** normal difficulty, after a bankruptcy: start a new company with what is left of the personal money */
+  /** after a bankruptcy (normal difficulty) or the sale of the company: a new company with part of the personal money */
   | { type: 'finance/restart'; companyName: string; investment: number };
 
 export type WorldCommand =
@@ -187,6 +192,8 @@ export type AmbitionCommand =
   /** listed company: the founder sells a share (0..0.25) of his own shares */
   | { type: 'finance/sellShares'; fraction: number }
   | { type: 'finance/acceptBuyout'; offerId: Id }
+  /** after the sale of the company: the founder retires, the career summary ends the game */
+  | { type: 'finance/retire' }
   | { type: 'finance/rejectBuyout'; offerId: Id }
   /** bankers look for a buyer of the whole company */
   | { type: 'finance/seekBuyer' }

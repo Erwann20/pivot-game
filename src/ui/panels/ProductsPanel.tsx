@@ -4,7 +4,7 @@
 // <productId>:board (product board) · <productId>:invent (invent a feature) · <productId>:research (breakthrough innovations) ·
 // <productId>:campaigns (marketing campaigns) · <productId>:deals (sales pipeline and contracts) ·
 // ecosystem (« Services maison »: the player's own services, engine bricks) · ecosystem:<productId> (old route: the sheet) ·
-// <productId>:money (monetization settings) · <productId>:feature:<featureId> (sheet of a live feature) ·
+// <productId>:money (monetization settings) · <productId>:sale (selling the product, its offers) · <productId>:feature:<featureId> (sheet of a live feature) ·
 // infra, infra:site:<id>, infra:machine:<id>, infra:product:<id>, infra:delegation (the Infrastructure screen,
 // src/ui/panels/infra) · portfolio (the products side by side, their course and teams: products/Portfolio.tsx).
 // On large screens the list stays on the left of a product's sheet (Split).
@@ -25,6 +25,7 @@ import { Portfolio } from './products/Portfolio';
 import { Research } from './products/Research';
 import { ProductList } from './products/ProductList';
 import { ProductSheet } from './products/ProductSheet';
+import { SaleScreen } from './products/SaleScreen';
 import { InfraView } from './infra/InfraView';
 import { ProductBrandScreen } from './brand/BrandScreens';
 import { currentProduct, ProductStrip, rememberProduct } from './products/QuickControls';
@@ -62,6 +63,7 @@ export function ProductsView({ g, sub: route, split = false }: { g: GameState; s
     if (product && part === 'campaigns') return <Campaigns g={g} product={product} />;
     if (product && part === 'deals') return <Deals g={g} product={product} />;
     if (product && part === 'money') return <Monetization g={g} product={product} />;
+    if (product && part === 'sale') return <SaleScreen g={g} product={product} />;
     if (product && part === 'brand') return <ProductBrandScreen g={g} product={product} />;
     if (product && part === 'feature' && rest.length) return <FeatureSheet g={g} product={product} featureId={rest.join(':')} />;
     if (product) return <ProductSheet g={g} product={product} />;

@@ -3,6 +3,7 @@ import type { Ctx } from '../../core/ctx';
 import type { Company, GameState, Ledger, Person } from '../../core/types';
 import { FOUNDER_ID, formatMoney, formatMonth, monthIndex } from '../../core/util';
 import { monthlyMarketing, monthlyServerCost } from '../products';
+import { freshAmbition } from '../ambition/state';
 import { fortune, ledgerCosts, ledgerRevenue, outstandingDebt, paidFraction, rentOf, runwayMonths } from './selectors';
 
 /** share of the remaining loans the founder pays from his own money when the company is liquidated (personal guarantee) */
@@ -182,17 +183,35 @@ export function newCompany(name: string, day: number): Company {
   };
 }
 
-/** normal difficulty, after a bankruptcy: a new company with part of the personal money; keeps the era, the founder and his money */
+/** a new company with part of the personal money: after a bankruptcy (normal difficulty) or after the sale of the
+ *  company. Keeps the era, the founder (his money, reputation, way of life, investments, stakes, track record) and the
+ *  world; everything that belonged to the old company goes with it: products, team and teams, heads, offices and
+ *  decoration, servers and sites, funds and board, stock market, subsidiaries, foreign offices, projects, crises, the
+ *  ambition stage, and the messages that asked for a decision about it. */
 export function restartCompany(s: GameState, ctx: Ctx, companyName: string, investment: number): void {
   const company = newCompany(companyName, s.clock.day);
   company.capTable[0].name = s.founder.name;
   s.company = company;
   s.founder.cash -= investment;
   const f = s.people.find((p) => p.founder);
-  s.people = f ? [{ ...f, desk: 0, salary: 0, task: null, energy: 100, morale: 75, hiredDay: s.clock.day }] : [];
+  const org = { teamId: undefined, lead: undefined, reportsTo: undefined, title: undefined, raiseAsk: undefined, output: undefined, lastOutput: undefined };
+  s.people = f ? [{ ...f, ...org, desk: 0, salary: 0, task: null, energy: 100, morale: 75, hiredDay: s.clock.day }] : [];
   s.candidates = [];
   s.jobs = [];
   s.products = [];
+  s.event = null;
+  delete s.org;
+  delete s.infra;
+  delete s.ecosystem;
+  delete s.crises;
+  delete s.decor;
+  delete s.teamReport;
+  delete s.salesPush;
+  s.digest = { month: monthIndex(s.clock.day), facts: {}, team: s.people.length, users: 0 };
+  // the ambition starts again from the garage (the objectives done stay in the career's memory)
+  s.ambition = { ...freshAmbition(s), past: s.ambition?.past ?? [] };
+  // messages about the old company: what asked for a decision goes, the rest is marked read
+  s.notices = s.notices.filter((n) => n.level !== 'act').map((n) => ({ ...n, read: true }));
   s.status = 'playing';
   ctx.book('equity', investment);
   ctx.notify(`${companyName} est créée avec ${formatMoney(investment)} d’apport`, 'money', { tab: 'finances' });

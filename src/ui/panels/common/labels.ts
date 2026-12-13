@@ -92,6 +92,7 @@ export const LEDGER_LINES: { key: string; label: string; pnl: boolean; in: boole
   { key: 'dividends', label: 'Dividendes versés', pnl: false, in: false },
   { key: 'buyback', label: 'Rachat d’actions', pnl: false, in: false },
   { key: 'treasury', label: 'Trésorerie placée (en négatif : récupérée)', pnl: false, in: false },
+  { key: 'productSale', label: 'Ventes de produits', pnl: false, in: true },
   { key: 'equity', label: 'Apports en capital', pnl: false, in: true },
   { key: 'loanIn', label: 'Prêts reçus', pnl: false, in: true },
   { key: 'loanRepay', label: 'Remboursements de prêt', pnl: false, in: false },

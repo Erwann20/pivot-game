@@ -2,13 +2,12 @@
 // (saturation, a wave that passes), the waves of each era (a market just opened grows on its own for a few years), and
 // real synergies between the products (users of one discover the others, one account for everything with the identity
 // brick, fewer departures). How to run them: a course for each product (invest, keep, harvest) that the heads and
-// « Répartir l'équipe » follow, a comparison of the products, and the big decisions: stop, sell, merge.
+// « Répartir l'équipe » follow, a comparison of the products, and the big decisions: stop, sell (resale.ts), merge.
 import type { Ctx } from '../../core/ctx';
 import { fail, ok, type CommandResult, type ProductCommand } from '../../core/commands';
-import type { Competitor, GameData, GameState, Person, Product, ProductTypeDef, Stance, Task, Team } from '../../core/types';
-import { clamp, formatMoney, formatNumber, yearOf } from '../../core/util';
+import type { GameData, GameState, Person, Product, ProductTypeDef, Stance, Task, Team } from '../../core/types';
+import { clamp, formatNumber, yearOf } from '../../core/util';
 import { ORGANIC_RATE, potentialAt, productType } from '../market/model';
-import { revenueMultiple } from '../finance/selectors';
 import { bricksOf, isBrick } from '../platforms/rules';
 import { cloudView, hostedOn, infraMonthlyCost, infraOf, siteBill } from '../infra/rules';
 import { boardCards, cardWork, managerOf, remainingOf } from './board';
@@ -41,9 +40,6 @@ export const WAVE_YEARS = 3;
 /** room left in a market below which it is mature, and below which it runs out of new customers */
 export const MATURE_ROOM = 0.4;
 export const STALL_ROOM = 0.15;
-/** a sale: share of the value a buyer pays for a product, users a buyer keeps */
-export const SALE_DISCOUNT = 0.8;
-export const SALE_KEEP = 0.8;
 /** users who follow in a merge: same market, same family, elsewhere (one account: a little more) */
 export const MERGE_SHARE = { type: 0.85, family: 0.7, other: 0.5 };
 export const MERGE_DEBT = 6;
@@ -304,25 +300,10 @@ export function portfolioMonth(s: GameState, ctx: Ctx): void {
 
 // ——— decisions ———
 
-/** what a buyer would pay for a product today, and who */
-export function saleOffer(s: GameState, data: GameData, p: Product): { price: number; buyer: Competitor | null } {
-  const annual = (p.history.at(-1)?.revenue ?? p.monthRevenue) * 12;
-  const value = Math.max(20000, annual * revenueMultiple(s.clock.day) + p.users * 1.5);
-  const buyer = s.competitors.filter((c) => c.alive && c.typeId === p.typeId).sort((a, b) => b.users - a.users)[0] ?? null;
-  void data;
-  return { price: Math.round((value * SALE_DISCOUNT) / 1000) * 1000, buyer };
-}
-
 /** users that would follow a product merged into another */
 export function mergeShare(s: GameState, data: GameData, p: Product, into: Product): number {
   const base = p.typeId === into.typeId ? MERGE_SHARE.type : familyOf(data, p.typeId) === familyOf(data, into.typeId) ? MERGE_SHARE.family : MERGE_SHARE.other;
   return Math.min(0.95, base + (sharedAccount(s, p, into) ? 0.1 : 0));
-}
-
-export function sellRefusal(p: Product): string | null {
-  if (isBrick(p)) return 'Une brique se garde ou se ferme : elle sert tes autres produits.';
-  if (p.stage !== 'live') return `${p.name} n’est pas encore en ligne : personne ne rachète un produit qui n’existe pas.`;
-  return null;
 }
 
 export function mergeRefusal(p: Product, into: Product | undefined): string | null {
@@ -347,7 +328,7 @@ function retire(s: GameState, p: Product, into?: Product): void {
   for (const x of s.people) if (productOfTask(x.task) === p.id) x.task = null;
 }
 
-export function handlePortfolioCommand(s: GameState, ctx: Ctx, p: Product, cmd: Extract<ProductCommand, { type: 'product/setStance' | 'product/sell' | 'product/merge' }>): CommandResult {
+export function handlePortfolioCommand(s: GameState, ctx: Ctx, p: Product, cmd: Extract<ProductCommand, { type: 'product/setStance' | 'product/merge' }>): CommandResult {
   const data = ctx.data;
   switch (cmd.type) {
     case 'product/setStance': {
@@ -361,20 +342,6 @@ export function handlePortfolioCommand(s: GameState, ctx: Ctx, p: Product, cmd: 
         for (const c of p.campaigns ?? []) if (c.status === 'prep') c.status = 'stopped';
       }
       ctx.log(`${p.name} : cap « ${STANCE_NAME[cmd.stance].toLowerCase()} »`, 'product');
-      return ok(p.id);
-    }
-    case 'product/sell': {
-      const no = sellRefusal(p);
-      if (no) return fail(no);
-      const { price, buyer } = saleOffer(s, data, p);
-      const users = p.users;
-      if (buyer) buyer.users += Math.round(users * SALE_KEEP);
-      // the sale comes off the acquisitions line, like the resale of a subsidiary
-      ctx.book('acquisitions', -price);
-      retire(s, p);
-      const who = buyer ? buyer.name : 'un groupe de médias';
-      ctx.log(`Vente de ${p.name} à ${who} pour ${formatMoney(price)} (${formatNumber(users)} utilisateurs)`, 'milestone');
-      ctx.news({ title: `${who} rachète ${p.name}`, body: `${s.company.name} cède ${p.name} et ses ${formatNumber(users)} utilisateurs pour ${formatMoney(price)}.`, effect: 'Ton équipe sur ce produit est libre pour tes autres produits.', tag: 'company' });
       return ok(p.id);
     }
     case 'product/merge': {

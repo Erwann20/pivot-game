@@ -4,7 +4,7 @@
 
 import type { HostState, InfraState } from './infraTypes';
 import type { CrisesState } from './crisisTypes';
-import type { AmbitionState } from './ambitionTypes';
+import type { AmbitionState, CareerState } from './ambitionTypes';
 import type { WealthState } from './wealthTypes';
 import type { Brand, DecorState } from './identityTypes';
 
@@ -363,6 +363,37 @@ export interface Product {
   /** added by the products system (portfolio.ts): the player's course for this product in the portfolio (invest,
    *  keep, harvest), read by the heads and by « Répartir l'équipe »; absent = keep */
   stance?: Stance;
+  /** added by the products system (resale.ts): the product is up for sale, with the buyers' offers; absent = never put
+   *  up for sale */
+  sale?: ProductSale;
+  /** added by the products system (resale.ts): the product was sold, to whom, for how much and when */
+  sold?: { buyer: string; price: number; day: number };
+}
+
+/** who buys a product: a competitor of its market, a giant of the tech, a fund */
+export type ProductBuyerKind = 'rival' | 'giant' | 'fund';
+
+/** an offer for one product (resale.ts) */
+export interface ProductOffer {
+  id: Id;
+  buyer: string;
+  kind: ProductBuyerKind;
+  /** Competitor id (rival), RivalDef id (giant), FundDef id (fund) */
+  buyerId: Id;
+  price: number;
+  day: number;
+  /** the offer holds until this day included */
+  expiresDay: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
+}
+
+/** a product put up for sale (resale.ts): buyers come within weeks, each offer is open for a while */
+export interface ProductSale {
+  startDay: number;
+  /** days the buyers still to come will make their offer */
+  arrivals: number[];
+  /** offers made so far, newest first */
+  offers: ProductOffer[];
 }
 
 /** a product's course in the portfolio: invest in it, keep it running, or harvest it (portfolio.ts) */
@@ -502,6 +533,8 @@ export interface Competitor {
   lastMoveDay?: number;
   /** added by the market system: users at the previous month start (to see who is growing) */
   prevUsers?: number;
+  /** added by the products system (resale.ts): the company that bought it from the player (absent: independent) */
+  owner?: string;
 }
 
 // ——— money ———
@@ -696,7 +729,8 @@ export interface GameState {
   country: Id;
   region: Id;
   clock: Clock;
-  status: 'playing' | 'bankrupt' | 'over';
+  /** sold: the founder sold his company (or his board did) and chooses what comes next, a new company or retirement */
+  status: 'playing' | 'bankrupt' | 'sold' | 'over';
   founder: Founder;
   company: Company;
   people: Person[];
@@ -739,6 +773,9 @@ export interface GameState {
   /** added by the messages system: facts of the running month folded into its summary instead of notices; absent in
    *  older saves */
   digest?: Digest;
+  /** added by the ambition system (exits.ts): the companies the founder sold and the non-compete clauses that follow;
+   *  absent in older saves (no company sold yet) */
+  career?: CareerState;
 }
 
 /** facts of the running month, for its summary (systems/messages) */

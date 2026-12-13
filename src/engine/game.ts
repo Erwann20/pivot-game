@@ -137,8 +137,11 @@ export function simulateDays(s: GameState, days: number, data: GameData = DATA, 
 export function dispatch(s: GameState, cmd: Command, data: GameData = DATA): CommandResult {
   const ctx = makeCtx(s, data);
   const family = cmd.type.split('/')[0];
-  // after a bankruptcy (normal difficulty) the personal money is still the founder's: investments, way of life, gifts
-  if (s.status !== 'playing' && family !== 'world' && cmd.type !== 'finance/restart' && !(s.status === 'bankrupt' && family === 'wealth')) return fail('La partie est arrêtée.');
+  // after a bankruptcy (normal difficulty) or the sale of the company the personal money is still the founder's:
+  // investments, way of life, gifts; after a sale he founds a new company or retires
+  const between = s.status === 'bankrupt' || s.status === 'sold';
+  const allowed = family === 'world' || cmd.type === 'finance/restart' || (between && family === 'wealth') || (s.status === 'sold' && cmd.type === 'finance/retire');
+  if (s.status !== 'playing' && !allowed) return fail('La partie est arrêtée.');
   // ambition system: what the company's stage does not allow yet (offices)
   const gate = ambitionGate(s, data, cmd);
   if (gate) return gate;

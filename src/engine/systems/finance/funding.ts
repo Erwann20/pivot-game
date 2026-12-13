@@ -6,6 +6,7 @@ import type { FundingOffer, FundingRequest, GameData, GameState, InvestorDef, Sh
 import { clamp, FOUNDER_ID, formatMoney, formatNumber, monthIndex, yearOf } from '../../core/util';
 import { worldFactor } from '../world';
 import { GUARANTEE_SHARE } from './close';
+import { serialBonus } from '../ambition/career';
 import { CRASH_DAY, monthlyRevenue, outstandingDebt, revenueMultiple, totalShares } from './selectors';
 
 /** days an offer stays open */
@@ -84,8 +85,10 @@ export function angelView(s: GameState, data: GameData): AngelView {
   const country = data.countries.find((c) => c.id === s.country) ?? data.countries[0];
   const region = country.regions.find((r) => r.id === s.region);
   const climate = investorClimate(s.clock.day);
-  const score = (0.35 * traction + 0.25 * money + 0.2 * growth + 0.2 * rep) * climate * (0.7 + 0.6 * (region?.investors ?? 0.5));
-  const fairPreMoney = Math.round(((60000 + users * 5 + revenue * 12 * revenueMultiple(s.clock.day)) * (0.6 + score) * Math.min(climate, 1.3)) / 10000) * 10000;
+  // a founder who already sold a company is trusted more (ambition/career.ts)
+  const serial = 1 + serialBonus(s);
+  const score = (0.35 * traction + 0.25 * money + 0.2 * growth + 0.2 * rep) * climate * (0.7 + 0.6 * (region?.investors ?? 0.5)) * serial;
+  const fairPreMoney = Math.round(((60000 + users * 5 + revenue * 12 * revenueMultiple(s.clock.day)) * (0.6 + score) * Math.min(climate, 1.3) * serial) / 10000) * 10000;
   return { score, fairPreMoney: Math.max(50000, fairPreMoney), users, revenue, climate };
 }
 

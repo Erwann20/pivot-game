@@ -1,7 +1,7 @@
 // Leaving the game: buyout offers from the giants (or found by bankers), the board's forced sale, the end of the
 // playable era, the bankruptcy, and the career summary. Turning down a giant has a price: it may enter your market.
 import type { Ctx } from '../../core/ctx';
-import type { AmbitionState, BuyoutOffer, CareerEnd, CareerEndReason } from '../../core/ambitionTypes';
+import type { AmbitionState, BuyoutOffer, CareerEnd, CareerEndReason, PastCompany } from '../../core/ambitionTypes';
 import type { GameData, GameState } from '../../core/types';
 import { clamp, dateToDay, FOUNDER_ID, formatDay, formatMoney } from '../../core/util';
 import { fortune, founderShare, monthlyRevenue, totalShares, valuation } from '../finance/selectors';
@@ -9,6 +9,8 @@ import { investorClimate } from '../finance';
 import { personalAssets, settleFounderLoan } from '../wealth';
 import { companyMetrics, stageIndex, STAGE_DEFS } from './stages';
 import { giants, playerRank, ranking, type RivalDef } from './rivals';
+import { careerOf, NON_COMPETE_DAYS, readCareer } from './career';
+import { isBrick } from '../platforms/rules';
 
 /** the playable era ends on this day: the career is summed up */
 export const END_DAY = dateToDay(2030, 1, 1);
@@ -110,19 +112,40 @@ export function exitsDay(s: GameState, ctx: Ctx, a: AmbitionState): void {
   if (today >= END_DAY && s.status === 'playing') endCareer(s, ctx, a, 'era');
 }
 
-/** accepts an offer: the founder is paid (after the funds' preferences), the game ends */
-export function completeSale(s: GameState, ctx: Ctx, a: AmbitionState, o: BuyoutOffer, reason: CareerEndReason = 'sold'): void {
+/** reputation a sale brings the founder: from 1 point (a small sale) to 10 (a sale in the billions) */
+export function exitReputation(price: number): number {
+  return clamp(Math.round(2 * Math.log10(Math.max(1, price) / 1_000_000) + 3), 1, 10);
+}
+
+/** accepts an offer: the founder is paid (after the funds' preferences), the sale joins his track record, and he
+ *  chooses what comes next (status « sold »: a new company or retirement). The game goes on. */
+export function completeSale(s: GameState, ctx: Ctx, a: AmbitionState, o: BuyoutOffer, reason: 'sold' | 'ousted' = 'sold'): void {
   const net = o.solicited ? o.price * (1 - BANKER_FEE) : o.price;
   const proceeds = Math.round(founderProceeds(s, net));
   o.status = 'accepted';
+  for (const x of a.buyouts) if (x !== o && x.status === 'pending') x.status = 'expired';
   s.founder.cash += proceeds;
   // wealth system: the buyer pays back the founder's current account
   s.founder.cash += settleFounderLoan(s);
   const name = s.company.name;
+  // the serial entrepreneur: the sale is remembered, the buyer keeps him off its markets for a while
+  const career = careerOf(s);
+  const typeIds = [...new Set(s.products.filter((p) => p.stage !== 'closed' && !isBrick(p)).map((p) => p.typeId))];
+  career.exits.push({ name, buyer: o.buyer, price: o.price, proceeds, day: s.clock.day, reason, stage: a.stage, typeIds });
+  if (typeIds.length) career.nonCompete.push({ company: name, typeIds, untilDay: s.clock.day + NON_COMPETE_DAYS });
+  const rep = reason === 'sold' ? exitReputation(o.price) : 0;
+  if (rep) s.founder.reputation = Math.min(100, s.founder.reputation + rep);
   ctx.news({ title: `${o.buyer} rachète ${name}`, body: `${o.buyer} met la main sur ${name} pour ${formatMoney(o.price)}.`, effect: reason === 'ousted' ? 'Vendue par son conseil d’administration.' : 'Une sortie qui fait parler.', tag: 'company' });
   ctx.log(reason === 'ousted' ? `Le conseil vend ${name} à ${o.buyer} : tu touches ${formatMoney(proceeds)}` : `${name} est vendue à ${o.buyer} : tu touches ${formatMoney(proceeds)}`, 'milestone');
-  ctx.notify(reason === 'ousted' ? `Ton conseil a vendu ${name} à ${o.buyer}. Tu touches ${formatMoney(proceeds)}.` : `${name} est vendue à ${o.buyer}. Tu touches ${formatMoney(proceeds)}.`, 'money', { tab: 'ambitions' });
-  endCareer(s, ctx, a, reason, { proceeds, buyer: o.buyer, price: o.price });
+  ctx.notify(reason === 'ousted' ? `Ton conseil a vendu ${name} à ${o.buyer}. Tu touches ${formatMoney(proceeds)}.` : `${name} est vendue à ${o.buyer}. Tu touches ${formatMoney(proceeds)}.${rep ? ` Ta réputation gagne ${rep} point${rep > 1 ? 's' : ''}.` : ''}`, 'money', { tab: 'ambitions' });
+  s.status = 'sold';
+}
+
+/** after a sale: the founder retires, the career ends with its summary */
+export function retire(s: GameState, ctx: Ctx, a: AmbitionState): void {
+  const last = readCareer(s).exits.at(-1);
+  ctx.log('Tu prends ta retraite', 'milestone');
+  endCareer(s, ctx, a, last?.reason ?? 'sold', last ? { proceeds: last.proceeds, buyer: last.buyer, price: last.price } : {});
 }
 
 export function rejectOffer(s: GameState, ctx: Ctx, a: AmbitionState, o: BuyoutOffer): void {
@@ -173,7 +196,7 @@ function giantEnters(s: GameState, ctx: Ctx, a: AmbitionState): void {
 export function endCareer(s: GameState, ctx: Ctx, a: AmbitionState, reason: CareerEndReason, extra: Partial<CareerEnd> = {}): void {
   if (a.end) return;
   // wealth system: what the founder owns besides his cash (investments, stakes, home...) stays his
-  const f = reason === 'sold' || reason === 'ousted' || reason === 'bankrupt' ? s.founder.cash + personalAssets(s, ctx.data) : fortune(s, ctx.data);
+  const f = reason === 'sold' || reason === 'ousted' || reason === 'bankrupt' || s.status !== 'playing' ? s.founder.cash + personalAssets(s, ctx.data) : fortune(s, ctx.data);
   a.end = { reason, day: s.clock.day, fortune: Math.round(f), stage: a.stage, rank: playerRank(s, ctx.data, f), ...extra };
   if (reason === 'era') {
     ctx.log('Fin de l’époque jouable : bilan de ta carrière', 'milestone');
@@ -202,6 +225,8 @@ export interface CareerSummary {
   peakUsers: number;
   peakRevenue: number;
   peakTeam: number;
+  /** companies sold so far, oldest first (the serial entrepreneur) */
+  exits: PastCompany[];
 }
 
 /** a title for a fortune */
@@ -251,6 +276,7 @@ export function careerSummary(s: GameState, data: GameData): CareerSummary {
     peakUsers: peak('users'),
     peakRevenue: peak('revenue'),
     peakTeam: Math.max(1, peak('headcount')),
+    exits: readCareer(s).exits,
   };
 }
 

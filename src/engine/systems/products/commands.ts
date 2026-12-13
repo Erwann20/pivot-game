@@ -29,6 +29,8 @@ import { retireFeature } from './featureLife';
 import { handleMonetization } from '../monetization';
 import { OFFER_PLAN_CAP } from '../infra/rules';
 import { dropTeam, handlePortfolioCommand } from './portfolio';
+import { handleResale } from './resale';
+import { nonCompeteOn, nonCompeteText } from '../ambition/career';
 
 const CATEGORY_NAMES: Record<TechCategory, string> = { lang: 'le langage', db: 'la base de données', hosting: 'l’hébergement' };
 const MAX_SERVERS = 500;
@@ -61,7 +63,8 @@ export function handleProductCommand(s: GameState, ctx: Ctx, cmd: ProductCommand
   if (cmd.type === 'product/dropDeal') return dropDeal(p, cmd.dealId);
   if (isPlatformCommand(cmd)) return handlePlatformCommand(s, ctx, p, cmd);
   if (cmd.type === 'product/setMonetization') return handleMonetization(s, ctx, p, cmd.settings);
-  if (cmd.type === 'product/setStance' || cmd.type === 'product/sell' || cmd.type === 'product/merge') return handlePortfolioCommand(s, ctx, p, cmd);
+  if (cmd.type === 'product/setStance' || cmd.type === 'product/merge') return handlePortfolioCommand(s, ctx, p, cmd);
+  if (cmd.type === 'product/putOnSale' || cmd.type === 'product/stopSale' || cmd.type === 'product/answerSale') return handleResale(s, ctx, p, cmd);
   if (cmd.type === 'product/reworkFeature') {
     const r = addCard(s, ctx, p, 'improve', { featureId: cmd.featureId, by: 'player', rework: true });
     if (typeof r === 'string') return fail(r);
@@ -205,6 +208,8 @@ function create(s: GameState, ctx: Ctx, cmd: Extract<ProductCommand, { type: 'pr
   if (!type) return fail('Ce type de produit n’existe pas.');
   if (type.fromYear > year && !typeUnlocked(s, type.id)) return fail('Personne n’attend encore ce genre de produit : il faudra patienter.');
   if (type.toYear !== undefined && year >= type.toYear) return fail('Ce marché s’éteint : plus personne ne lance ce genre de produit aujourd’hui.');
+  const clause = nonCompeteOn(s, type.id);
+  if (clause) return fail(nonCompeteText(type.name, clause));
 
   for (const cat of CATEGORIES) {
     const tech = findTech(data, cmd.stack?.[cat]);

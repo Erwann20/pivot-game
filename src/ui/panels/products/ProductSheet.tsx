@@ -25,6 +25,7 @@ import { openCreateTeam } from '../team/TeamDialogs';
 import { productTeam, teamLead, teamMembers, titleOf } from '../../../engine/systems/team';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
 import { FeatureIdeas, PilotCard } from './QuickControls';
+import { SaleCard } from './SaleScreen';
 import './products.css';
 
 export function ProductSheet({ g, product: p, back = true }: { g: GameState; product: Product; back?: boolean }) {
@@ -36,7 +37,7 @@ export function ProductSheet({ g, product: p, back = true }: { g: GameState; pro
     <Screen>
       <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<LogoButton g={g} product={p} />} />
       {p.stage === 'building' && <LaunchCard g={g} product={p} ready={ready} />}
-      {p.stage === 'closed' && <Alert tone="info">Ce produit est fermé : il n’a plus d’utilisateurs ni de revenus.</Alert>}
+      {p.stage === 'closed' && <Alert tone="info">{p.sold ? `${p.name} a été vendu à ${p.sold.buyer} le ${formatDate(p.sold.day)} pour ${formatMoney(p.sold.price)}.` : 'Ce produit est fermé : il n’a plus d’utilisateurs ni de revenus.'}</Alert>}
       {p.stage !== 'building' && <Figures product={p} />}
       {p.stage === 'live' && !service && <WhyCard g={g} product={p} />}
       <PilotCard g={g} product={p} />
@@ -51,6 +52,7 @@ export function ProductSheet({ g, product: p, back = true }: { g: GameState; pro
       {p.stage !== 'closed' && !service && <ProductBrandCard g={g} product={p} />}
       {p.stage !== 'closed' && !service && <ServicesCard g={g} product={p} />}
       {p.stage !== 'closed' && <InfraCard product={p} />}
+      {p.stage === 'live' && !service && <SaleCard g={g} product={p} />}
       {p.stage !== 'closed' && <CloseCard product={p} />}
     </Screen>
   );

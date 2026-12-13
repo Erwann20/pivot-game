@@ -10,6 +10,7 @@ import { investorClimate, sellNewShares, issueShares } from '../finance';
 import { monthlyRevenue, revenueGrowth, revenueMultiple, totalShares, valuation } from '../finance/selectors';
 import { atLeast, companyMetrics } from './stages';
 import { roundNice } from './objectives';
+import { serialBonus } from './career';
 
 export interface FundDef {
   id: string;
@@ -63,9 +64,11 @@ export function fundsView(s: GameState, data: GameData, a: AmbitionState): Funds
   const traction = clamp((Math.log10(Math.max(1, m.revenue)) - 3) / 3, 0, 1);
   const pace = clamp(growth / 0.12, 0, 1);
   const audience = clamp((Math.log10(Math.max(1, m.users)) - 3.5) / 3, 0, 1);
-  const score = (0.35 * traction + 0.35 * pace + 0.15 * audience + (0.15 * s.founder.reputation) / 100) * climate * (1 + a.investorBonus);
+  // a founder who already sold a company is trusted more (career.ts)
+  const serial = 1 + serialBonus(s);
+  const score = (0.35 * traction + 0.35 * pace + 0.15 * audience + (0.15 * s.founder.reputation) / 100) * climate * (1 + a.investorBonus) * serial;
   const ops = m.revenue * 12 * revenueMultiple(s.clock.day) * (1 + clamp(growth * 10, -0.3, 2));
-  const fair = Math.max(valuation(s, data), ops) * Math.min(1.4, Math.max(0.5, climate)) * (1 + a.investorBonus);
+  const fair = Math.max(valuation(s, data), ops) * Math.min(1.4, Math.max(0.5, climate)) * (1 + a.investorBonus) * serial;
   const reasons: string[] = [];
   if (m.revenue < 20000) reasons.push('tes revenus sont encore trop faibles pour un fonds');
   if (growth < 0.03) reasons.push('ta croissance est trop lente');

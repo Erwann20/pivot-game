@@ -655,6 +655,8 @@ export function playBot(strategy: Strategy, seed: number, years = 5, data: GameD
       botDay(s, strategy, data, product, opts);
       const closed = s.company.months.length;
       simulateDays(s, 1, data);
+      // a sale of the company (the bot turns the offers down, but a board may impose one): the bot retires
+      if ((s.status as GameState['status']) === 'sold') dispatch(s, { type: 'finance/retire' }, data);
       // races won and lost (notices of the day)
       for (const n of s.notices) {
         if (n.id === seen) break;

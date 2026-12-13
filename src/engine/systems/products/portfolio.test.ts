@@ -1,5 +1,5 @@
 // The portfolio: several products, their synergies, a market that runs out of customers, the course of each product,
-// sale and merge, and the team and marketing spread among the products.
+// merge (the sale: resale.test.ts), and the team and marketing spread among the products.
 import { describe, expect, it } from 'vitest';
 import { makeCtx } from '../../core/ctx';
 import type { GameState, Person, Product, Role } from '../../core/types';
@@ -7,7 +7,7 @@ import { dateToDay } from '../../core/util';
 import { DATA } from '../../data';
 import { dispatch } from '../../game';
 import { game, run } from './testkit';
-import { marketingSplit, marketView, mergeShare, portfolioChurn, portfolioMonth, portfolioRow, portfolioUsers, saleOffer, spreadTeam, stanceOf, dedicatedTeam } from './portfolio';
+import { marketingSplit, marketView, mergeShare, portfolioChurn, portfolioMonth, portfolioRow, portfolioUsers, spreadTeam, stanceOf, dedicatedTeam } from './portfolio';
 import { headsDay } from '../team/heads';
 import { potentialAt } from '../market/model';
 
@@ -109,25 +109,6 @@ describe('portfolio', () => {
     expect(row.costs.team).toBe(2600);
     expect(row.margin).toBeCloseTo(3000 - row.costs.total, 5);
     expect(stanceOf(p)).toBe('steady');
-  });
-
-  it('sells a product: the cash comes in, the buyer takes the users, the team is free', () => {
-    const s = game();
-    s.clock.day = dateToDay(2002, 6, 1);
-    const p = live(s, 'classifieds', 50000);
-    live(s, 'forum', 5000);
-    p.history.push({ month: 28, users: 50000, revenue: 10000, quality: 60 });
-    const dev = hire(s, 'developer', { task: { kind: 'board', productId: p.id } });
-    const offer = saleOffer(s, DATA, p);
-    expect(offer.price).toBeGreaterThan(0);
-    const buyerUsers = offer.buyer?.users ?? 0;
-    const cash = s.company.cash;
-    run(s, { type: 'product/sell', productId: p.id });
-    expect(p.stage).toBe('closed');
-    expect(s.company.cash).toBeCloseTo(cash + offer.price, 0);
-    if (offer.buyer) expect(offer.buyer.users).toBeGreaterThan(buyerUsers);
-    expect(dev.task).toBeNull();
-    expect(s.company.current.lines.acquisitions).toBeLessThan(0);
   });
 
   it('merges a product into another: part of its users follow', () => {

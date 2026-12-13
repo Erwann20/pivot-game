@@ -125,7 +125,7 @@ Code : `src/engine/systems/ambition/` (état `GameState.ambition`, lu sans écri
   - spécialiste : valeur ×1,2 si dominant, mais plus exposé ;
   - groupe diversifié : rachats 15 % moins chers, fusions mieux réussies, moins exposé.
 - **Pays** : installation plus équipe locale ; les utilisateurs étrangers arrivent sur six mois.
-- **Fin de carrière** : vente, éviction par le conseil, faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
+- **Fin de carrière** : retraite après une vente (choisie ou imposée par le conseil ; la partie peut aussi continuer avec une nouvelle société, section 13), faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
 
 ## 8. Messages : à faire, fil d’infos, bilan du mois
 
@@ -225,8 +225,16 @@ Code : `src/engine/systems/infra/steward.ts` et `delegation.ts` (état `infra.de
   - synergies : les utilisateurs d’un produit découvrent les autres (deux fois plus avec la brique identité branchée sur les deux), et partent un peu moins ;
   - cap par produit : investir, maintenir, récolter (le chef de produit suit : croissance ou revenus ; récolter coupe la publicité) ;
   - une équipe dédiée par produit (« Équipe <produit> », menée par son chef de produit) : « Répartir l’équipe » déplace les gens d’une équipe à l’autre selon le cap et les besoins ; quelqu’un affecté à un autre produit y est prêté, la répartition suivante le ramène ;
-  - décisions : arrêter, vendre (au plus gros concurrent du marché) ou fusionner dans un autre produit (une part des utilisateurs et l’équipe suivent).
+  - décisions : arrêter, fusionner dans un autre produit (une part des utilisateurs et l’équipe suivent), ou mettre en vente : des concurrents, des géants et des fonds font une offre en deux à six semaines, au prix de l’époque (`products/resale.ts`, voir `docs/multi-societes.md` section 3).
 - Le bot (`pnpm sim`, `src/engine/balance/delegation.test.ts`) nomme un responsable technique, délègue, et lance un deuxième produit quand il grandit.
+
+## 13. Revendre et recommencer
+
+Code : `src/engine/systems/products/resale.ts`, `src/engine/systems/ambition/career.ts` et `exits.ts`. Détail dans `docs/multi-societes.md` section 3.
+
+- **Un produit se vend** : « Mettre en vente » sur sa fiche, une à trois offres en deux à six semaines (concurrent, géant, fonds), un prix qui suit l’époque, la croissance, la part de marché, la qualité et la marge. L’argent entre dans la trésorerie, le produit part chez l’acheteur avec ses utilisateurs, son équipe reste et se libère.
+- **La société se vend sans finir la partie** : après une vente (choisie ou imposée par le conseil), « Et maintenant ? » : fonder une nouvelle société (tout repart du garage, la fortune, la réputation et le train de vie suivent) ou prendre sa retraite (bilan).
+- **Entrepreneur en série** : les sociétés vendues sont gardées, une belle sortie rend les business angels et les fonds plus généreux, et une clause de non-concurrence ferme les marchés de la société vendue pendant deux ans.
 
 ## Ordre de développement
 

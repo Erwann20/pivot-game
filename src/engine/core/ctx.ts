@@ -19,7 +19,8 @@ export interface Ctx {
 }
 
 /** ledger lines that bring cash in; every other line takes cash out */
-export const CASH_IN = new Set(['revenue', 'equity', 'loanIn']);
+/** productSale: a product sold to a buyer (products/resale.ts) */
+export const CASH_IN = new Set(['revenue', 'equity', 'loanIn', 'productSale']);
 
 export function makeCtx(state: GameState, data: GameData): Ctx {
   const id = (prefix: string) => `${prefix}${++state.seq}`;

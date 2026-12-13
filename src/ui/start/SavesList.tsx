@@ -60,6 +60,7 @@ export function SavesList({ currentSlot }: { currentSlot?: string | null }) {
                   {current && <Chip>Partie en cours</Chip>}
                   {s.status === 'bankrupt' && <Chip tone="warn">Faillite</Chip>}
                   {s.status === 'over' && <Chip tone="bad">Terminée</Chip>}
+                  {s.status === 'sold' && <Chip tone="accent">Société vendue</Chip>}
                 </div>
                 <span className="k-muted">
                   {formatDay(s.day)} · jour {s.day - START_DAY + 1}
