@@ -61,3 +61,19 @@
 .cr-effect .pn-tag { flex: none; }
 .cr-outcome { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; margin: 0; }
 .cr-chips .k-chip:not(.bad):not(.warn):not(.ok) { background: var(--card); }
+
+/* the waiting crisis on the office, answers right on it */
+.cr-banner.card { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px 10px; }
+.cr-banner-head { display: flex; align-items: center; gap: 10px; min-height: 40px; text-align: left; }
+.cr-banner-head > span { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.cr-banner-head > svg:first-child { flex: none; color: var(--warn); }
+.cr-banner.grave .cr-banner-head > svg:first-child { color: var(--bad); }
+.cr-banner.good .cr-banner-head > svg:first-child { color: var(--ok); }
+.cr-banner-head > svg:last-child { flex: none; color: var(--muted); }
+.cr-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.cr-quick-btn { flex: 1 1 100px; display: flex; flex-direction: column; align-items: flex-start; min-height: 44px; padding: 6px 10px; border-radius: 12px; background: var(--soft); text-align: left; }
+.cr-quick-btn b { font-size: 13px; font-weight: 800; white-space: normal; line-height: 1.2; }
+.cr-quick-btn small { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.cr-quick-btn:hover:not(:disabled) { background: #e8dcf8; }
+.cr-quick-btn:disabled { opacity: 0.5; }
+.cr-sheet { display: flex; flex-direction: column; gap: 10px; padding: 6px; }

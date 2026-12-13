@@ -17,3 +17,8 @@
 .hm-mark.bad { background: var(--bad); }
 .hm-signals.bad .k-kicker { color: var(--bad); }
 .hm-signals.ok .k-kicker { color: var(--ok); }
+.hm-prod + .hm-prod { border-top: 1.5px solid var(--line); }
+.hm-why { display: flex; flex-direction: column; gap: 2px; padding: 0 0 10px 46px; font-size: 13px; font-weight: 700; line-height: 1.35; }
+.hm-cause { text-align: left; color: var(--accent); font-weight: 700; min-height: 28px; }
+.hm-cause.plain { color: var(--ink); }
+.hm-cause::before { content: '· '; }

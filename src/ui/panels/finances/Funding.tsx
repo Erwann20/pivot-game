@@ -5,7 +5,7 @@ import { formatDate, formatMoney } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { founderShare, investorOf } from '../../../engine/systems/finance';
 import { store } from '../../../game/store';
-import { Btn, Chip, Seg } from '../../kit';
+import { act, Btn, Chip, confirmDialog, Seg } from '../../kit';
 import { AmbitionFunding } from '../ambition/FinanceScreens';
 import { inDays, pct } from '../common/labels';
 import { Alert, Empty, Header, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
@@ -27,6 +27,63 @@ export function dilution(amount: number, preMoney: number): number {
 
 const sharePct = (v: number) => pct(Math.round(v * 1000) / 10, 1);
 
+/** the loan asked in one tap: the form's default amount over 4 years */
+export function quickLoan(g: GameState): number {
+  const [, max] = bankOf(g)?.ticket ?? [5000, 80000];
+  return Math.min(max, 30000);
+}
+
+/** key figures of an offer on one line */
+function offerLine(o: FundingOffer): string {
+  if (o.kind === 'angel') return `${formatMoney(o.amount)} contre ${sharePct(dilution(o.amount, o.preMoney ?? 0))} du capital`;
+  const monthly = o.rate !== null && o.months !== null ? ` · ${formatMoney(loanPayment(o.amount, o.months, o.rate))} par mois` : '';
+  return `Prêt de ${formatMoney(o.amount)}${o.months ? ` sur ${o.months} mois` : ''}${monthly}`;
+}
+
+async function acceptOffer(o: FundingOffer) {
+  const ok = await confirmDialog({
+    title: `Accepter l’offre de ${o.investor} ?`,
+    body: `${offerLine(o)}.${o.conditions.length ? ' ' + o.conditions.join(' ') : ''}`,
+    ok: 'Accepter',
+  });
+  if (ok) act({ type: 'finance/acceptOffer', offerId: o.id }, `${formatMoney(o.amount)} arrivent sur le compte.`);
+}
+
+/** « Se financer » on the company page: offers answered in place, a loan asked in one tap, the rest one tap away */
+export function QuickFunding({ g }: { g: GameState }) {
+  const c = g.company;
+  const pending = c.offers.filter((o) => o.status === 'pending');
+  const loan = quickLoan(g);
+  return (
+    <Section title="Se financer" right={c.requests.length ? `${c.requests.length} demande${c.requests.length > 1 ? 's' : ''} en cours` : undefined}>
+      {pending.map((o) => (
+        <div key={o.id} className="pn-item">
+          <div className="pn-grow pn-col" style={{ gap: 1 }}>
+            <b className="pn-name">{o.investor}</b>
+            <span className="k-muted">{offerLine(o)} · jusqu’au {formatDate(o.expiresDay)}</span>
+          </div>
+          <div className="pn-btns">
+            <Btn kind="plain" onClick={() => store.open('finances', `offer:${o.id}`)}>Détail</Btn>
+            <Btn kind="plain" onClick={() => act({ type: 'finance/rejectOffer', offerId: o.id }, 'Offre refusée.')}>Refuser</Btn>
+            <Btn kind="primary" onClick={() => acceptOffer(o)}>Accepter</Btn>
+          </div>
+        </div>
+      ))}
+      <div className="pn-btns">
+        <Btn
+          kind={pending.length ? 'plain' : 'primary'}
+          disabled={c.requests.some((r) => r.kind === 'loan')}
+          onClick={() => act({ type: 'finance/requestLoan', amount: loan, months: 48 }, `Demande de prêt de ${formatMoney(loan)} envoyée. La banque répond en quelques semaines.`)}
+        >
+          Demander un prêt de {formatMoney(loan)}
+        </Btn>
+        <Btn kind="plain" onClick={() => store.open('finances', 'angels')}>Business angels</Btn>
+        <Btn kind="plain" onClick={() => store.open('finances', 'funding')}>Autres options</Btn>
+      </div>
+    </Section>
+  );
+}
+
 export function FundingHub({ g }: { g: GameState }) {
   const c = g.company;
   const bank = bankOf(g);
@@ -37,7 +94,7 @@ export function FundingHub({ g }: { g: GameState }) {
   const pending = c.offers.filter((o) => o.status === 'pending');
   return (
     <Screen>
-      <Header title="Se financer" sub={`Trésorerie ${formatMoney(c.cash)}`} />
+      <Header title="Se financer" sub={`Trésorerie ${formatMoney(c.cash)}`} onBack={() => store.open('finances', null)} />
       {pending.length > 0 && (
         <Section title="Offres reçues">
           <div className="pn-list">
@@ -126,7 +183,7 @@ export function LoanForm({ g }: { g: GameState }) {
         <span className="k-muted">Estimation à 7 % par an : la banque fixe le taux. Elle répond en quelques semaines et regarde tes revenus ; ta caution personnelle est demandée.</span>
       </Section>
       {error && <Alert>{error}</Alert>}
-      <Btn kind="primary" onClick={() => run({ type: 'finance/requestLoan', amount, months: Number(months) }, () => store.open('finances', 'funding'))}>
+      <Btn kind="primary" onClick={() => run({ type: 'finance/requestLoan', amount, months: Number(months) }, () => store.open('finances', null))}>
         Envoyer la demande
       </Btn>
     </Screen>
@@ -155,7 +212,7 @@ export function AngelsForm({ g }: { g: GameState }) {
         <span className="k-muted">Plus la valorisation demandée est haute, moins tu cèdes, mais plus les investisseurs hésitent. Sans utilisateurs ni revenus, les refus sont fréquents. Réponse en 3 à 6 semaines.</span>
       </Section>
       {error && <Alert>{error}</Alert>}
-      <Btn kind="primary" onClick={() => run({ type: 'finance/requestAngels', amount, preMoney }, () => store.open('finances', 'funding'))}>
+      <Btn kind="primary" onClick={() => run({ type: 'finance/requestAngels', amount, preMoney }, () => store.open('finances', null))}>
         Envoyer la demande
       </Btn>
     </Screen>
@@ -170,7 +227,7 @@ export function OfferScreen({ g, offer: o }: { g: GameState; offer: FundingOffer
   const STATUS: Record<FundingOffer['status'], string> = { pending: 'En attente de ta réponse', accepted: 'Acceptée', rejected: 'Refusée', expired: 'Expirée' };
   return (
     <Screen>
-      <Header title={`Offre de ${o.investor}`} sub={STATUS[o.status]} onBack={() => store.open('finances', 'funding')} />
+      <Header title={`Offre de ${o.investor}`} sub={STATUS[o.status]} onBack={() => store.open('finances', null)} />
       <Section title={o.kind === 'angel' ? 'Entrée au capital' : 'Prêt'} right={open ? `Jusqu’au ${formatDate(o.expiresDay)}` : undefined}>
         <span className="pn-big pn-num">{formatMoney(o.amount)}</span>
         {o.kind === 'angel' && o.preMoney !== null && (
@@ -201,7 +258,7 @@ export function OfferScreen({ g, offer: o }: { g: GameState; offer: FundingOffer
       {error && <Alert>{error}</Alert>}
       {open && (
         <div className="pn-btns">
-          <Btn kind="danger" onClick={() => run({ type: 'finance/rejectOffer', offerId: o.id }, () => store.open('finances', 'funding'))}>Refuser</Btn>
+          <Btn kind="danger" onClick={() => run({ type: 'finance/rejectOffer', offerId: o.id }, () => store.open('finances', null))}>Refuser</Btn>
           <Btn kind="primary" onClick={() => run({ type: 'finance/acceptOffer', offerId: o.id }, () => store.open('finances', null))}>Accepter</Btn>
         </div>
       )}

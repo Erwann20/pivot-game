@@ -10,7 +10,8 @@ import { act, Bar, Btn, Chip, Concept, formatRunway, IconBtn, ScreenHelp, Tile, 
 import { initial, LIFE_LABEL, lifeStage, monthlyRevenue, payroll, productColor, userGrowth } from '../common/derive';
 import { pct, plural } from '../common/labels';
 import { Empty, Header, Screen, Section, Stat } from '../common/ui';
-import { companyRevenue, diagnose, liveProducts, type Link, type Signal, type Todo } from './signals';
+import { isBrick } from '../../../engine/systems/platforms/rules';
+import { companyRevenue, diagnose, liveProducts, revenueWhy, type Link, type Signal, type Todo } from './signals';
 import './home.css';
 
 const go = (l?: Link) => l && store.open(l.tab, l.sub);
@@ -38,7 +39,7 @@ export function HomeView({ g }: { g: GameState }) {
         }
       />
       <ScreenHelp id="accueil" title="Ton tableau de bord">
-        D’un coup d’œil : où tu en es, ce qui va mal, ce qui va bien et quoi faire maintenant. Chaque ligne mène à l’écran qui règle le problème.
+        Où tu en es et quoi faire maintenant. Chaque bouton règle la ligne.
       </ScreenHelp>
       <div className="hm-figures">
         <Stat label={<>Trésorerie <Concept id="runway" /></>} value={formatMoney(g.company.cash)} sub={runway > 99 ? 'Tes revenus couvrent tes dépenses' : `Tient ${formatRunway(runway)}`} tone={runway < 6 ? 'warn' : 'ok'} />
@@ -47,11 +48,11 @@ export function HomeView({ g }: { g: GameState }) {
         <Stat label="Équipe" value={plural(here.length, 'personne', 'personnes')} sub={`${formatMoney(payroll(g))} par mois`} />
       </div>
       <TodoCard g={g} todo={d.todo} />
+      <ProductsCard g={g} />
       <div className="hm-pair">
         <SignalCard title="Ce qui va mal" tone="bad" list={d.bad} empty="Rien d’inquiétant pour l’instant." />
         <SignalCard title="Ce qui va bien" tone="ok" list={d.good} empty={g.products.length ? 'Patience : les bonnes nouvelles arrivent avec les premiers utilisateurs.' : 'Tout commence avec ton premier produit.'} />
       </div>
-      <ProductsCard g={g} />
       <CourseCard g={g} />
     </Screen>
   );
@@ -99,23 +100,39 @@ function SignalCard({ title, tone, list, empty }: { title: string; tone: 'ok' | 
   );
 }
 
+/** the products with their revenue, and why it moved last month, right here (no sheet to open) */
 function ProductsCard({ g }: { g: GameState }) {
   const list = g.products.filter((p) => p.stage !== 'closed');
   if (!list.length) return null;
   return (
-    <Section title="Tes produits" right={<button className="g-link" onClick={() => store.open('produits', null)}>Tout voir</button>}>
+    <Section title="Tes produits et leurs revenus" right={<button className="g-link" onClick={() => store.open('produits', 'liste')}>Tout voir</button>}>
       <div className="pn-list">
         {list.map((p) => {
           const growth = userGrowth(p);
+          const why = !isBrick(p) ? revenueWhy(g, p) : null;
           return (
-            <button key={p.id} className="pn-item" onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`}>
-              <Tile letter={initial(p.name)} color={productColor(g, p)} size={36} />
-              <span className="pn-grow pn-col" style={{ gap: 0 }}>
-                <b className="pn-name pn-ellipsis">{p.name}</b>
-                <span className="k-muted pn-ellipsis">{p.stage === 'live' ? `${formatNumber(p.users)} utilisateurs · ${formatMoney(monthlyRevenue(p))} par mois` : LIFE_LABEL[lifeStage(g, p)]}</span>
-              </span>
-              {growth !== null && p.stage === 'live' && <Chip tone={growth < -0.01 ? 'warn' : growth > 0.01 ? 'ok' : undefined}>{growth >= 0 ? '+' : '−'}{pct(Math.abs(Math.round(growth * 100)))}</Chip>}
-            </button>
+            <div key={p.id} className="hm-prod">
+              <button className="pn-item" onClick={() => store.open('produits', p.id)} aria-label={`Ouvrir ${p.name}`}>
+                <Tile letter={initial(p.name)} color={productColor(g, p)} size={36} />
+                <span className="pn-grow pn-col" style={{ gap: 0 }}>
+                  <b className="pn-name pn-ellipsis">{p.name}</b>
+                  <span className="k-muted pn-ellipsis">{p.stage === 'live' ? `${formatMoney(monthlyRevenue(p))} par mois · ${formatNumber(p.users)} utilisateurs` : LIFE_LABEL[lifeStage(g, p)]}</span>
+                </span>
+                {growth !== null && p.stage === 'live' && <Chip tone={growth < -0.01 ? 'warn' : growth > 0.01 ? 'ok' : undefined}>{growth >= 0 ? '+' : '−'}{pct(Math.abs(Math.round(growth * 100)))}</Chip>}
+              </button>
+              {why && why.causes.length + (why.tone === 'flat' ? 0 : 1) > 0 && (
+                <div className="hm-why">
+                  <span className={why.tone === 'warn' ? 'pn-warn' : why.tone === 'ok' ? 'pn-ok' : 'k-muted'}>{why.summary}</span>
+                  {why.causes.slice(0, 3).map((c) =>
+                    c.link ? (
+                      <button key={c.text} className="hm-cause" onClick={() => store.open(c.link!.tab, c.link!.sub)}>{c.text}</button>
+                    ) : (
+                      <span key={c.text} className="hm-cause plain">{c.text}</span>
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

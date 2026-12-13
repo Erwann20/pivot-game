@@ -1,7 +1,8 @@
-// Finances overview: cash and runway with a chart and projection, monthly accounts, capital, loans, founder salary.
+// Finances overview: cash and runway with a chart and projection, getting money in place (offers, loan), monthly
+// accounts, capital, loans, founder salary.
 import { useState } from 'react';
 import type { GameState, Ledger } from '../../../engine/core/types';
-import { formatDate, formatMoney, formatMonth, monthIndex } from '../../../engine/core/util';
+import { formatMoney, formatMonth, monthIndex } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { founderShare, monthlyCosts, runwayMonths } from '../../../engine/systems/finance';
 import { store } from '../../../game/store';
@@ -13,6 +14,7 @@ import { axisMonth, monthTitle } from '../common/time';
 import { Alert, Empty, Header, Icon, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
 import { holderColor } from './CapTableScreen';
 import { PayoutLink } from '../ambition/ProjectScreens';
+import { QuickFunding } from './Funding';
 
 const PROJECTION_MONTHS = 6;
 
@@ -40,20 +42,11 @@ export function monthlyNet(g: GameState): number | null {
 
 export function FinanceOverview({ g }: { g: GameState }) {
   const c = g.company;
-  const pending = c.offers.filter((o) => o.status === 'pending');
   return (
     <Screen>
       <Header title="Finances" sub={c.name} />
-      {pending.map((o) => (
-        <Section key={o.id} title="Offre reçue" right={`Jusqu’au ${formatDate(o.expiresDay)}`}>
-          <span className="pn-text">
-            <b>{o.investor}</b> propose {formatMoney(o.amount)}
-            {o.kind === 'angel' ? ' contre une part du capital.' : ' en prêt.'}
-          </span>
-          <Btn onClick={() => store.open('finances', `offer:${o.id}`)}>Voir l’offre</Btn>
-        </Section>
-      ))}
       <CashCard g={g} />
+      <QuickFunding g={g} />
       <Accounts g={g} />
       <CapitalCard g={g} />
       <PayoutLink g={g} />
@@ -169,8 +162,7 @@ function CapitalCard({ g }: { g: GameState }) {
       <StackBar ariaLabel="Répartition du capital" slices={holders.map((h, i) => ({ id: h.id, label: h.name, value: h.shares, color: holderColor(h, i) }))} />
       {g.company.requests.length > 0 && <span className="k-muted">{g.company.requests.length} demande{g.company.requests.length > 1 ? 's' : ''} de financement en cours.</span>}
       <div className="pn-btns">
-        <Btn kind="primary" onClick={() => store.open('finances', 'funding')}>Se financer</Btn>
-        <Btn onClick={() => store.open('finances', 'captable')}>Détail</Btn>
+        <Btn onClick={() => store.open('finances', 'captable')}>Détail du capital</Btn>
       </div>
     </Section>
   );

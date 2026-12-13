@@ -13,7 +13,7 @@ import {
 } from '../../../engine/systems/wealth';
 import { lifestyleEnergy, lifestyleMorale } from '../../../engine/systems/wealth';
 import { store } from '../../../game/store';
-import { Btn, Chip, Dots } from '../../kit';
+import { act as quickAct, Btn, Chip, Dots } from '../../kit';
 import { LineChart, thinLabels } from '../common/charts';
 import { pct } from '../common/labels';
 import { Alert, Empty, Header, Item, Option, Screen, Section, Stepper, useCommand } from '../common/ui';
@@ -76,6 +76,7 @@ export function WealthOverview({ g }: { g: GameState }) {
           {w.last && (w.last.spent > 0 || w.last.income > 0) ? ` Le mois dernier : ${formatMoney(w.last.spent)} dépensés, ${formatMoney(w.last.income)} reçus (intérêts, loyers, ventes).` : ''}
         </span>
       </Section>
+      <QuickInvest g={g} w={w} />
       <Section title="Ton argent perso">
         <div className="pn-list">
           <Item onClick={() => store.open('moi', 'lifestyle')} label="Train de vie">
@@ -112,6 +113,43 @@ export function WealthOverview({ g }: { g: GameState }) {
         </div>
       </Section>
     </>
+  );
+}
+
+/** the amount a placement proposes by default: what the personal money allows, capped, at least the minimum */
+function defaultAmount(g: GameState, asset: AssetId): number {
+  const step = asset === 'realestate' ? 10000 : asset === 'savings' || asset === 'crypto' ? 500 : 1000;
+  return Math.max(assetMin(asset, g.clock.day), Math.min(Math.floor(g.founder.cash / step) * step, asset === 'realestate' ? 100000 : 10000));
+}
+
+/** placements in one tap from the main screen: one button per open asset with the usual amount */
+function QuickInvest({ g, w }: { g: GameState; w: WealthState }) {
+  const day = g.clock.day;
+  const open = ASSETS.filter((a) => assetOpen(w, a.id, day));
+  if (!open.length) return null;
+  return (
+    <Section title="Placer ton argent perso" right={formatMoney(g.founder.cash)}>
+      <div className="pn-list">
+        {open.map((a) => {
+          const h = holdingOf(w, a.id);
+          const value = h ? holdingValue(w, h, day) : 0;
+          const amount = defaultAmount(g, a.id);
+          const can = amount <= g.founder.cash && amount >= assetMin(a.id, day);
+          return (
+            <div key={a.id} className="pn-item">
+              <div className="pn-grow pn-col" style={{ gap: 1 }}>
+                <b className="pn-name">{a.name}</b>
+                <span className="k-muted">{value > 0 ? `${formatMoney(value)} placés` : 'Rien de placé'}</span>
+              </div>
+              <Btn kind="plain" disabled={!can} label={`Placer ${formatMoney(amount)} : ${a.name}`} onClick={() => quickAct({ type: 'wealth/invest', asset: a.id, amount }, `${formatMoney(amount)} placés : ${a.name}.`)}>
+                Placer {formatMoney(amount)}
+              </Btn>
+            </div>
+          );
+        })}
+      </div>
+      <Btn kind="plain" onClick={() => store.open('moi', 'invest')}>Cours, montants sur mesure et retraits</Btn>
+    </Section>
   );
 }
 

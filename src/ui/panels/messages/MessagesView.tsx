@@ -3,7 +3,9 @@
 import type { Notice } from '../../../engine/core/types';
 import { formatDay, formatHour } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
+import { crisisById } from '../../../engine/systems/crises';
 import { actNotices, todoList, type Todo } from '../../../engine/systems/messages';
+import { openCrisisSheet } from '../crises/CrisisDialog';
 import { store, useGame } from '../../../game/store';
 import { act, Btn, Card, Chip, Empty, IconTile, Kicker, ListRow, plural, type IconName } from '../../kit';
 import './messages.css';
@@ -14,6 +16,9 @@ const TARGET_LABEL: Record<string, string> = { bureau: 'Voir le bureau', produit
 
 function openNotice(n: Notice) {
   if (!n.read) store.dispatch({ type: 'world/readNotices', ids: [n.id] });
+  // a crisis still waiting: its answers in a light panel, right here
+  const crisis = n.target?.id?.startsWith('crise:') ? crisisById(store.get().game!, n.target.id.slice(6)) : undefined;
+  if (crisis?.status === 'open') return openCrisisSheet(crisis.id);
   if (n.target) store.open(n.target.tab, n.target.id ?? null);
 }
 
@@ -25,7 +30,7 @@ function when(n: Notice, today: number): string {
 }
 
 function linkLabel(n: Notice): string {
-  return n.target?.id?.startsWith('crise:') ? 'Voir la crise' : TARGET_LABEL[n.target?.tab ?? ''] ?? 'Voir';
+  return n.target?.id?.startsWith('crise:') ? 'Répondre' : TARGET_LABEL[n.target?.tab ?? ''] ?? 'Voir';
 }
 
 export function MessagesView() {
