@@ -21,3 +21,18 @@
 .pd-who > button:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; text-align: left; }
 .pd-why li { margin: 0 0 6px 18px; }
 .pd-why button { text-align: left; font-weight: 700; color: var(--accent); }
+
+/* phones: the products as a row of chips over the sheet */
+.pd-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 12px; padding: 2px 4px; }
+.pd-strip::-webkit-scrollbar { display: none; }
+.pd-chip { flex: none; position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.pd-chip.on { background: var(--accent); color: #fff; }
+.pd-chip.add { color: var(--accent); padding: 0 14px; }
+.pd-chip.add.on { color: #fff; }
+.pd-chip-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 99px; background: var(--warn); }
+
+/* « Réglages »: the settings changed most often, one touch each */
+.pd-set { display: flex; flex-direction: column; gap: 6px; }
+.pd-set + .pd-set { border-top: 1.5px solid var(--line); padding-top: 10px; }
+.pd-set-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.pd-set-head .k-muted { font-size: 13px; text-align: right; }

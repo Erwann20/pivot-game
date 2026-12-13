@@ -86,6 +86,7 @@ function Overview({ g }: { g: GameState }) {
         title={<>Services maison <Concept id="services" /></>}
         sub={list.length ? `${plural(list.length, 'service', 'services')} · ${plural(list.reduce((a, b) => a + b2b(g, b).count, 0), 'client', 'clients')}` : 'Aucun service maison pour l’instant'}
         action={list.length > 0 ? <Btn onClick={() => open('new')}>Créer un service</Btn> : undefined}
+        onBack={() => store.open('produits', 'liste')}
       />
       <ScreenHelp id="services" title="Tes propres services">
         Une régie publicitaire, un paiement, un hébergement, des comptes membres… Tes produits les utilisent au lieu de payer un fournisseur extérieur, et tu peux les vendre à d’autres sociétés. Chaque service montre ce qu’il te rapporte : avec lui, sans lui.

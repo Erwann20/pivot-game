@@ -6,9 +6,8 @@ import type { GameState, Product, Role, SkillMap, Task } from '../../../engine/c
 import { formatDate, formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { store } from '../../../game/store';
-import { Bar, Btn, Chip, MenuButton, ScreenHelp, Seg, Tile, toast, type MenuGroup } from '../../kit';
-import { ProductLogo } from '../brand/Logo';
-import { ProductBrandCard } from '../brand/BrandScreens';
+import { Bar, Btn, Chip, MenuButton, Seg, Tile, toast, type MenuGroup } from '../../kit';
+import { LogoButton, ProductBrandCard } from '../brand/BrandScreens';
 import { AssignPicker } from '../common/AssignPicker';
 import { offerFull } from '../../../engine/systems/infra';
 import { hostLabel } from '../infra/shared';
@@ -18,13 +17,14 @@ import { isBrick } from '../../../engine/systems/platforms/rules';
 import { coreReady, productFeature, featureProgress, initial, LIFE_LABEL, lifeStage, monthlyRevenue, personColor, productType, revenueModel, shortName, taskLabel, techName, userGrowth, workersOn } from '../common/derive';
 import { pct, plural, ROLE_HIRE, ROLE_LABEL } from '../common/labels';
 import { axisMonth } from '../common/time';
-import { Alert, Confirm, Empty, Header, Screen, Section, Stat, Stepper, useCommand } from '../common/ui';
+import { Alert, Confirm, Empty, Header, Screen, Section, Stat, useCommand } from '../common/ui';
 import { ServiceSections, ServicesCard } from '../ecosystem/Ecosystem';
 import { revenueWhy } from '../home/signals';
 import { assignAll, taskMenu, taskProduct, teamMenu, workload } from '../team/actions';
 import { openCreateTeam } from '../team/TeamDialogs';
 import { productTeam, teamLead, teamMembers, titleOf } from '../../../engine/systems/team';
 import { boardWorkers, cardProgress, HEADING_LABEL, kindLabel, leftText } from './Board';
+import { FeatureIdeas, PilotCard } from './QuickControls';
 import './products.css';
 
 export function ProductSheet({ g, product: p, back = true }: { g: GameState; product: Product; back?: boolean }) {
@@ -34,20 +34,18 @@ export function ProductSheet({ g, product: p, back = true }: { g: GameState; pro
   const service = isBrick(p);
   return (
     <Screen>
-      <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<button className="br-logo-btn" onClick={() => store.open('produits', `${p.id}:brand`)} aria-label={`Logo et identité de ${p.name}`}><ProductLogo g={g} p={p} size={44} /></button>} />
-      <ScreenHelp id="fiche-produit" title="La fiche d’un produit">
-        Tout ce qui concerne ce produit au même endroit : qui travaille dessus (change leur tâche d’un clic), pourquoi ses revenus bougent, ses fonctionnalités à améliorer, ses services et ses serveurs.
-      </ScreenHelp>
+      <Header title={p.name} sub={`${service ? 'Service maison' : (type?.name ?? p.typeId)} · ${LIFE_LABEL[stage]}`} onBack={back ? () => store.open('produits', null) : undefined} action={<LogoButton g={g} product={p} />} />
       {p.stage === 'building' && <LaunchCard g={g} product={p} ready={ready} />}
       {p.stage === 'closed' && <Alert tone="info">Ce produit est fermé : il n’a plus d’utilisateurs ni de revenus.</Alert>}
       {p.stage !== 'building' && <Figures product={p} />}
-      {p.stage !== 'closed' && <TeamCard g={g} product={p} />}
       {p.stage === 'live' && !service && <WhyCard g={g} product={p} />}
+      <PilotCard g={g} product={p} />
+      <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
+      {p.stage !== 'closed' && <TeamCard g={g} product={p} />}
       {service && p.stage !== 'closed' && <ServiceSections g={g} b={p} />}
       {p.stage === 'live' && <History product={p} />}
       {p.stage === 'live' && <OpsCard g={g} product={p} />}
       {p.stage === 'live' && <GrowthCard g={g} product={p} />}
-      <Features g={g} product={p} primary={!ready && p.stage !== 'closed'} />
       {p.stage !== 'closed' && <QualityCard g={g} product={p} />}
       {p.stage !== 'closed' && !service && <MoneyCard product={p} />}
       {p.stage !== 'closed' && !service && <ProductBrandCard g={g} product={p} />}
@@ -216,7 +214,7 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
   const auto = !!p.board?.auto && !!pm;
   const shown = [...doing, ...todo].slice(0, 3);
   return (
-    <Section title="Tableau produit" right={auto && pm ? `Piloté par ${shortName(pm)} · cap ${HEADING_LABEL[p.board!.heading].toLowerCase()}` : 'Manuel'}>
+    <Section title="Fonctionnalités" right={auto && pm ? `Piloté par ${shortName(pm)} · cap ${HEADING_LABEL[p.board!.heading].toLowerCase()}` : 'Tu fixes les priorités'}>
       <div className="pn-wrap">
         <Chip>{plural(ideas, 'idée', 'idées')}</Chip>
         <Chip>{todo.length} à faire</Chip>
@@ -240,7 +238,7 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
       })}
       {cards.length > shown.length && <span className="k-muted">Et {plural(cards.length - shown.length, 'autre carte', 'autres cartes')} sur le tableau.</span>}
       {live.length > 0 && <LiveFeatures product={p} />}
-      {!p.features.length && <Empty>Aucune fonctionnalité pour l’instant.</Empty>}
+      <FeatureIdeas g={g} product={p} />
       <Btn kind={primary ? 'primary' : 'soft'} onClick={() => store.open('produits', `${p.id}:board`)}>
         Ouvrir le tableau
       </Btn>
@@ -250,8 +248,12 @@ function Features({ g, product: p, primary }: { g: GameState; product: Product; 
 
 /** the live features, each with its level and « Améliorer » right there (a card on the board) */
 function LiveFeatures({ product: p }: { product: Product }) {
-  const { run, error } = useCommand();
   const [all, setAll] = useState(false);
+  const improve = (featureId: string, label: string) => {
+    const r = store.dispatch({ type: 'product/planCard', productId: p.id, kind: 'improve', featureId });
+    if (!r.ok) return toast(r.reason, 'bad');
+    toast(`Amélioration de « ${label} » au tableau.`, 'ok', () => store.dispatch({ type: 'product/removeCard', productId: p.id, cardId: r.id! }));
+  };
   const cards = boardCards(p);
   const live = p.features.filter((f) => f.status === 'live');
   const shown = all ? live : live.slice(0, 5);
@@ -269,12 +271,11 @@ function LiveFeatures({ product: p }: { product: Product }) {
               <span className="pn-name pn-ellipsis">{label}</span>
               <span className="k-muted">Niveau {level}{planned ? ' · amélioration prévue' : level >= MAX_LEVEL ? ' · au maximum' : ''}</span>
             </button>
-            {can && <Btn label={`Améliorer ${label}`} onClick={() => run({ type: 'product/planCard', productId: p.id, kind: 'improve', featureId: f.id })}>Améliorer</Btn>}
+            {can && <Btn label={`Améliorer ${label}`} onClick={() => improve(f.id, label)}>Améliorer</Btn>}
           </div>
         );
       })}
       {live.length > 5 && <Btn kind="plain" onClick={() => setAll(!all)}>{all ? 'Moins' : `Les ${live.length} fonctionnalités`}</Btn>}
-      {error && <Alert>{error}</Alert>}
     </div>
   );
 }
@@ -405,14 +406,12 @@ function MoneyCard({ product: p }: { product: Product }) {
   const type = productType(p.typeId);
   const model = revenueModel(p.revenueModel);
   const [price, setPrice] = useState(p.price);
-  const [budget, setBudget] = useState(p.marketing);
   const priceCmd = useCommand();
-  const mktCmd = useCommand();
   const models = (type?.revenueModels ?? []).map((id) => ({ id, label: revenueModel(id)?.name ?? id }));
   const step = model ? (model.maxPrice - model.minPrice <= 10 ? 0.5 : 1) : 1;
   const fmtPrice = (v: number) => (model?.priceUnit === '€' ? `${v.toLocaleString('fr-FR')} €` : `${v.toLocaleString('fr-FR')} ${model?.priceUnit ?? ''}`);
   return (
-    <Section title="Revenus et marketing">
+    <Section title="Prix et revenus">
       {models.length > 1 && (
         <Seg
           options={models}
@@ -447,11 +446,6 @@ function MoneyCard({ product: p }: { product: Product }) {
           {MONEY_LINK[model.id] ?? 'Réglages de monétisation'}
         </Btn>
       )}
-      <div style={{ height: 4 }} />
-      <Stepper label="Publicité basique par mois" value={budget} onChange={setBudget} step={250} max={100000} suffix="€" />
-      <span className="k-muted">{p.marketing ? `Publicité basique : ${formatMoney(p.marketing)} par mois, payés à la fin du mois. Son rendement est faible ; les campagnes de quelqu’un du marketing rapportent bien plus.` : 'Sans publicité ni campagne, les utilisateurs arrivent seulement par le bouche-à-oreille et la notoriété.'}</span>
-      {mktCmd.error && <Alert>{mktCmd.error}</Alert>}
-      {budget !== p.marketing && <Btn onClick={() => mktCmd.run({ type: 'product/setMarketing', productId: p.id, budget })}>Passer à {formatMoney(budget)} par mois</Btn>}
     </Section>
   );
 }

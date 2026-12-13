@@ -16,3 +16,7 @@
 .br-designer { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
 .br-logo-btn { padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; }
 .br-logo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.br-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.br-quick-pick { display: grid; place-items: center; min-width: 52px; min-height: 52px; padding: 4px; border-radius: 14px; background: var(--soft); }
+.br-quick-pick:hover:not(:disabled) { background: var(--track); }
+.br-quick-pick:disabled { opacity: 0.5; }

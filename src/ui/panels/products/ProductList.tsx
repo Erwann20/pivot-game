@@ -32,7 +32,7 @@ export function ProductList({ g, selectedId = null }: { g: GameState; selectedId
         }
       />
       <ScreenHelp id="produits" title="Tes produits">
-        Chaque ligne mène à la fiche du produit : ses chiffres, qui travaille dessus, pourquoi ses revenus bougent. Le bouton ⋯ donne les actions courantes sans ouvrir la fiche.
+        Une ligne ouvre la fiche du produit : chiffres, réglages, équipe.
       </ScreenHelp>
       {!g.products.length && (
         <Section>
@@ -56,6 +56,12 @@ export function ProductList({ g, selectedId = null }: { g: GameState; selectedId
             ))}
           </div>
         </>
+      )}
+      {open.length > 0 && (
+        <div className="pn-btns">
+          {products.length > 1 && <Btn kind="plain" onClick={() => store.open('produits', 'portfolio')}>Comparer les produits</Btn>}
+          <Btn kind="plain" onClick={() => store.open('produits', 'ecosystem')}>Services maison</Btn>
+        </div>
       )}
       {closed.length > 0 && (
         <>

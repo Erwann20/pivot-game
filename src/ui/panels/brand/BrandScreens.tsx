@@ -1,6 +1,6 @@
 // Identity screens: a product's logo (produits <productId>:brand) and the company's logo (moi brand): draw it yourself
 // from simple choices, or give the redesign to a designer of the team.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Brand, LogoFont, LogoMark as Mark, LogoShape, LogoSpec } from '../../../engine/core/identityTypes';
 import type { GameState, Id, Product } from '../../../engine/core/types';
 import { formatMoney } from '../../../engine/core/util';
@@ -9,7 +9,7 @@ import {
   redesignCost, scoreLabel, talentHint, targetName,
 } from '../../../engine/systems/identity/brand';
 import { store } from '../../../game/store';
-import { Bar, Btn, Chip, Field } from '../../kit';
+import { Bar, Btn, Chip, confirmDialog, Field, Popover, toast } from '../../kit';
 import { Alert, Confirm, Header, Screen, Section, useCommand } from '../common/ui';
 import { CompanyLogo, LogoMark, ProductLogo, WordMark } from './Logo';
 import { FONT_FAMILY } from './logoGeo';
@@ -61,11 +61,79 @@ export function CompanyBrandCard({ g }: { g: GameState }) {
   );
 }
 
-/** card of a product sheet: its identity, with a link to its screen */
+/** four ready-made variants of a logo (another symbol, shape and colour), to change it in one touch */
+export function logoChoices(spec: LogoSpec): LogoSpec[] {
+  const at = <T,>(list: T[], v: T, k: number) => list[(Math.max(0, list.indexOf(v)) + k) % list.length];
+  const strong = BRAND_COLORS.slice(0, 10);
+  const shapes = LOGO_SHAPES.filter((x) => x !== 'none');
+  return [1, 2, 3, 4].map((k) => ({ ...spec, mark: at(LOGO_MARKS, spec.mark, k * 2 + 1), shape: at(shapes, spec.shape === 'none' ? 'circle' : spec.shape, k), bg: at(strong, spec.bg, k * 3), fg: '#ffffff' }));
+}
+
+/** applies a logo at once, with « Annuler »; asks first when it would replace a designer's better identity */
+async function applyLogo(g: GameState, target: Id, logo: LogoSpec): Promise<void> {
+  const b = brandOf(g, target)!;
+  if (b.project) return toast('Une refonte est en cours : arrête-la d’abord.', 'bad');
+  const designed = b.by === 'designer' && b.score > homeMadeScore(g);
+  if (designed) {
+    const yes = await confirmDialog({ title: 'Remplacer le logo du designer ?', body: `Fait maison, il serait moins réussi (${homeMadeScore(g)} sur 100 au lieu de ${Math.round(b.score)}).`, ok: 'Remplacer' });
+    if (!yes) return;
+  }
+  const before = b.logo;
+  const r = store.dispatch({ type: 'brand/set', target, logo });
+  if (!r.ok) return toast(r.reason, 'bad');
+  toast('Nouveau logo en place.', 'ok', designed ? undefined : () => store.dispatch({ type: 'brand/set', target, logo: before }));
+}
+
+/** the row of variants: one touch changes the logo */
+function LogoChoices({ g, target, size = 40, onDone }: { g: GameState; target: Id; size?: number; onDone?: () => void }) {
+  const b = brandOf(g, target)!;
+  return (
+    <div className="br-quick" role="group" aria-label="Autres logos possibles">
+      {logoChoices(b.logo).map((spec, i) => (
+        <button
+          key={i}
+          className="br-quick-pick"
+          aria-label={`Prendre le logo ${i + 1}`}
+          disabled={!!b.project}
+          onClick={() => {
+            onDone?.();
+            void applyLogo(g, target, spec);
+          }}
+        >
+          <LogoMark spec={spec} size={size} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** the logo at the top of a product sheet: touching it offers four other logos and the editor */
+export function LogoButton({ g, product: p }: { g: GameState; product: Product }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={ref} className="br-logo-btn" onClick={() => setOpen(!open)} aria-label={`Changer le logo de ${p.name}`} aria-expanded={open}>
+        <ProductLogo g={g} p={p} size={44} />
+      </button>
+      {open && (
+        <Popover anchor={ref.current} onClose={() => setOpen(false)} label={`Logo de ${p.name}`} width={300}>
+          <div className="pn-col" style={{ gap: 10, padding: 6 }}>
+            <span className="k-kicker">Un autre logo, d’un geste</span>
+            <LogoChoices g={g} target={p.id} size={48} onDone={() => setOpen(false)} />
+            <Btn kind="plain" onClick={() => { setOpen(false); store.open('produits', `${p.id}:brand`); }}>Dessiner ou confier à un designer</Btn>
+          </div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/** card of a product sheet: its identity, other logos in one touch, the editor */
 export function ProductBrandCard({ g, product: p }: { g: GameState; product: Product }) {
   const b = brandOf(g, p.id)!;
   return (
-    <Section title="Identité" right={<Chip tone={tone(b.score)}>{scoreLabel(b.score)}</Chip>}>
+    <Section title="Logo" right={<Chip tone={tone(b.score)}>{scoreLabel(b.score)}</Chip>}>
       <div className="k-row">
         <ProductLogo g={g} p={p} size={48} />
         <div className="pn-grow pn-col">
@@ -73,7 +141,8 @@ export function ProductBrandCard({ g, product: p }: { g: GameState; product: Pro
           <span className="k-muted">{effectText(p.id, b.score)}</span>
         </div>
       </div>
-      <Btn onClick={() => store.open('produits', `${p.id}:brand`)}>Logo et identité</Btn>
+      {!b.project && <LogoChoices g={g} target={p.id} />}
+      <Btn kind="plain" onClick={() => store.open('produits', `${p.id}:brand`)}>Dessiner ou confier à un designer</Btn>
     </Section>
   );
 }

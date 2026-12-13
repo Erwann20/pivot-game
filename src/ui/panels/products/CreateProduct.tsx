@@ -1,5 +1,6 @@
-// Creation of a product in 3 steps: type, technical stack, then name, starting features and revenue model.
-import { openCreateTeam } from '../team/TeamDialogs';
+// Creation of a product on one screen: the most promising type is already chosen, with a suggested name, the stack
+// the team knows best, the indispensable features and the revenue model paying the most. « Créer » is enough; the
+// type, the stack, the features and the model can still be changed on the same screen.
 import { useState } from 'react';
 import { techStage } from '../../../engine/core/techs';
 import { SKILLS, type FeatureDef, type FeatureGroup, type GameState, type Id, type SkillMap, type TechCategory, type TechDef } from '../../../engine/core/types';
@@ -7,80 +8,132 @@ import { formatMoney, formatNumber, inCountry, yearOf } from '../../../engine/co
 import { availableTechs } from '../../../engine/core/techs';
 import { DATA } from '../../../engine/data';
 import { featureOpen } from '../../../engine/systems/market/model';
+import { openMarkets } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
-import { Btn, Chip } from '../../kit';
+import { Btn, Chip, toast } from '../../kit';
 import { competitionLevel, competitorsOf, country, founderPerson, hourlyRate, HOURS_PER_DAY, marketPotential, productType, revenueModel, shortName, sumWork, typeGroups, typeState } from '../common/derive';
 import { formatPeople, SKILL_SHORT, TECH_CATEGORY_LABEL, TECH_STAGE_LABEL, TECH_STAGE_TONE, workDuration } from '../common/labels';
-import { Alert, CategoryPills, Header, Option, Screen, Section, Steps, useCommand } from '../common/ui';
+import { Alert, CategoryPills, Header, Option, Screen, Section, useCommand } from '../common/ui';
 import { FEATURE_GROUPS, groupOf, isNew } from './featureGroups';
 import { BrickNote } from '../ecosystem/Ecosystem';
 
 const CATEGORIES: TechCategory[] = ['lang', 'db', 'hosting'];
-const STEP_TITLES = ['Quel type de produit ?', 'Avec quelle technique ?', 'Ce que tu lances'];
+
+const NAME_START = ['Clic', 'Web', 'Net', 'Pixel', 'Hop', 'Tic', 'Bulle', 'Zou', 'Mini', 'Nova', 'Echo', 'Flash'];
+const NAME_END = ['zone', 'malin', 'pilote', 'galerie', 'lab', 'box', 'spot', 'line', 'hub', 'go', 'up', 'nest'];
+
+/** a short name nobody uses yet in the company */
+export function suggestProductName(g: GameState, n = 0): string {
+  const taken = new Set(g.products.map((p) => p.name.toLowerCase()));
+  for (let i = 0; i < NAME_START.length * NAME_END.length; i++) {
+    const k = g.products.length * 5 + n + i * 7;
+    const name = NAME_START[k % NAME_START.length] + NAME_END[(k * 5 + 3) % NAME_END.length];
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+  return `Produit ${g.products.length + 1}`;
+}
+
+/** the type to suggest: the best open market the company is not in yet (a wave first), else the first open type */
+export function suggestedType(g: GameState): Id | null {
+  const open = (id: Id) => {
+    const t = productType(id);
+    return !!t && typeState(g, t) === 'open';
+  };
+  const best = openMarkets(g, DATA).find((m) => open(m.typeId));
+  if (best) return best.typeId;
+  for (const grp of typeGroups(g)) for (const t of grp.types) if (typeState(g, t) === 'open') return t.id;
+  return null;
+}
+
+/** per category, the tech the team masters best (the stack of the last product on a tie), never an obsolete one */
+export function suggestedStack(g: GameState): Partial<Record<TechCategory, Id>> {
+  const techs = availableTechs(g, DATA);
+  const last = [...g.products].reverse().find((p) => p.stage !== 'closed');
+  const out: Partial<Record<TechCategory, Id>> = {};
+  for (const cat of CATEGORIES) {
+    const list = techs.filter((t) => t.category === cat && techStage(g, t) !== 'obsolete' && techStage(g, t) !== 'future');
+    const pool = list.length ? list : techs.filter((t) => t.category === cat);
+    const score = (t: TechDef) => g.people.reduce((a, p) => a + (p.tech[t.id] ?? 0), 0) + (last?.stack[cat] === t.id ? 0.5 : 0);
+    const best = [...pool].sort((a, b) => score(b) - score(a))[0];
+    if (best) out[cat] = best.id;
+  }
+  return out;
+}
+
+/** the revenue model paying the most per user */
+function bestModel(typeId: Id): Id | null {
+  const t = productType(typeId);
+  if (!t) return null;
+  return [...t.revenueModels].sort((a, b) => (revenueModel(b)?.arpu ?? 0) - (revenueModel(a)?.arpu ?? 0))[0] ?? null;
+}
+
+const coreOf = (typeId: Id | null) => (typeId ? productType(typeId)?.features.filter((f) => f.core).map((f) => f.id) ?? [] : []);
 
 export function CreateProduct({ g }: { g: GameState }) {
-  const [step, setStep] = useState(0);
-  const [typeId, setTypeId] = useState<Id | null>(null);
-  const [stack, setStack] = useState<Partial<Record<TechCategory, Id>>>({});
-  const [name, setName] = useState('');
-  const [picked, setPicked] = useState<Id[]>([]);
-  const [model, setModel] = useState<Id | null>(null);
+  const [typeId, setTypeId] = useState<Id | null>(() => suggestedType(g));
+  const [stack, setStack] = useState<Partial<Record<TechCategory, Id>>>(() => suggestedStack(g));
+  const [name, setName] = useState(() => suggestProductName(g));
+  const [picked, setPicked] = useState<Id[]>(() => coreOf(typeId));
+  const [model, setModel] = useState<Id | null>(() => (typeId ? bestModel(typeId) : null));
+  const [more, setMore] = useState(false);
   const { run, error } = useCommand();
   const type = typeId ? productType(typeId) : undefined;
 
   const chooseType = (id: Id) => {
     setTypeId(id);
-    const t = productType(id);
-    setPicked(t?.features.filter((f) => f.core).map((f) => f.id) ?? []);
-    setModel(t?.revenueModels[0] ?? null);
+    setPicked(coreOf(id));
+    setModel(bestModel(id));
   };
 
-  const back = () => (step === 0 ? store.open('produits', null) : setStep(step - 1));
   const stackDone = CATEGORIES.every((c) => stack[c]);
+  const ready = !!type && stackDone && !!model && !!name.trim();
+  const techs = availableTechs(g, DATA);
+  const techName = (c: TechCategory) => techs.find((t) => t.id === stack[c])?.name ?? '?';
 
   const create = () => {
     if (!type || !stackDone || !model) return;
-    run({ type: 'product/create', name: name.trim(), typeId: type.id, stack: stack as Record<TechCategory, Id>, featureIds: picked, revenueModel: model }, (id) => {
+    const n = name.trim();
+    run({ type: 'product/create', name: n, typeId: type.id, stack: stack as Record<TechCategory, Id>, featureIds: picked, revenueModel: model }, (id) => {
       store.open('produits', id ?? null);
-      // its dedicated team, proposed right away when there is a team to share (the player can cancel)
-      if (id && g.people.length > 1) openCreateTeam({ productId: id, name: `Équipe ${name.trim()}`, memberIds: [] });
+      toast(`${n} est lancé en développement. Donne-lui des personnes depuis sa fiche ou depuis Équipe.`, 'ok');
     });
   };
 
   return (
     <Screen>
-      <Header title="Nouveau produit" sub={`Étape ${step + 1} sur 3 · ${STEP_TITLES[step]}`} onBack={back} />
-      <Steps count={3} at={step} />
-      {step === 0 && <TypeStep g={g} typeId={typeId} onPick={chooseType} />}
-      {step === 1 && <StackStep g={g} stack={stack} onPick={(c, id) => setStack({ ...stack, [c]: id })} />}
-      {step === 2 && type && <FinalStep g={g} typeId={type.id} stack={stack as Record<TechCategory, Id>} name={name} setName={setName} picked={picked} setPicked={setPicked} model={model} setModel={setModel} />}
-      {error && <Alert>{error}</Alert>}
-      {step === 0 && (
-        <Btn kind="primary" disabled={!typeId} onClick={() => setStep(1)}>
-          Continuer
-        </Btn>
-      )}
-      {step === 1 && (
-        <>
-          {!stackDone && <p className="k-muted">Choisis un langage, une base de données et un hébergement.</p>}
-          <Btn kind="primary" disabled={!stackDone} onClick={() => setStep(2)}>
-            Continuer
+      <Header title="Nouveau produit" onBack={() => store.open('produits', null)} />
+      <Section title="Ton produit">
+        <input className="pn-input" value={name} maxLength={28} placeholder="Par exemple Troczone" aria-label="Nom du produit" onChange={(e) => setName(e.target.value)} />
+        {type && (
+          <span className="pn-text">
+            <b>{type.name}</b> · {revenueModel(model ?? '')?.name ?? 'modèle à choisir'} · {picked.length} fonctionnalité{picked.length > 1 ? 's' : ''}
+          </span>
+        )}
+        <span className="k-muted">{CATEGORIES.map(techName).join(' · ')}</span>
+        {error && <Alert>{error}</Alert>}
+        <div className="pn-btns">
+          <Btn kind="primary" disabled={!ready} onClick={create}>
+            {name.trim() ? `Créer ${name.trim()}` : 'Donne un nom'}
           </Btn>
+          <Btn kind="plain" onClick={() => setMore(!more)}>
+            {more ? 'Moins de réglages' : 'Technique, modèle, fonctionnalités'}
+          </Btn>
+        </div>
+      </Section>
+      {more && type && (
+        <>
+          <StackStep g={g} stack={stack} onPick={(c, id) => setStack({ ...stack, [c]: id })} />
+          <FinalStep g={g} typeId={type.id} stack={stack as Record<TechCategory, Id>} picked={picked} setPicked={setPicked} model={model} setModel={setModel} />
         </>
       )}
-      {step === 2 && (
-        <>
-          {!name.trim() && <p className="k-muted">Donne un nom à ton produit.</p>}
-          <Btn kind="primary" disabled={!name.trim() || !model} onClick={create}>
-            Créer le produit
-          </Btn>
-        </>
-      )}
+      <Section title="Type de produit">
+        <TypeStep g={g} typeId={typeId} suggested={suggestedType(g)} onPick={chooseType} />
+      </Section>
     </Screen>
   );
 }
 
-function TypeStep({ g, typeId, onPick }: { g: GameState; typeId: Id | null; onPick: (id: Id) => void }) {
+export function TypeStep({ g, typeId, suggested, onPick }: { g: GameState; typeId: Id | null; suggested: Id | null; onPick: (id: Id) => void }) {
   const groups = typeGroups(g);
   const picked = typeId ? groups.find((x) => x.types.some((t) => t.id === typeId)) : undefined;
   const [catId, setCatId] = useState<Id | null>(picked?.id ?? groups.find((x) => x.open > 0)?.id ?? groups[0]?.id ?? null);
@@ -109,6 +162,7 @@ function TypeStep({ g, typeId, onPick }: { g: GameState; typeId: Id | null; onPi
                 {mine ? ` · tu en as déjà ${mine}` : ''}
               </span>
               <div className="pn-wrap">
+                {t.id === suggested && <Chip tone="accent">Conseillé</Chip>}
                 {t.fromYear > yearOf(g.clock.day) && <Chip tone="accent">Ouvert en avance pour toi</Chip>}
                 <Chip tone={level.tone}>{level.text}</Chip>
                 {t.revenueModels.map((m) => (
@@ -178,8 +232,8 @@ function StackStep({ g, stack, onPick }: { g: GameState; stack: Partial<Record<T
   );
 }
 
-function FinalStep(props: { g: GameState; typeId: Id; stack: Record<TechCategory, Id>; name: string; setName: (v: string) => void; picked: Id[]; setPicked: (v: Id[]) => void; model: Id | null; setModel: (v: Id) => void }) {
-  const { g, typeId, stack, name, setName, picked, setPicked, model, setModel } = props;
+function FinalStep(props: { g: GameState; typeId: Id; stack: Record<TechCategory, Id>; picked: Id[]; setPicked: (v: Id[]) => void; model: Id | null; setModel: (v: Id) => void }) {
+  const { g, typeId, stack, picked, setPicked, model, setModel } = props;
   const type = productType(typeId)!;
   const y = yearOf(g.clock.day);
   const features = type.features.filter((f) => featureOpen(f, y));
@@ -229,9 +283,6 @@ function FinalStep(props: { g: GameState; typeId: Id; stack: Record<TechCategory
 
   return (
     <>
-      <Section title="Nom">
-        <input className="pn-input" value={name} maxLength={28} placeholder="Par exemple Troczone" aria-label="Nom du produit" onChange={(e) => setName(e.target.value)} />
-      </Section>
       <Section title="Fonctionnalités de départ" right={`${picked.length} choisies`}>
         <div className="pn-gap">{features.filter((f) => f.core).map(option)}</div>
       </Section>
