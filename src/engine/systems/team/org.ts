@@ -253,20 +253,41 @@ export function placeNewcomers(s: GameState): Person[] {
   return placed;
 }
 
-/** spreads every non-lead among the leads with room (same role first), the founder takes the rest */
-export function arrange(s: GameState): void {
+/** the order the chart shows people in, and the order « Répartir » keeps: oldest hires first */
+export function orgOrder(a: Person, b: Person): number {
+  return a.hiredDay - b.hiredDay || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** places the people the player has not placed well: the ones under the founder and the ones beyond a lead's span go to
+ *  a lead with room (same role first). Everyone already under a lead who follows them well stays where they are.
+ *  Returns the people moved. */
+export function arrange(s: GameState): Person[] {
   const founder = founderOf(s);
-  if (!founder) return;
-  for (const p of s.people) if (!p.founder && !isLead(p)) p.reportsTo = founder.id;
+  if (!founder) return [];
   for (const p of s.people) if (!p.founder && isLead(p) && (!p.reportsTo || !s.people.some((x) => x.id === p.reportsTo))) p.reportsTo = founder.id;
   orgChanged();
-  const order = s.people.filter((p) => !p.founder && !isLead(p)).sort((a, b) => a.role.localeCompare(b.role));
-  for (const p of order) {
+  const todo: Person[] = [];
+  for (const p of s.people) if (!p.founder && !isLead(p) && (leadOf(s, p) ?? founder) === founder) todo.push(p);
+  for (const l of s.people) {
+    if (l.founder || !isLead(l)) continue;
+    const mine = reportsOf(s, l);
+    const extra = mine.length - spanOf(l);
+    if (extra > 0) todo.push(...mine.filter((x) => !isLead(x)).sort(orgOrder).slice(-extra));
+  }
+  const moved: Person[] = [];
+  for (const p of todo.sort((a, b) => a.role.localeCompare(b.role) || orgOrder(a, b))) {
+    const was = p.reportsTo;
     p.reportsTo = undefined;
     orgChanged();
-    p.reportsTo = (bestLeadFor(s, p) ?? founder).id;
+    const l = bestLeadFor(s, p) ?? founder;
+    p.reportsTo = l.id;
+    if (l.id !== was) {
+      followLead(s, p, l);
+      moved.push(p);
+    }
     orgChanged();
   }
+  return moved;
 }
 
 /** a lead leaves (or steps down): their people go to the lead above them */

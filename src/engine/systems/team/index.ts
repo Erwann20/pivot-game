@@ -56,6 +56,7 @@ export {
   leadQuality,
   leadsOf,
   leadTime,
+  orgOrder,
   orgShare,
   reportsOf,
   spanOf,
@@ -327,10 +328,12 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       ctx.log(`${p.name} passe ${lead.founder ? 'directement sous toi' : `dans l’équipe de ${lead.name}`}`, 'team');
       return ok(p.id);
     }
-    case 'team/arrangeOrg':
-      arrange(s);
+    case 'team/arrangeOrg': {
+      const moved = arrange(s);
       loadChanged(s);
+      if (moved.length) ctx.log(`Organigramme réparti : ${moved.length} personne${moved.length > 1 ? 's' : ''} change${moved.length > 1 ? 'nt' : ''} de responsable`, 'team');
       return ok('org');
+    }
     case 'team/setHead': {
       if (!DOMAINS.includes(cmd.domain)) return fail('Ce domaine n’existe pas.');
       if (cmd.personId === null) {

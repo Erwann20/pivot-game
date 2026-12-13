@@ -205,8 +205,9 @@ export function productTeam(s: GameState, p: Product): Team {
     teams.push(team);
   }
   const pm = managerOf(s, p);
-  if (pm && pm.role === 'product') team.lead = pm.id;
-  else if (team.lead && !s.people.some((x) => x.id === team!.lead)) team.lead = null;
+  // its product manager leads it, unless the player chose a lead
+  if (team.lead && !s.people.some((x) => x.id === team!.lead)) team.lead = null;
+  if (!team.lead && pm && pm.role === 'product') team.lead = pm.id;
   return team;
 }
 

@@ -96,6 +96,31 @@ describe('org chart', () => {
   });
 });
 
+describe('placer les autres (team/arrangeOrg)', () => {
+  it('keeps the people the player placed and only places the ones left under the founder or beyond a span', () => {
+    const s = game();
+    const a = hire(s, 'developer', { lead: true });
+    const b = hire(s, 'developer', { lead: true });
+    const x = hire(s, 'designer');
+    const y = hire(s, 'developer');
+    const z = hire(s, 'developer');
+    const f = s.people[0];
+    expect(dispatch(s, { type: 'team/setReportsTo', personId: x.id, leadId: b.id }, DATA).ok).toBe(true);
+    expect(dispatch(s, { type: 'team/setReportsTo', personId: y.id, leadId: f.id }, DATA).ok).toBe(true);
+    expect(dispatch(s, { type: 'team/setReportsTo', personId: z.id, leadId: f.id }, DATA).ok).toBe(true);
+    expect(dispatch(s, { type: 'team/arrangeOrg' }, DATA).ok).toBe(true);
+    // x stays under b, though a has the same room and leads nobody
+    expect(leadOf(s, x)).toBe(b);
+    expect(leadOf(s, y)).not.toBe(f);
+    expect(leadOf(s, z)).not.toBe(f);
+    // a second time changes nothing
+    const before = s.people.map((p) => p.reportsTo);
+    dispatch(s, { type: 'team/arrangeOrg' }, DATA);
+    expect(s.people.map((p) => p.reportsTo)).toEqual(before);
+    expect([a, b].every(isLead)).toBe(true);
+  });
+});
+
 describe('founder load', () => {
   it('grows with the users, and a support takes most of it', () => {
     const s = game();
