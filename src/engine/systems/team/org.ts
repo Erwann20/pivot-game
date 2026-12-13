@@ -629,6 +629,15 @@ export function forgetLead(s: GameState, p: Person): void {
   for (const t of teamsOf(s)) if (t.lead === p.id) t.lead = null;
 }
 
+/** a clean org chart: no team, everyone straight under the founder (the heads of domain stay) */
+export function resetOrg(s: GameState): void {
+  syncOrg(s);
+  ensureTeams(s);
+  s.org!.teams = [];
+  for (const p of s.people) p.teamId = undefined;
+  syncOrg(s);
+}
+
 /** puts the teams and everyone's team back as they were (« Annuler ») */
 export function restoreOrg(s: GameState, teams: Team[], placement: { id: Id; teamId?: Id }[]): void {
   ensureTeams(s);

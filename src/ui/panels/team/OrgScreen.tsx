@@ -35,7 +35,7 @@ import {
 } from '../../../engine/systems/team';
 import { productHeadFor } from '../../../engine/systems/products';
 import { store } from '../../../game/store';
-import { Btn, Concept, ScreenHelp, Tile, toast, useIsPhone, useWidePanel } from '../../kit';
+import { Btn, Concept, confirmDialog, ScreenHelp, Tile, toast, useIsPhone, useWidePanel } from '../../kit';
 import { initial, personColor, shortName } from '../common/derive';
 import { ROLE_LABEL } from '../common/labels';
 import { Alert, Header, Screen, Section, Stepper, useCommand } from '../common/ui';
@@ -298,6 +298,15 @@ export function OrgScreen({ g, selectedId }: { g: GameState; selectedId: string 
       setEditing(id);
     }
   };
+  const reset = async () => {
+    const yes = await confirmDialog({
+      title: 'Remettre l’organigramme à zéro ?',
+      body: `Les ${teams.length} équipe${teams.length > 1 ? 's' : ''} sont supprimées et tout le monde remonte directement à toi. Tu pourras annuler juste après.`,
+      ok: 'Tout remettre à zéro',
+      danger: true,
+    });
+    if (yes) change(store.get().game ?? g, { type: 'team/resetOrg' }, 'Organigramme remis à zéro : tout le monde est directement sous toi.');
+  };
   const tidy = () => change(g, { type: 'team/arrangeOrg' }, 'Les personnes sans équipe ou en trop sont placées chez un responsable qui a de la place.');
 
   return (
@@ -336,6 +345,11 @@ export function OrgScreen({ g, selectedId }: { g: GameState; selectedId: string 
                 + Nouvelle équipe
               </button>
             </div>
+            {teams.length > 0 && (
+              <button type="button" className="og-reset" onClick={reset}>
+                Tout remettre à zéro
+              </button>
+            )}
           </div>
         )}
         {sel && <PickBar g={g} p={sel} close={() => setSel(null)} />}

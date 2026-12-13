@@ -44,6 +44,8 @@ export type TeamCommand =
   | { type: 'team/setTeamLead'; teamId: Id; personId: Id | null }
   /** a team goes inside another team (null: to the top) */
   | { type: 'team/moveTeam'; teamId: Id; parentId: Id | null }
+  /** a clean org chart: every team removed, everyone straight under the founder */
+  | { type: 'team/resetOrg' }
   /** puts the teams and everyone's team back as they were (« Annuler » of the org chart) */
   | { type: 'team/restoreOrg'; teams: Team[]; placement: { id: Id; teamId?: Id }[] }
   | { type: 'team/renameTeam'; teamId: Id; name: string }

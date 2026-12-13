@@ -53,6 +53,11 @@
 .og-newteam:hover { color: var(--accent); border-color: var(--accent); }
 .og-newteam:focus-visible { outline: 2px solid var(--accent); }
 
+/* start again from a clean chart */
+.og-reset { all: unset; box-sizing: border-box; align-self: center; margin-top: 12px; padding: 8px 14px; border-radius: 12px; color: var(--bad); font-weight: 700; font-size: 14px; cursor: pointer; }
+.og-reset:hover { background: var(--bad-bg); }
+.og-reset:focus-visible { outline: 2px solid var(--bad); }
+
 /* sliding: the cards cannot be selected as text, the places that take a drop show, the one under the finger lights up */
 .og-node { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .og-sliding .og-folder, .og-sliding .og-root { border-color: var(--line); border-style: dashed; }

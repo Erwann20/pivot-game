@@ -21,7 +21,7 @@ import {
 import { freeDesks, hasArrived, officeOf } from './rules';
 import { featureOf, firstName, productOf, workHour } from './work';
 import { teamMonth } from './roles';
-import { arrange, createTeam, defaultTask, dissolveTeam, isAbove, isLead, joinTeam, mergeTeams, moveTeam, placeNewcomers, releaseTeam, renameTeam, restoreOrg, setTeamLead, setTeamProduct, syncOrg, teamById, teamFor, teamLedBy, teamProduct, teamsDay } from './org';
+import { arrange, createTeam, defaultTask, dissolveTeam, isAbove, isLead, joinTeam, mergeTeams, moveTeam, placeNewcomers, releaseTeam, renameTeam, resetOrg, restoreOrg, setTeamLead, setTeamProduct, syncOrg, teamById, teamFor, teamLedBy, teamProduct, teamsDay } from './org';
 import { answerRaise, setTitle } from './titles';
 import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
 import { loadChanged } from './load';
@@ -135,7 +135,7 @@ export const teamSystem: System = {
   },
 };
 
-const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam', 'team/setTeamLead', 'team/moveTeam', 'team/restoreOrg'] as const;
+const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam', 'team/setTeamLead', 'team/moveTeam', 'team/restoreOrg', 'team/resetOrg'] as const;
 type OrgCommand = Extract<TeamCommand, { type: (typeof ORG_COMMANDS)[number] }>;
 const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => (ORG_COMMANDS as readonly string[]).includes(cmd.type);
 
@@ -355,6 +355,11 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       loadChanged(s);
       return ok(t.id);
     }
+    case 'team/resetOrg':
+      resetOrg(s);
+      loadChanged(s);
+      ctx.log('Organigramme remis à zéro : tout le monde remonte directement à toi', 'team');
+      return ok('org');
     case 'team/restoreOrg':
       restoreOrg(s, cmd.teams, cmd.placement);
       loadChanged(s);

@@ -150,6 +150,9 @@ describe('folders (teams are the org chart)', () => {
     dispatch(s, { type: 'team/joinTeam', personId: b.id, teamId: two.id }, DATA);
     expect(one.lead).toBeNull();
     expect(leadOf(s, c)).toBe(a);
+    expect(dispatch(s, { type: 'team/resetOrg' }, DATA).ok).toBe(true);
+    expect(s.org!.teams).toEqual([]);
+    expect(s.people.filter((p) => !p.founder).every((p) => leadOf(s, p) === f && !isLead(p))).toBe(true);
     dispatch(s, { type: 'team/restoreOrg', ...snap }, DATA);
     expect(s.org!.teams!.map((t) => t.id)).toEqual([one.id]);
     expect([a, b, c].every((p) => leadOf(s, p) === f)).toBe(true);
