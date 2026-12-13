@@ -188,11 +188,16 @@ export function dedicatedTeam(s: GameState, p: Product): Team | undefined {
   return s.org?.teams?.find((x) => x.productId === p.id);
 }
 
-/** the product a person's team is dedicated to (open), or undefined */
+/** the product a person's team is dedicated to (open), or undefined; a team inside a product's team works for it too */
 export function homeProduct(s: GameState, x: Person): Product | undefined {
-  const team = x.teamId ? s.org?.teams?.find((t) => t.id === x.teamId) : undefined;
-  const p = team?.productId ? s.products.find((q) => q.id === team.productId) : undefined;
-  return p && p.stage !== 'closed' ? p : undefined;
+  const teams = s.org?.teams ?? [];
+  let team = x.teamId ? teams.find((t) => t.id === x.teamId) : undefined;
+  for (let guard = 0; team && guard < 60; guard++) {
+    const p = team.productId ? s.products.find((q) => q.id === team!.productId) : undefined;
+    if (p && p.stage !== 'closed') return p;
+    team = team.parent ? teams.find((t) => t.id === team!.parent) : undefined;
+  }
+  return undefined;
 }
 
 /** the team dedicated to a product, created when missing (« Équipe <produit> »); its product manager leads it */
@@ -236,8 +241,8 @@ export function portfolioRow(s: GameState, data: GameData, p: Product): Portfoli
   const pm = managerOf(s, p);
   const crew = dedicatedTeam(s, p) ?? null;
   const team = s.people.filter((x) => x.hiredDay <= s.clock.day && (productOfTask(x.task) === p.id || x === pm));
-  const lentIn = crew ? team.filter((x) => x !== pm && x.teamId !== crew.id).length : 0;
-  const lentOut = crew ? s.people.filter((x) => x.teamId === crew.id && x.task && productOfTask(x.task) !== undefined && productOfTask(x.task) !== p.id).length : 0;
+  const lentIn = crew ? team.filter((x) => x !== pm && homeProduct(s, x) !== p).length : 0;
+  const lentOut = crew ? s.people.filter((x) => homeProduct(s, x) === p && x.task && productOfTask(x.task) !== undefined && productOfTask(x.task) !== p.id).length : 0;
   const h = p.history;
   const past = h.length >= 3 ? h[h.length - 3].users : h[0]?.users;
   const growth = past && past > 0 ? p.users / past - 1 : null;
@@ -419,8 +424,10 @@ export function spreadTeam(s: GameState): Person[] {
   if (!products.length) return moved;
   const teams = new Map(products.map((p) => [p.id, productTeam(s, p)]));
   const join = (x: Person, p: Product, task: Task) => {
-    const changed = productOfTask(x.task) !== p.id || (!!x.teamId && x.teamId !== teams.get(p.id)!.id);
-    x.teamId = teams.get(p.id)!.id;
+    // someone already in the product's team, or in a team inside it, stays in their team; a lead keeps the team they lead
+    const home = homeProduct(s, x) === p;
+    const changed = productOfTask(x.task) !== p.id || (!!x.teamId && !home);
+    if (!home && !x.lead) x.teamId = teams.get(p.id)!.id;
     if (productOfTask(x.task) !== p.id) x.task = task;
     if (changed) moved.push(x);
   };

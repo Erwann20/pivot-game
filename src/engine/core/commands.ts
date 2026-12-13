@@ -1,6 +1,6 @@
 // Everything the player can do goes through a Command, applied by dispatch() in src/engine/game.ts.
 // Each command family is handled by one system (see the router in game.ts).
-import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Stance, Task, TechCategory } from './types';
+import type { Ambition, CardKind, Domain, Heading, Id, InventionAngle, MonetizationState, Role, Seniority, Stance, Task, Team, TechCategory } from './types';
 import type { DelegationMode, Reliability, SiteKind, UpgradeKind } from './infraTypes';
 import type { WealthCommand } from './wealthTypes';
 import type { BrandCommand, DecorCommand } from './identityTypes';
@@ -39,15 +39,21 @@ export type TeamCommand =
   | { type: 'team/answerRaise'; personId: Id; accept: boolean }
   /** a named team (org.teams): its lead (made a team lead, null for none), its people, and the product it is dedicated
    *  to (its people go on that product's board) */
-  | { type: 'team/createTeam'; name: string; leadId: Id | null; memberIds: Id[]; productId?: Id | null }
+  | { type: 'team/createTeam'; name: string; leadId: Id | null; memberIds: Id[]; productId?: Id | null; parentId?: Id | null }
+  /** `personId` leads the team (null: nobody); the team they led goes on without them */
+  | { type: 'team/setTeamLead'; teamId: Id; personId: Id | null }
+  /** a team goes inside another team (null: to the top) */
+  | { type: 'team/moveTeam'; teamId: Id; parentId: Id | null }
+  /** puts the teams and everyone's team back as they were (« Annuler » of the org chart) */
+  | { type: 'team/restoreOrg'; teams: Team[]; placement: { id: Id; teamId?: Id }[] }
   | { type: 'team/renameTeam'; teamId: Id; name: string }
   /** dedicates a team to a product (null: to none); its people without work on another product go on its board */
   | { type: 'team/setTeamProduct'; teamId: Id; productId: Id | null }
-  /** a person joins a team (null: leaves their team), under its lead */
+  /** a person joins a team (null: leaves their team); a lead who changes team no longer leads the one they had */
   | { type: 'team/joinTeam'; personId: Id; teamId: Id | null }
   /** the team `fromId` joins the team `intoId`; its lead steps down and joins too */
   | { type: 'team/mergeTeams'; fromId: Id; intoId: Id }
-  /** the team is undone: its lead steps down, its people go to the lead above */
+  /** the team is undone: its people and its sub-teams go to the team above */
   | { type: 'team/dissolveTeam'; teamId: Id }
   /** portfolio (products/portfolio.ts): spreads developers, designers, supports and marketers among the live
    *  products, by their course (invest, keep, harvest) and what they need */

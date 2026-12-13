@@ -11,7 +11,7 @@ import type { Ctx } from '../../core/ctx';
 import type { Domain, GameState, Person, Role, Seniority } from '../../core/types';
 import { clamp, formatMoney } from '../../core/util';
 import { DOMAINS, setHead } from './heads';
-import { isLead, orgChanged } from './org';
+import { isLead, orgChanged, syncOrg, teamFor } from './org';
 import { loadChanged } from './load';
 
 /** 0 a word, 1 leads people, 2 heads a domain of the company */
@@ -163,7 +163,10 @@ export function setTitle(s: GameState, ctx: Ctx, p: Person, raw: string | null):
   // the domain of the old title goes back to the founder when the new one is another thing
   if (was && was !== e.domain && s.org?.heads[was] === p.id) setHead(s, was, null);
   if (e.domain) setHead(s, e.domain, p);
-  if (e.lead && !isLead(p)) p.lead = true;
+  if (e.lead && !isLead(p)) {
+    teamFor(s, p);
+    syncOrg(s);
+  }
   orgChanged();
   loadChanged(s);
   const after = prestigeOf(s, p);

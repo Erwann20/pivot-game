@@ -6,7 +6,7 @@ import { techDef, techStage, type TechStage } from '../../core/techs';
 import { payLeaver } from '../finance/close';
 import { revenueGrowth, runwayMonths } from '../finance/selectors';
 import { hasArrived, marketSalary, officeOf, traitSum } from './rules';
-import { forgetLead, isLead, leadEffect, orgChanged, releaseTeam } from './org';
+import { forgetLead, leadEffect, orgChanged, syncOrg } from './org';
 import { DOMAINS, setHead } from './heads';
 import { titleMorale } from './titles';
 import { loadChanged } from './load';
@@ -15,8 +15,9 @@ import { lifestyleEnergy, lifestyleMorale } from '../wealth';
 
 /** someone leaves: their people go to the lead above, the domains they headed go back to the founder */
 export function leaveOrg(s: GameState, p: Person): void {
-  if (isLead(p)) releaseTeam(s, p);
+  // their team stays, without a lead; the org chart is derived again once they are gone (syncOrg, every day)
   forgetLead(s, p);
+  p.teamId = undefined;
   if (s.org) for (const d of DOMAINS) if (s.org.heads[d] === p.id) setHead(s, d, null);
   orgChanged();
   loadChanged(s);
@@ -121,6 +122,7 @@ export function resign(s: GameState, ctx: Ctx, p: Person): void {
   payLeaver(s, ctx, p);
   leaveOrg(s, p);
   s.people = s.people.filter((x) => x.id !== p.id);
+  syncOrg(s);
   for (const o of s.people) if (!o.founder) o.morale = clamp(o.morale - 3, 0, 100);
   ctx.notify(`${p.name} démissionne : son poste est libre`, 'team', { tab: 'equipe' });
   ctx.log(`Démission de ${p.name}`, 'team');

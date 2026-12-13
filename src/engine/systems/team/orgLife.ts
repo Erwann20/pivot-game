@@ -5,7 +5,7 @@ import type { GameState, Person } from '../../core/types';
 import { formatMoney } from '../../core/util';
 import { ensureOrg } from './heads';
 import { founderLoad, loadText, type FounderLoad } from './load';
-import { leadEffect, MAIN_SKILL, placeNewcomers } from './org';
+import { leadEffect, MAIN_SKILL, placeNewcomers, syncOrg } from './org';
 import { recordOutput } from './output';
 
 /** levels of the founder's load that bring a notice, and the gap before the level can ring again */
@@ -35,6 +35,7 @@ export function loadRelief(load: FounderLoad): string {
 /** a day of the organisation (team system): newcomers placed, the founder's load watched */
 export function orgDay(s: GameState, ctx: Ctx): void {
   const placed = placeNewcomers(s);
+  syncOrg(s);
   for (const p of placed) {
     const lead = p.reportsTo ? s.people.find((x) => x.id === p.reportsTo) : undefined;
     if (lead && !lead.founder && p.hiredDay >= s.clock.day - 1) ctx.log(`${p.name} rejoint l’équipe de ${lead.name}`, 'team');

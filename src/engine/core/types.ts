@@ -767,6 +767,8 @@ export interface OrgState {
   marks: Record<string, number>;
   /** added by the team system (org.ts): the named teams (absent in older saves) */
   teams?: Team[];
+  /** the teams are the org chart (the older leads and their people were made into teams) */
+  folders?: boolean;
 }
 
 /** a named team (org.ts): its lead (a team lead of the org chart, its people report to them) and, for a team dedicated
@@ -779,6 +781,8 @@ export interface Team {
   lead: Id | null;
   /** the product it is dedicated to */
   productId?: Id;
+  /** the team it sits in (absent: a top team, its lead reports to the founder) */
+  parent?: Id;
 }
 
 /** ecosystem of platform bricks (systems/platforms) */

@@ -21,7 +21,7 @@ import {
 import { freeDesks, hasArrived, officeOf } from './rules';
 import { featureOf, firstName, productOf, workHour } from './work';
 import { teamMonth } from './roles';
-import { arrange, createTeam, defaultTask, dissolveTeam, followLead, forgetLead, isAbove, isLead, joinTeam, mergeTeams, orgChanged, placeNewcomers, releaseTeam, renameTeam, setTeamProduct, teamById, teamProduct, teamsDay } from './org';
+import { arrange, createTeam, defaultTask, dissolveTeam, isAbove, isLead, joinTeam, mergeTeams, moveTeam, placeNewcomers, releaseTeam, renameTeam, restoreOrg, setTeamLead, setTeamProduct, syncOrg, teamById, teamFor, teamLedBy, teamProduct, teamsDay } from './org';
 import { answerRaise, setTitle } from './titles';
 import { DOMAIN_NAME, DOMAINS, ensureOrg, headsDay, setHead } from './heads';
 import { loadChanged } from './load';
@@ -70,6 +70,9 @@ export {
   teamLedBy,
   teamProduct,
   productTeam,
+  subTeams,
+  teamContains,
+  autoTeamName,
   defaultTask,
   TEAM_NAME_MAX,
   HEAD_TIME,
@@ -132,7 +135,7 @@ export const teamSystem: System = {
   },
 };
 
-const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam'] as const;
+const ORG_COMMANDS = ['team/setLead', 'team/setReportsTo', 'team/arrangeOrg', 'team/setHead', 'team/setMarketingBudget', 'team/spread', 'team/setTitle', 'team/answerRaise', 'team/createTeam', 'team/renameTeam', 'team/setTeamProduct', 'team/joinTeam', 'team/mergeTeams', 'team/dissolveTeam', 'team/setTeamLead', 'team/moveTeam', 'team/restoreOrg'] as const;
 type OrgCommand = Extract<TeamCommand, { type: (typeof ORG_COMMANDS)[number] }>;
 const isOrgCommand = (cmd: TeamCommand): cmd is OrgCommand => (ORG_COMMANDS as readonly string[]).includes(cmd.type);
 
@@ -265,6 +268,7 @@ export function handleTeamCommand(s: GameState, ctx: Ctx, cmd: TeamCommand): Com
       if (severance > 0) ctx.book('other', severance);
       leaveOrg(s, p);
       s.people = s.people.filter((x) => x.id !== p.id);
+      syncOrg(s);
       if (arrived) for (const o of s.people) if (!o.founder) o.morale = clamp(o.morale - 8, 0, 100);
       ctx.log(`Licenciement de ${p.name}${severance > 0 ? `, indemnité de ${formatMoney(severance)}` : ''}`, 'team');
       return ok(p.id);
@@ -300,16 +304,15 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       if (p.founder) return fail('Tu es déjà en haut de l’organigramme.');
       if (cmd.on === isLead(p)) return ok(p.id);
       if (cmd.on) {
-        p.lead = true;
+        // a team of their own, inside the team they were in
+        teamFor(s, p);
+        syncOrg(s);
         p.morale = clamp(p.morale + 5, 0, 100);
         ctx.log(`${p.name} devient responsable d’équipe`, 'team');
       } else {
         const moved = releaseTeam(s, p);
-        p.lead = false;
-        forgetLead(s, p);
         ctx.log(`${p.name} n’encadre plus personne${moved.length ? ` : ${moved.length} personne${moved.length > 1 ? 's' : ''} remonte${moved.length > 1 ? 'nt' : ''} d’un cran` : ''}`, 'team');
       }
-      orgChanged();
       loadChanged(s);
       return ok(p.id);
     }
@@ -321,13 +324,41 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       if (p === lead) return fail('Personne ne s’encadre soi-même.');
       if (!isLead(lead)) return fail(`${firstName(lead)} n’encadre personne : nomme-le d’abord responsable d’équipe.`);
       if (isAbove(s, p, lead)) return fail(`${firstName(lead)} est dans l’équipe de ${firstName(p)} : impossible de placer ${firstName(p)} sous lui.`);
-      p.reportsTo = lead.id;
-      followLead(s, p, lead);
-      orgChanged();
+      const target = lead.founder ? null : teamFor(s, lead);
+      const led = teamLedBy(s, p);
+      // a lead moves with their team; anyone else joins the lead's team
+      const err = led ? moveTeam(s, led, target) : joinTeam(s, p, target);
+      if (err) return fail(err);
       loadChanged(s);
       ctx.log(`${p.name} passe ${lead.founder ? 'directement sous toi' : `dans l’équipe de ${lead.name}`}`, 'team');
       return ok(p.id);
     }
+    case 'team/setTeamLead': {
+      const t = teamById(s, cmd.teamId);
+      if (!t) return fail('Cette équipe n’existe plus.');
+      const p = cmd.personId ? person(cmd.personId) : null;
+      if (cmd.personId && !p) return fail('Personne introuvable.');
+      if (p?.founder) return fail('Tu es déjà au-dessus de toutes les équipes.');
+      if (p && t.lead === p.id) return ok(t.id);
+      // a lead of a team above this one would sit inside their own team: the team of the newcomer goes on without them
+      setTeamLead(s, t, p ?? null);
+      loadChanged(s);
+      if (p) ctx.log(`${p.name} mène ${t.name}`, 'team');
+      return ok(t.id);
+    }
+    case 'team/moveTeam': {
+      const t = teamById(s, cmd.teamId);
+      const into = cmd.parentId ? teamById(s, cmd.parentId) : null;
+      if (!t || (cmd.parentId && !into)) return fail('Cette équipe n’existe plus.');
+      const err = moveTeam(s, t, into ?? null);
+      if (err) return fail(err);
+      loadChanged(s);
+      return ok(t.id);
+    }
+    case 'team/restoreOrg':
+      restoreOrg(s, cmd.teams, cmd.placement);
+      loadChanged(s);
+      return ok('org');
     case 'team/arrangeOrg': {
       const moved = arrange(s);
       loadChanged(s);
@@ -369,7 +400,7 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
       const lead = cmd.leadId ? person(cmd.leadId) : null;
       if (cmd.leadId && !lead) return fail('Ce responsable n’est plus dans la société.');
       const members = cmd.memberIds.map((id) => person(id)).filter((x): x is Person => !!x);
-      const t = createTeam(s, ctx.id('team'), cmd.name, lead ?? null, members, cmd.productId);
+      const t = createTeam(s, ctx.id('team'), cmd.name, lead ?? null, members, cmd.productId, cmd.parentId);
       if (typeof t === 'string') return fail(t);
       loadChanged(s);
       ctx.log(`Nouvelle équipe : ${t.name}${lead ? `, menée par ${lead.founder ? 'toi' : lead.name}` : ''}`, 'team');
@@ -422,6 +453,8 @@ function orgCommand(s: GameState, ctx: Ctx, cmd: OrgCommand): CommandResult {
     case 'team/spread': {
       // the portfolio: developers, designers, supports and marketers among the products, by their course
       const moved = spreadTeam(s);
+      syncOrg(s);
+      loadChanged(s);
       if (moved.length) ctx.log(`Équipe répartie entre les produits : ${moved.length} ${moved.length > 1 ? 'personnes changent' : 'personne change'} de produit`, 'team');
       return ok(String(moved.length));
     }

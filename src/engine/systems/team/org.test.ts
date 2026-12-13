@@ -121,6 +121,42 @@ describe('placer les autres (team/arrangeOrg)', () => {
   });
 });
 
+describe('folders (teams are the org chart)', () => {
+  it('a new folder, people slid in, a lead, a folder in a folder, a loop refused, everything undone', () => {
+    const s = game();
+    const f = s.people[0];
+    const a = hire(s, 'developer');
+    const b = hire(s, 'developer');
+    const c = hire(s, 'designer');
+    const t1 = dispatch(s, { type: 'team/createTeam', name: '', leadId: null, memberIds: [], parentId: null }, DATA);
+    expect(t1.ok).toBe(true);
+    const one = s.org!.teams!.find((t) => t1.ok && t.id === t1.id)!;
+    expect(one.name).toBe('Équipe 1');
+    const snap = { teams: s.org!.teams!.map((t) => ({ ...t })), placement: s.people.map((p) => ({ id: p.id, teamId: p.teamId })) };
+    dispatch(s, { type: 'team/joinTeam', personId: b.id, teamId: one.id }, DATA);
+    dispatch(s, { type: 'team/joinTeam', personId: c.id, teamId: one.id }, DATA);
+    // no lead yet: they report to the founder
+    expect(leadOf(s, b)).toBe(f);
+    dispatch(s, { type: 'team/setTeamLead', teamId: one.id, personId: b.id }, DATA);
+    expect(isLead(b)).toBe(true);
+    expect(leadOf(s, c)).toBe(b);
+    const t2 = dispatch(s, { type: 'team/createTeam', name: 'Socle', leadId: a.id, memberIds: [], parentId: null }, DATA);
+    const two = s.org!.teams!.find((t) => t2.ok && t.id === t2.id)!;
+    expect(dispatch(s, { type: 'team/moveTeam', teamId: one.id, parentId: two.id }, DATA).ok).toBe(true);
+    expect(leadOf(s, b)).toBe(a);
+    // the team that holds the other cannot go inside it
+    expect(dispatch(s, { type: 'team/moveTeam', teamId: two.id, parentId: one.id }, DATA).ok).toBe(false);
+    // the lead slid into another folder no longer leads the first one
+    dispatch(s, { type: 'team/joinTeam', personId: b.id, teamId: two.id }, DATA);
+    expect(one.lead).toBeNull();
+    expect(leadOf(s, c)).toBe(a);
+    dispatch(s, { type: 'team/restoreOrg', ...snap }, DATA);
+    expect(s.org!.teams!.map((t) => t.id)).toEqual([one.id]);
+    expect([a, b, c].every((p) => leadOf(s, p) === f)).toBe(true);
+    expect(isLead(a)).toBe(false);
+  });
+});
+
 describe('founder load', () => {
   it('grows with the users, and a support takes most of it', () => {
     const s = game();

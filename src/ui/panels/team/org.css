@@ -18,35 +18,59 @@
 .og-count { flex: none; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--soft); color: var(--ink); white-space: nowrap; }
 .og-count.over { background: var(--bad-bg); color: var(--bad); }
 
-/* the chart: a stable outline (same on every screen). A block = a responsable, their people, the teams under them */
+/* the chart as folders (OrgScreen.tsx): the top (you, the people straight under you, the top teams), each team a folder
+   with its responsable slot, its people and its folders inside */
 .og-chart { display: flex; flex-direction: column; }
-.og-block { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: var(--soft); border: 2px solid transparent; min-width: 0; }
-.og-block.top { padding: 0; background: none; }
+.og-root { display: flex; flex-direction: column; gap: 10px; border-radius: 18px; border: 2px dashed transparent; padding: 2px; }
 .og-bhead { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .og-bhead > .og-node { flex: 1 1 auto; max-width: 340px; }
-.og-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; }
-.og-subs { display: flex; flex-direction: column; gap: 10px; margin-left: 10px; padding-left: 12px; border-left: 2px solid var(--line); }
-.og-block.top > .og-subs { margin-left: 4px; }
-.og-toggle { all: unset; box-sizing: border-box; flex: none; width: 30px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 800; font-size: 20px; color: var(--muted); cursor: pointer; }
-.og-toggle:focus-visible { outline: 2px solid var(--accent); }
+.og-label { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.og-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 6px; }
 .og-empty { font-size: 13px; padding: 2px 4px; }
-.og-block:not(.top) .og-count:not(.over):not(.next) { background: var(--card); }
-.og-count.next { background: var(--accent); color: #fff; }
-.og-count.next.over { background: var(--bad); }
-/* picking someone: the blocks that can take them light up, a wide button says what happens */
-.og-chart.picking .og-block.target { border-color: var(--accent); border-style: dashed; }
-.og-chart.picking .og-block.top.target { padding: 8px; }
-.og-block.over { border-color: var(--accent); border-style: solid; background: var(--card); }
-.og-here { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border-radius: 12px; background: var(--accent); color: #fff; cursor: pointer; font-size: 13px; line-height: 1.25; }
-.og-here b { font-size: 14px; }
-.og-here span { opacity: 0.85; }
-.og-here:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* the bar of the person picked, stuck at the bottom of the panel: it covers, it never pushes the chart */
+
+.og-folder { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-radius: 18px; background: var(--soft); border: 2px solid transparent; min-width: 0; }
+.og-subs { display: flex; flex-direction: column; gap: 10px; margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--line); }
+.og-subs .og-folder { background: var(--card); }
+.og-subs .og-subs .og-folder { background: var(--soft); }
+.og-fhead { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.og-grip, .og-fold, .og-more { all: unset; box-sizing: border-box; flex: none; width: 32px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--muted); cursor: pointer; font-weight: 800; font-size: 18px; }
+.og-grip { cursor: grab; touch-action: none; font-size: 20px; }
+.og-grip:active { cursor: grabbing; }
+.og-grip:focus-visible, .og-fold:focus-visible, .og-more:focus-visible, .og-fname:focus-visible { outline: 2px solid var(--accent); }
+.og-fname { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px; border-radius: 10px; font-weight: 800; font-size: 16px; color: var(--ink); cursor: text; }
+.og-fname:hover { background: var(--card); }
+.og-pen { color: var(--muted); font-size: 14px; font-weight: 400; }
+.og-fname-input { flex: 1 1 auto; min-width: 0; height: 40px; font-weight: 800; font-size: 16px; }
+.og-chip { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--card); color: var(--accent); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-folder .og-count:not(.over) { background: var(--card); }
+.og-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.og-tools .og-select { flex: 1 1 160px; }
+.og-leadslot { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 14px; border: 2px dashed var(--line); }
+.og-leadslot > .og-node { max-width: 320px; }
+.og-leadslot.empty { padding: 8px 10px; }
+.og-leadslot.empty .k-muted { font-size: 13px; }
+.og-newteam { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 16px; border: 2px dashed var(--line); color: var(--muted); font-weight: 800; cursor: pointer; }
+.og-newteam:hover { color: var(--accent); border-color: var(--accent); }
+.og-newteam:focus-visible { outline: 2px solid var(--accent); }
+
+/* sliding: the cards cannot be selected as text, the places that take a drop show, the one under the finger lights up */
+.og-node { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.og-sliding .og-folder, .og-sliding .og-root { border-color: var(--line); border-style: dashed; }
+.og-sliding .og-leadslot { border-color: var(--accent); }
+.og-folder.drop-over, .og-root.drop-over, .og-leadslot.drop-over { border-color: var(--accent) !important; border-style: solid !important; background: var(--card); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+/* the bar of the person touched is open: the messages rise above it */
+body.og-bar-open .k-toasts { bottom: var(--og-bar, 12px); }
+/* while sliding, the messages let the drop through (and fade) */
+body.og-sliding-on .k-toasts { pointer-events: none; opacity: 0.25; }
+body.og-sliding-on .k-toasts * { pointer-events: none; }
+.og-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; padding: 8px 14px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 8px 24px rgba(40, 30, 80, 0.3); white-space: nowrap; }
+
+/* the bar of the person touched, stuck at the bottom of the panel: it covers, it never pushes the chart */
 .og-bar { position: sticky; bottom: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 16px; background: var(--card); box-shadow: 0 6px 24px rgba(40, 30, 80, 0.22); border: 2px solid var(--accent); }
 .og-bar-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 240px; font-size: 13px; line-height: 1.3; }
 .og-bar-text b { font-size: 15px; }
-.og-bar-hint { font-weight: 700; color: var(--accent); }
-.og-bar-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 1 auto; }
+.og-bar-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 1 auto; align-items: center; }
+.og-bar-actions .og-select { width: auto; min-width: 150px; }
 
 /* heads of domain */
 .og-head { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1.5px solid var(--line); }
@@ -56,10 +80,10 @@
 .og-node[draggable='true'] { cursor: grab; }
 
 @media (max-width: 600px) {
+  .og-folder { padding: 6px 8px 8px; }
+  .og-subs { margin-left: 2px; padding-left: 8px; }
   .og-members .og-node.compact { padding: 5px 6px; gap: 6px; }
-  .og-subs { margin-left: 4px; padding-left: 8px; }
-  .og-block { padding: 8px; }
   .og-bar { padding: 8px 10px; gap: 6px; }
-  .og-bar-actions { width: 100%; flex-wrap: nowrap; }
-  .og-bar-actions > * { flex: 1 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; }
+  .og-bar-actions { width: 100%; }
+  .og-bar-actions > * { flex: 1 1 auto; min-width: 0; }
 }

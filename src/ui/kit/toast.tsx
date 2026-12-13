@@ -14,6 +14,8 @@ interface ToastItem {
   tone: ToastTone;
   /** « Annuler »: puts things back as they were */
   undo?: () => void;
+  /** a newer message of the same group replaces it */
+  group?: string;
 }
 
 let items: ToastItem[] = [];
@@ -26,13 +28,14 @@ const LIFE = { bad: 4500, ok: 3200, info: 3200, undo: 6000 };
 
 /** shows a short message for a few seconds ('bad' for a refusal, 'ok' for a success); with `undo`, an « Annuler »
  *  button puts things back */
-export function toast(text: string, tone: ToastTone = 'info', undo?: () => void): void {
+export function toast(text: string, tone: ToastTone = 'info', undo?: () => void, group?: string): void {
   // the same message twice in a row is shown once (the newest undo wins)
   const same = items.find((t) => t.text === text);
   if (same && !undo) return;
   if (same) dismiss(same.id);
+  if (group) items = items.filter((t) => t.group !== group);
   const id = ++seq;
-  items = [...items.slice(-2), { id, text, tone, undo }];
+  items = [...items.slice(-2), { id, text, tone, undo, group }];
   notify();
   setTimeout(() => dismiss(id), undo ? LIFE.undo : LIFE[tone]);
 }
