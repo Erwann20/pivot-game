@@ -127,7 +127,6 @@ Code : `src/engine/systems/ambition/` (état `GameState.ambition`, lu sans écri
 - **Pays** : installation plus équipe locale ; les utilisateurs étrangers arrivent sur six mois.
 - **Fin de carrière** : vente, éviction par le conseil, faillite (difficile) ou fin de l’époque jouable (1er janvier 2030), avec un bilan.
 
-<<<<<<< HEAD
 ## 8. Messages : à faire, fil d’infos, bilan du mois
 
 Code : `src/engine/systems/messages/`, `ctx.notify` (`src/engine/core/ctx.ts`), écran `src/ui/panels/messages/`.
@@ -207,8 +206,8 @@ Code : `ambition/projects.ts`, `payouts.ts`, `pressure.ts`, `perks.ts` (lu par l
   - **marchés à maturité** : saturé à 85 %, un marché décline un an plus tard (0,4 % par mois, puis davantage, 1,5 % au plus), pour tous ses acteurs ;
   - **géants** : ils attaquent aussi une scale-up qui domine un gros marché, plus souvent selon l’exposition et la part de marché.
 - **Équilibrage** : la hausse du revenu par utilisateur ralentit à partir de 2003 (inchangée avant). À partir de 2003, le bot place, verse des dividendes, rachète des actions et lance des projets (`balance/corporateBot.ts`) ; rapport `balance/endgame.test.ts` (graines 3 et 4, six ans).
-=======
-## 8. Déléguer et gérer plusieurs produits
+
+## 12. Déléguer et gérer plusieurs produits
 
 Code : `src/engine/systems/infra/steward.ts` et `delegation.ts` (état `infra.delegation`), `src/engine/systems/products/portfolio.ts`, écrans `src/ui/panels/infra/Delegation.tsx` et `src/ui/panels/products/Portfolio.tsx`.
 
@@ -228,7 +227,6 @@ Code : `src/engine/systems/infra/steward.ts` et `delegation.ts` (état `infra.de
   - une équipe dédiée par produit (« Équipe <produit> », menée par son chef de produit) : « Répartir l’équipe » déplace les gens d’une équipe à l’autre selon le cap et les besoins ; quelqu’un affecté à un autre produit y est prêté, la répartition suivante le ramène ;
   - décisions : arrêter, vendre (au plus gros concurrent du marché) ou fusionner dans un autre produit (une part des utilisateurs et l’équipe suivent).
 - Le bot (`pnpm sim`, `src/engine/balance/delegation.test.ts`) nomme un responsable technique, délègue, et lance un deuxième produit quand il grandit.
->>>>>>> worktree-agent-ae0c54f253a237bec
 
 ## Ordre de développement
 
