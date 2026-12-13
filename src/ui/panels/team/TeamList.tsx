@@ -1,15 +1,16 @@
-// « Recrutement » (equipe › recrutement): quick job posts (one click per role, usual terms) or a detailed post, the
-// candidates with their next step on the row (interview, hire), the posts running, the office and its free desks.
-// Also the summary shown beside the team list on large screens (the founder's load, last month by role).
+// Recruitment, on top of the team list (the old « Recrutement » page is merged there): quick job posts (one touch per
+// role, usual terms, « Annuler » to withdraw) or a detailed post, the candidates with their next step on the row
+// (interview, hire), the posts running, the office when it is full. Also the summary shown beside the team list on large
+// screens (the founder's load, last month by role).
 import type { Candidate, GameState, Role } from '../../../engine/core/types';
 import { formatDate, formatMoney, formatMonth } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
-import { freeDesks, officeOf, ROLE_PLURAL } from '../../../engine/systems/team';
+import { freeDesks, ROLE_PLURAL } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
-import { Btn, MenuButton, ScreenHelp, Tile, toast, type MenuGroup } from '../../kit';
-import { initial, officeRent, personColor, usualSalary } from '../common/derive';
+import { Btn, Tile, toast, type MenuGroup } from '../../kit';
+import { initial, personColor, usualSalary } from '../common/derive';
 import { inDays, ROLE_LABEL, SENIORITY_LABEL } from '../common/labels';
-import { Alert, Empty, Header, Screen, Section, useCommand } from '../common/ui';
+import { Alert, Header, Screen, Section, useCommand } from '../common/ui';
 import { LoadCard } from './LoadCard';
 
 export function candidateStatus(g: GameState, c: Candidate): string {
@@ -21,10 +22,11 @@ export function candidateStatus(g: GameState, c: Candidate): string {
 
 const HIRE_ROLES = DATA.roles.filter((r) => r.id !== 'founder').map((r) => r.id as Role);
 
-/** a post with the usual terms: confirmed, usual salary, first channel */
-function quickPost(g: GameState, role: Role) {
-  const r = store.dispatch({ type: 'team/postJob', role, seniority: 'confirmed', techId: null, salaryMax: usualSalary(g, role, 'confirmed'), channel: DATA.jobChannels[0]?.id ?? 'word' });
-  toast(r.ok ? `Annonce publiée : ${ROLE_LABEL[role].toLowerCase()} confirmé, jusqu’à ${formatMoney(usualSalary(g, role, 'confirmed'))} par mois.` : r.reason, r.ok ? 'ok' : 'bad');
+/** a post with the usual terms: confirmed, usual salary, first channel; « Annuler » withdraws it */
+export function quickPost(g: GameState, role: Role, teamId?: string) {
+  const r = store.dispatch({ type: 'team/postJob', role, seniority: 'confirmed', techId: null, salaryMax: usualSalary(g, role, 'confirmed'), channel: DATA.jobChannels[0]?.id ?? 'word', ...(teamId ? { teamId } : {}) });
+  if (!r.ok) return toast(r.reason, 'bad');
+  toast(`Annonce publiée : ${ROLE_LABEL[role].toLowerCase()} confirmé, jusqu’à ${formatMoney(usualSalary(g, role, 'confirmed'))} par mois.`, 'ok', () => store.dispatch({ type: 'team/cancelJob', jobId: r.id! }));
 }
 
 export function quickPostMenu(g: GameState): MenuGroup[] {
@@ -33,42 +35,34 @@ export function quickPostMenu(g: GameState): MenuGroup[] {
       title: 'Annonce rapide (confirmé, salaire habituel)',
       items: HIRE_ROLES.map((role) => ({ label: ROLE_LABEL[role], detail: `Jusqu’à ${formatMoney(usualSalary(g, role, 'confirmed'))} par mois`, onSelect: () => quickPost(g, role) })),
     },
-    { items: [{ label: 'Annonce détaillée…', detail: 'Niveau, technologie, salaire, canal', onSelect: () => store.open('equipe', 'hire') }] },
+    { items: [{ label: 'Annonce sur mesure…', detail: 'Niveau, technologie, salaire, canal', onSelect: () => store.open('equipe', 'hire') }] },
   ];
 }
 
-export function Recruitment({ g }: { g: GameState }) {
-  const office = officeOf(g, DATA);
+/** on top of the team list: the candidates (interview, hire in one touch) and the posts running, only when there are
+ *  some; the office when it is full */
+export function RecruitStrip({ g }: { g: GameState }) {
   const free = freeDesks(g, DATA).length;
+  if (!g.candidates.length && !g.jobs.length && free > 0) {
+    // alone at the start: say where recruiting begins
+    if (g.people.length > 1) return null;
+    return (
+      <Section title="Recrutement" right={`${free} poste${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}`}>
+        <span className="pn-text">Publie une annonce : « Recruter » en haut, ou le « + » d’un bureau libre dans le bureau.</span>
+      </Section>
+    );
+  }
   return (
-    <Screen>
-      <Header
-        title="Recrutement"
-        sub={`${g.candidates.length} candidat${g.candidates.length > 1 ? 's' : ''} · ${free} poste${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}`}
-        action={
-          <MenuButton kind="primary" label="Publier une annonce" groups={() => quickPostMenu(g)} width={320}>
-            Publier une annonce
-          </MenuButton>
-        }
-      />
-      <ScreenHelp id="recrutement" title="Recruter en trois temps">
-        Publie une annonce, fais passer l’entretien aux candidats qui arrivent (il révèle leurs vraies compétences), puis embauche. Chaque personne a besoin d’un poste libre dans tes bureaux.
-      </ScreenHelp>
-      {free === 0 && <Alert>Plus aucun poste libre : déménage avant d’embaucher.</Alert>}
-      <Candidates g={g} />
-      <Jobs g={g} />
-      <Section>
+    <Section title="Recrutement" right={`${free} poste${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}`}>
+      {free === 0 && (
         <div className="k-between">
-          <div className="pn-col pn-min0">
-            <span className="pn-title">{office.name}</span>
-            <span className="k-muted">
-              {office.desks} postes, {free} libre{free > 1 ? 's' : ''} · {formatMoney(officeRent(g, office.rent))} par mois
-            </span>
-          </div>
+          <span className="pn-warn pn-strong">Plus de poste libre : déménage avant d’embaucher.</span>
           <Btn onClick={() => store.open('equipe', 'office')}>Déménager</Btn>
         </div>
-      </Section>
-    </Screen>
+      )}
+      <Candidates g={g} />
+      <Jobs g={g} />
+    </Section>
   );
 }
 
@@ -101,11 +95,10 @@ export function Report({ g }: { g: GameState }) {
 
 function Candidates({ g }: { g: GameState }) {
   const { run, error } = useCommand();
-  const job = g.jobs[0];
+  if (!g.candidates.length) return null;
   return (
-    <Section title="Candidats" right={job ? `Annonce « ${ROLE_LABEL[job.role].toLowerCase()} » en cours` : undefined}>
+    <>
       {error && <Alert>{error}</Alert>}
-      {!g.candidates.length && <Empty>{g.jobs.length ? 'Les premiers candidats arrivent bientôt.' : 'Pas de candidat pour l’instant. Publie une annonce pour en recevoir.'}</Empty>}
       <div className="pn-list">
         {g.candidates.map((c) => {
           const canInterview = !c.interviewed && c.interviewDay === null;
@@ -130,7 +123,7 @@ function Candidates({ g }: { g: GameState }) {
           );
         })}
       </div>
-    </Section>
+    </>
   );
 }
 
@@ -138,7 +131,8 @@ function Jobs({ g }: { g: GameState }) {
   const { run, error } = useCommand();
   if (!g.jobs.length) return null;
   return (
-    <Section title="Annonces en cours">
+    <>
+      <span className="k-kicker">Annonces en cours</span>
       {error && <Alert>{error}</Alert>}
       <div className="pn-list">
         {g.jobs.map((j) => {
@@ -156,6 +150,6 @@ function Jobs({ g }: { g: GameState }) {
           );
         })}
       </div>
-    </Section>
+    </>
   );
 }

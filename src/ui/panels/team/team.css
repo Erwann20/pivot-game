@@ -23,10 +23,11 @@
   border-top: 1.5px solid var(--line);
 }
 .tm-head + .tm-row, .tm-head + .pn-empty + .tm-row, .tm-group-head + div > .tm-row:first-child { border-top: 0; }
-.tm-root.checks .tm-row { grid-template-columns: 28px minmax(0, 1fr) 96px 40px; grid-template-areas: 'check who state menu' 'check task task task'; }
-.tm-check { grid-area: check; display: flex; align-items: center; justify-content: center; }
+.tm-root.checks .tm-row { grid-template-columns: 36px minmax(0, 1fr) 96px 40px; grid-template-areas: 'check who state menu' 'check task task task'; }
+.tm-check { grid-area: check; display: flex; align-items: center; justify-content: center; align-self: stretch; min-height: 44px; }
+.tm-check label { display: grid; place-items: center; width: 100%; height: 100%; min-height: 44px; cursor: pointer; }
 .tm-root:not(.checks) .tm-check { display: none; }
-.tm-check input { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+.tm-check input { width: 22px; height: 22px; accent-color: var(--accent); cursor: pointer; }
 .tm-who { grid-area: who; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; text-align: left; border-radius: 12px; }
 .tm-who b { font-size: 15px; font-weight: 900; }
 .tm-lead { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--soft); color: var(--accent); font-size: 11px; font-weight: 800; vertical-align: 1px; }

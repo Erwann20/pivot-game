@@ -1,25 +1,26 @@
-// « Personnes » (equipe, equipe › filtre:<filter>): the whole team, dense. One row per person: who, what they do and on
-// which product, energy and morale, how loaded they are; the task changes from the row (one click on the task, one on
-// the new task), the « ⋯ » menu holds the organisation and the sheet. Filters by role and by product, several people at
-// once (select, then one task for all, or a new team), grouped by team (each with its lead, its product and its menus)
-// or by product, and with the mouse: drag people onto a team to move them, onto a product to put them on its board.
+// « Personnes » (equipe, equipe › filtre:<filter>): the whole team, dense, with the recruitment on top (posts and
+// candidates, hired in one touch). One row per person: who, what they do and on which product, energy and morale, how
+// loaded they are; the task changes from the row (one touch on the task, one on the new task), the « ⋯ » menu holds the
+// organisation and the sheet. Filters by role and by product, several people at once (tick, then one task for all, or a
+// team created at once), grouped by team, by role or by product (each group: one task for all, or a team of it), and
+// with the mouse: drag people onto a team to move them, onto a product to put them on its board.
 import { useMemo, useState, type DragEvent } from 'react';
 import type { GameState, Person, Role, Task, Team } from '../../../engine/core/types';
 import { formatMoney } from '../../../engine/core/util';
-import { isLead, teamLead, teamMembers, teamOfPerson, teamProduct, teamsOf, titleOf } from '../../../engine/systems/team';
+import { isLead, ROLE_PLURAL, teamLead, teamMembers, teamOfPerson, teamProduct, teamsOf, titleOf } from '../../../engine/systems/team';
 import { store } from '../../../game/store';
 import { Bar, Btn, Chip, Concept, Icon as KIcon, MenuButton, ScreenHelp, Tile, toast, useIsPhone } from '../../kit';
 import { initial, payroll, personColor, shortName, taskLabel, taskProgress } from '../common/derive';
 import { ROLE_LABEL, SENIORITY_LABEL, plural } from '../common/labels';
 import { Header, Icon, Screen } from '../common/ui';
 import { loadTone } from './LoadCard';
-import { assignAll, personMenu, taskMenu, taskProduct, teamMenu, teamTaskMenu, workload, workProducts } from './actions';
-import { openCreateTeam } from './TeamDialogs';
+import { assignAll, createTeamNow, personMenu, taskMenu, taskProduct, teamMenu, teamTaskMenu, workload, workProducts } from './actions';
+import { quickPostMenu, RecruitStrip } from './TeamList';
 import { founderLoad } from '../../../engine/systems/team';
 import './team.css';
 
 /** the filters survive a visit to a sheet and back */
-type Grouping = 'none' | 'team' | 'product';
+type Grouping = 'none' | 'team' | 'role' | 'product';
 const kept: { role: Role | 'all'; product: string; grouped: Grouping | null } = { role: 'all', product: 'all', grouped: null };
 
 const ROLE_ORDER: Role[] = ['founder', 'manager', 'product', 'developer', 'designer', 'sysadmin', 'support', 'marketing', 'sales'];
@@ -38,10 +39,9 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
   const phone = useIsPhone();
   const [role, setRoleState] = useState<Role | 'all'>(kept.role);
   const [product, setProductState] = useState<string>(preset ?? kept.product);
-  // grouped by team as soon as there are teams, unless the player chose otherwise
-  const [grouped, setGroupedState] = useState<Grouping>(kept.grouped ?? (teamsOf(g).length ? 'team' : 'none'));
+  // grouped by team as soon as there are teams, by role before, unless the player chose otherwise
+  const [grouped, setGroupedState] = useState<Grouping>(kept.grouped ?? (teamsOf(g).length ? 'team' : 'role'));
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [selecting, setSelecting] = useState(false);
   const setRole = (v: Role | 'all') => setRoleState((kept.role = v));
   const setProduct = (v: string) => setProductState((kept.product = v));
   const setGrouped = (v: Grouping) => setGroupedState((kept.grouped = v));
@@ -54,7 +54,7 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
   const roles = ROLE_ORDER.filter((r) => people.some((p) => p.role === r));
   const products = workProducts(g);
   const chosen = g.people.filter((p) => picked.has(p.id));
-  const showChecks = !phone || selecting;
+  const showChecks = true;
   const idle = people.filter((p) => matches(g, p, 'idle')).length;
   const watch = people.filter((p) => matches(g, p, 'watch')).length;
   const load = founderLoad(g);
@@ -90,14 +90,15 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
           </>
         }
         action={
-          <Btn kind="primary" onClick={() => store.open('equipe', 'hire')}>
+          <MenuButton kind="primary" label="Recruter" groups={() => quickPostMenu(g)} width={320}>
             <Icon name="plus" size={18} /> Recruter
-          </Btn>
+          </MenuButton>
         }
       />
       <ScreenHelp id="equipe" title="Qui fait quoi">
-        Touche la tâche d’une personne pour la changer, ou son nom pour sa fiche. Le menu « ⋯ » lui donne un intitulé (CTO, Head of Design…), la change d’équipe ou la prête à un autre produit. Coche plusieurs personnes pour leur donner la même tâche ou en faire une équipe{phone ? '' : ', ou glisse-les sur une équipe'}.
+        Touche une tâche pour la changer. Coche des personnes pour agir sur toutes{phone ? '' : ', ou glisse-les sur une équipe'}.
       </ScreenHelp>
+      <RecruitStrip g={g} />
       <div className="tm-tools">
         <label className="tm-filter">
           <span className="sr-only">Métier</span>
@@ -118,24 +119,10 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
         </label>
         {!phone && <GroupSelect value={grouped} onChange={setGrouped} />}
       </div>
-      <div className="tm-tools">
-        {phone && <GroupSelect value={grouped} onChange={setGrouped} />}
-        {phone && (
-          <button className={`tm-toggle ${selecting ? 'on' : ''}`} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setPicked(new Set()); }}>
-            {selecting ? 'Terminé' : 'Choisir'}
-          </button>
-        )}
-        <button className="tm-toggle" onClick={() => openCreateTeam({ memberIds: [...picked] })}>
-          {phone ? '+ Équipe' : '+ Créer une équipe'}
-        </button>
-        {!phone && <span className="k-muted pn-grow" style={{ fontSize: 13 }}>{teamsOf(g).length ? plural(teamsOf(g).length, 'équipe', 'équipes') : 'Regroupe des gens autour d’un responsable ou d’un produit.'}</span>}
-      </div>
-      {g.candidates.length > 0 && (
-        <button className="tm-banner" onClick={() => store.open('equipe', 'recrutement')}>
-          <Icon name="plus" size={16} />
-          <span className="pn-grow">{plural(g.candidates.length, 'candidat attend', 'candidats attendent')} dans le recrutement</span>
-          <Icon name="chevron" size={16} />
-        </button>
+      {phone && (
+        <div className="tm-tools">
+          <GroupSelect value={grouped} onChange={setGrouped} />
+        </div>
       )}
       <div className={`tm-root ${showChecks ? 'checks' : ''}`}>
         <div className="tm-head">
@@ -149,8 +136,8 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
           <span />
         </div>
         {!shown.length && <p className="pn-empty">Personne ne correspond à ces filtres.</p>}
-        {grouped === 'product' ? (
-          <Groups g={g} people={shown} picked={picked} selectedId={selectedId} showChecks={showChecks} toggle={toggle} />
+        {grouped === 'product' || grouped === 'role' ? (
+          <Groups g={g} by={grouped} people={shown} picked={picked} selectedId={selectedId} showChecks={showChecks} toggle={toggle} />
         ) : grouped === 'team' ? (
           <TeamGroups g={g} people={shown} picked={picked} selectedId={selectedId} showChecks={showChecks} toggle={toggle} />
         ) : (
@@ -163,7 +150,7 @@ export function TeamTable({ g, preset, selectedId }: { g: GameState; preset?: st
           <MenuButton kind="primary" label="Donner une tâche aux personnes sélectionnées" groups={() => taskMenu(g, chosen)} width={340}>
             Donner une tâche
           </MenuButton>
-          <Btn onClick={() => openCreateTeam({ memberIds: chosen.map((p) => p.id) })}>En faire une équipe</Btn>
+          <Btn onClick={() => createTeamNow(g, chosen, () => setPicked(new Set()))}>Créer une équipe</Btn>
           {teamsOf(g).length > 0 && (
             <MenuButton kind="soft" label="Mettre les personnes sélectionnées dans une équipe" groups={() => [{ title: 'Rejoindre', items: teamsOf(g).map((t) => ({ label: t.name, onSelect: () => joinAll(chosen, t) })) }]}>
               Dans une équipe
@@ -188,6 +175,7 @@ function GroupSelect({ value, onChange }: { value: Grouping; onChange: (v: Group
       <span className="sr-only">Regrouper</span>
       <select value={value} onChange={(e) => onChange(e.target.value as Grouping)} aria-label="Regrouper">
         <option value="team">Par équipe</option>
+        <option value="role">Par métier</option>
         <option value="product">Par produit</option>
         <option value="none">Sans regrouper</option>
       </select>
@@ -269,15 +257,20 @@ function Mini({ label, v }: { label: string; v: number }) {
   );
 }
 
-/** grouped by product (large screens): each product is a place to drop people onto its board */
-function Groups({ g, people, picked, selectedId, showChecks, toggle }: { g: GameState; people: Person[]; picked: Set<string>; selectedId?: string | null; showChecks: boolean; toggle: (id: string) => void }) {
+/** grouped by product (each product is a place to drop people onto its board) or by role; each group gives one task to
+ *  all its people, or makes a team of them, in one touch */
+function Groups({ g, by, people, picked, selectedId, showChecks, toggle }: { g: GameState; by: 'product' | 'role'; people: Person[]; picked: Set<string>; selectedId?: string | null; showChecks: boolean; toggle: (id: string) => void }) {
+  const phone = useIsPhone();
   const [over, setOver] = useState<string | null>(null);
-  const groups: { id: string; title: string; task: Task | null; list: Person[] }[] = [
-    ...workProducts(g).map((p) => ({ id: p.id, title: p.name, task: { kind: 'board', productId: p.id } as Task, list: people.filter((x) => taskProduct(g, x.task)?.id === p.id) })),
-    { id: 'company', title: 'Société', task: null, list: people.filter((x) => x.task && !taskProduct(g, x.task) && x.task.kind !== 'rest' && x.task.kind !== 'training') },
-    { id: 'rest', title: 'Repos et formation', task: { kind: 'rest' }, list: people.filter((x) => x.task?.kind === 'rest' || x.task?.kind === 'training') },
-    { id: 'idle', title: 'Sans tâche', task: null, list: people.filter((x) => !x.task) },
-  ];
+  const groups: { id: string; title: string; task: Task | null; list: Person[] }[] =
+    by === 'role'
+      ? ROLE_ORDER.map((r) => ({ id: r, title: ROLE_PLURAL[r], task: null, list: people.filter((x) => x.role === r) }))
+      : [
+          ...workProducts(g).map((p) => ({ id: p.id, title: p.name, task: { kind: 'board', productId: p.id } as Task, list: people.filter((x) => taskProduct(g, x.task)?.id === p.id) })),
+          { id: 'company', title: 'Société', task: null, list: people.filter((x) => x.task && !taskProduct(g, x.task) && x.task.kind !== 'rest' && x.task.kind !== 'training') },
+          { id: 'rest', title: 'Repos et formation', task: { kind: 'rest' }, list: people.filter((x) => x.task?.kind === 'rest' || x.task?.kind === 'training') },
+          { id: 'idle', title: 'Sans tâche', task: null, list: people.filter((x) => !x.task) },
+        ];
   const drop = (e: DragEvent, task: Task | null) => {
     e.preventDefault();
     setOver(null);
@@ -288,33 +281,44 @@ function Groups({ g, people, picked, selectedId, showChecks, toggle }: { g: Game
   };
   return (
     <>
-      {groups.map((grp) => (
-        <div key={grp.id} className={`tm-group ${over === grp.id ? 'over' : ''}`}>
-          <div
-            className={`tm-group-head ${grp.task ? 'drop' : ''}`}
-            onDragOver={(e) => {
-              if (!grp.task) return;
-              e.preventDefault();
-              setOver(grp.id);
-            }}
-            onDragLeave={() => setOver(null)}
-            onDrop={(e) => drop(e, grp.task)}
-          >
-            <b>{grp.title}</b>
-            <span className="k-muted">{plural(grp.list.length, 'personne', 'personnes')}{grp.task ? ` · dépose ici pour ${grp.task.kind === 'rest' ? 'mettre au repos' : 'affecter au tableau'}` : ''}</span>
+      {groups.filter((grp) => grp.list.length || grp.task).map((grp) => {
+        const workers = grp.list.filter((x) => !x.founder);
+        return (
+          <div key={grp.id} className={`tm-group ${over === grp.id ? 'over' : ''}`}>
+            <div
+              className={`tm-group-head team ${grp.task && !phone ? 'drop' : ''}`}
+              onDragOver={(e) => {
+                if (!grp.task) return;
+                e.preventDefault();
+                setOver(grp.id);
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => drop(e, grp.task)}
+            >
+              <span className="pn-grow">
+                <b>{grp.title}</b>
+                <span className="tm-team-sub">{plural(grp.list.length, 'personne', 'personnes')}</span>
+              </span>
+              {workers.length > 0 && (
+                <MenuButton kind="soft" label={`Donner une tâche à tout le groupe ${grp.title}`} groups={() => taskMenu(g, workers)} width={340}>
+                  {phone ? 'Tâche' : 'Tâche pour tous'}
+                </MenuButton>
+              )}
+              {workers.length > 1 && by === 'role' && <Btn kind="plain" label={`Faire une équipe des ${grp.title.toLowerCase()}`} onClick={() => createTeamNow(g, workers)}>+ Équipe</Btn>}
+            </div>
+            <div
+              onDragOver={(e) => {
+                if (!grp.task) return;
+                e.preventDefault();
+                setOver(grp.id);
+              }}
+              onDrop={(e) => drop(e, grp.task)}
+            >
+              {grp.list.map((p) => <Row key={p.id} g={g} p={p} on={picked.has(p.id)} current={selectedId === p.id} showCheck={showChecks} toggle={toggle} picked={picked} showTeam={by === 'role'} />)}
+            </div>
           </div>
-          <div
-            onDragOver={(e) => {
-              if (!grp.task) return;
-              e.preventDefault();
-              setOver(grp.id);
-            }}
-            onDrop={(e) => drop(e, grp.task)}
-          >
-            {grp.list.map((p) => <Row key={p.id} g={g} p={p} on={picked.has(p.id)} current={selectedId === p.id} showCheck={showChecks} toggle={toggle} picked={picked} />)}
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -371,6 +375,7 @@ function TeamGroups({ g, people, picked, selectedId, showChecks, toggle }: { g: 
                 </MenuButton>
               )}
               {t && <MenuButton label={`Actions pour l’équipe ${t.name}`} groups={() => teamMenu(g, t)} />}
+              {!t && list.filter((p) => !p.founder).length > 1 && <Btn kind="plain" label="Faire une équipe des personnes sans équipe" onClick={() => createTeamNow(g, list.filter((p) => !p.founder))}>+ Équipe</Btn>}
             </div>
             <div>
               {list.map((p) => <Row key={p.id} g={g} p={p} on={picked.has(p.id)} current={selectedId === p.id} showCheck={showChecks} toggle={toggle} picked={picked} />)}

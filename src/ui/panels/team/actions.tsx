@@ -4,7 +4,7 @@
 import type { GameState, Person, Product, Task, Team } from '../../../engine/core/types';
 import { infraOf } from '../../../engine/systems/infra';
 import { boardCards, cardWork, openLeads, remainingOf, waitDays } from '../../../engine/systems/products';
-import { DOMAIN_NAME, DOMAIN_TITLE, DOMAINS, defaultTask, founderLoad, headedBy, isLead, reportsOf, spanOf, teamLead, teamLedBy, teamMembers, teamOfPerson, teamProduct, teamsOf, titleOf } from '../../../engine/systems/team';
+import { DOMAIN_NAME, DOMAIN_TITLE, DOMAINS, defaultTask, founderLoad, headedBy, isLead, reportsOf, ROLE_PLURAL, spanOf, teamLead, teamLedBy, teamMembers, teamOfPerson, teamProduct, teamsOf, titleOf } from '../../../engine/systems/team';
 import { infraBacklog } from '../../../engine/systems/infra';
 import { store } from '../../../game/store';
 import { confirmDialog, toast, type MenuGroup, type MenuItem } from '../../kit';
@@ -44,19 +44,81 @@ export function taskOptions(g: GameState, who: Person | null): { title: string; 
   return out;
 }
 
-/** gives the same task to several people; says how it went */
+/** the tasks a person most likely needs next, for one-touch buttons (office card): their trade's tasks, their team's
+ *  product first, not the task they already have */
+const TRADE: Record<Person['role'], Task['kind'][]> = {
+  founder: ['board', 'lead'],
+  developer: ['board', 'bugs'],
+  designer: ['board'],
+  sysadmin: ['infra', 'bugs'],
+  support: ['support'],
+  marketing: ['marketing'],
+  sales: ['sales', 'support'],
+  product: ['pm', 'board'],
+  manager: ['recruiting', 'lead'],
+};
+export function likelyTasks(g: GameState, p: Person, n = 3): { task: Task; label: string }[] {
+  const home = teamProduct(g, teamOfPerson(g, p))?.id;
+  const kinds = TRADE[p.role] ?? ['board'];
+  const all = taskOptions(g, p).flatMap((grp) => grp.items);
+  const rank = (t: Task) => {
+    const k = kinds.indexOf(t.kind);
+    const own = 'productId' in t && t.productId === home ? 0 : 1;
+    return (k < 0 ? 9 : k) * 2 + own;
+  };
+  return all
+    .filter((o) => kinds.includes(o.task.kind) && !sameTask(p.task, o.task))
+    .sort((a, b) => rank(a.task) - rank(b.task))
+    .slice(0, n)
+    .map((o) => ({ task: o.task, label: o.label }));
+}
+
+/** gives the same task to several people; says how it went, with « Annuler » (everyone back to their task) */
 export function assignAll(people: Person[], task: Task): void {
   let done = 0;
   const refused: string[] = [];
+  const before: { id: string; task: Task | null }[] = [];
   for (const p of people) {
+    const was = p.task;
     const r = store.dispatch({ type: 'team/assign', personId: p.id, task });
-    if (r.ok) done++;
-    else refused.push(`${shortName(p)} : ${r.reason}`);
+    if (r.ok) {
+      done++;
+      before.push({ id: p.id, task: was });
+    } else refused.push(`${shortName(p)} : ${r.reason}`);
   }
   const g = store.get().game;
   const label = g ? taskLabel(g, task) : 'la tâche';
-  if (refused.length) toast(`${done ? `${plural(done, 'personne', 'personnes')} sur « ${label} ». ` : ''}${refused[0]}${refused.length > 1 ? ` (et ${refused.length - 1} autre${refused.length > 2 ? 's' : ''})` : ''}`, 'bad');
-  else toast(people.length === 1 ? `${shortName(people[0]) === 'Toi' ? 'Tu passes' : `${shortName(people[0])} passe`} sur « ${label} ».` : `${plural(done, 'personne passe', 'personnes passent')} sur « ${label} ».`, 'ok');
+  const undo = before.length ? () => before.forEach((b) => store.dispatch({ type: 'team/assign', personId: b.id, task: b.task })) : undefined;
+  if (refused.length) toast(`${done ? `${plural(done, 'personne', 'personnes')} sur « ${label} ». ` : ''}${refused[0]}${refused.length > 1 ? ` (et ${refused.length - 1} autre${refused.length > 2 ? 's' : ''})` : ''}`, 'bad', undo);
+  else toast(people.length === 1 ? `${shortName(people[0]) === 'Toi' ? 'Tu passes' : `${shortName(people[0])} passe`} sur « ${label} ».` : `${plural(done, 'personne passe', 'personnes passent')} sur « ${label} ».`, 'ok', undo);
+}
+
+const SENIORITY_RANK: Record<Person['seniority'], number> = { junior: 0, confirmed: 1, senior: 2 };
+
+/** a name for a new team of these people: their product, their role, or their lead */
+function teamName(g: GameState, people: Person[], lead: Person | undefined): string {
+  const prods = new Set(people.map((p) => taskProduct(g, p.task)?.id ?? ''));
+  const prod = prods.size === 1 ? g.products.find((x) => prods.has(x.id)) : undefined;
+  const roles = new Set(people.map((p) => p.role));
+  const base = prod ? `Équipe ${prod.name}` : roles.size === 1 ? `Équipe ${ROLE_PLURAL[people[0].role].toLowerCase()}` : `Équipe ${lead ? shortName(lead) : 'nouvelle'}`;
+  const taken = new Set(teamsOf(g).map((t) => t.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
+/** makes a team of these people at once: a proposed name, the lead among them (one who already leads, else the most
+ *  senior), the product they share; « Annuler » dissolves it (rename it from its « ⋯ » menu) */
+export function createTeamNow(g: GameState, people: Person[], onDone?: () => void): void {
+  const list = people.filter((p) => !p.founder);
+  if (!list.length) return toast('Choisis au moins une personne de l’équipe (pas toi).', 'bad');
+  const lead = list.find((p) => isLead(p) && !teamLedBy(g, p)) ?? [...list].sort((a, b) => SENIORITY_RANK[b.seniority] - SENIORITY_RANK[a.seniority] || a.hiredDay - b.hiredDay)[0];
+  const prods = new Set(list.map((p) => taskProduct(g, p.task)?.id ?? ''));
+  const productId = prods.size === 1 && !prods.has('') ? [...prods][0] : null;
+  const name = teamName(g, list, lead);
+  const r = store.dispatch({ type: 'team/createTeam', name, leadId: lead?.id ?? null, memberIds: list.filter((p) => p !== lead).map((p) => p.id), productId });
+  if (!r.ok) return toast(r.reason, 'bad');
+  onDone?.();
+  toast(`${name} est créée${lead ? `, menée par ${shortName(lead)}` : ''}.`, 'ok', () => store.dispatch({ type: 'team/dissolveTeam', teamId: r.id! }));
 }
 
 /** the task menu of one person (or of several: `people.length > 1`) */
@@ -103,7 +165,7 @@ export function personMenu(g: GameState, p: Person): MenuGroup[] {
   // the teams: join one, leave, lend to another product for a while
   const teams = teamsOf(g).filter((t) => t.id !== p.teamId);
   const teamItems: MenuItem[] = teams.slice(0, 6).map((t) => ({ label: `Rejoindre ${t.name}`, detail: teamProduct(g, t) ? `Sur ${teamProduct(g, t)!.name}` : undefined, onSelect: () => run({ type: 'team/joinTeam', personId: p.id, teamId: t.id }, `${name} rejoint ${t.name}.`) }));
-  if (!teamLedBy(g, p)) teamItems.push({ label: team ? `Créer une autre équipe avec ${name}…` : `Créer une équipe avec ${name}…`, onSelect: () => openCreateTeam({ memberIds: [p.id], leadId: p.founder ? null : p.id }) });
+  if (!teamLedBy(g, p)) teamItems.push({ label: `Créer une équipe menée par ${name}…`, onSelect: () => openCreateTeam({ memberIds: [p.id], leadId: p.founder ? null : p.id }) });
   if (team && !teamLedBy(g, p)) teamItems.push({ label: `Quitter ${team.name}`, onSelect: () => run({ type: 'team/joinTeam', personId: p.id, teamId: null }, `${name} quitte ${team.name}.`) });
   if (own && !p.founder) {
     const lend = workProducts(g).filter((x) => x.id !== own.id).slice(0, 4);
@@ -161,7 +223,7 @@ export function teamMenu(g: GameState, t: Team): MenuGroup[] {
       items: [
         { label: 'Renommer…', onSelect: () => openRenameTeam(t.id) },
         { label: 'Recruter pour l’équipe', detail: prod ? `La recrue commence sur ${prod.name}` : undefined, onSelect: () => store.open('equipe', `hire:team:${t.id}`) },
-        ...(teamLead(g, t) ? [] : [{ label: 'Choisir un responsable', detail: 'Dans le menu ⋯ d’un membre : « Nommer responsable »', onSelect: () => store.open('equipe', 'org') }]),
+        ...(teamLead(g, t) ? [] : [{ label: 'Choisir un responsable', detail: 'Ouvre l’organigramme', onSelect: () => store.open('equipe', 'org') }]),
       ],
     },
     {
