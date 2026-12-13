@@ -1,4 +1,4 @@
-// Shapes of the founder's personal wealth (systems/wealth): way of life (home, car, trips), investments (savings
+// Shapes of the founder's personal wealth (systems/wealth): way of life (home, car, pleasures, trips), investments (savings
 // account, stocks, real estate, crypto), business angel stakes in fictional start-ups, the founder's current account in
 // his company, philanthropy. Plain JSON, saved with the game; absent in older saves (created with defaults).
 // The founder's personal money (GameState.founder.cash) is not the company's: it never goes through ctx.book.
@@ -69,6 +69,15 @@ export interface Gift {
   kind: 'gift' | 'foundation';
 }
 
+/** a pleasure the founder owns (LifestyleDef of kind 'luxury'): a watch, a painting, a yacht... */
+export interface OwnedLuxury {
+  id: Id;
+  /** resale value before fees, € (follows the item's yearly change) */
+  value: number;
+  /** day it was bought */
+  day: number;
+}
+
 export interface WealthState {
   /** LifestyleDef id of the home (the default modest flat costs nothing more than before) */
   home: Id;
@@ -77,6 +86,8 @@ export interface WealthState {
   /** resale value of what was bought (home, car), € */
   homeValue: number;
   carValue: number;
+  /** pleasures owned, several at once (one of each), counted in the fortune */
+  luxuries: OwnedLuxury[];
   /** last trip taken: LifestyleDef id and day */
   trip: { id: Id; day: number } | null;
   holdings: Holding[];
@@ -108,6 +119,10 @@ export type WealthCommand =
   | { type: 'wealth/setHome'; homeId: Id }
   /** buys a car (LifestyleDef id), or sells the current one (null) */
   | { type: 'wealth/setCar'; carId: Id | null }
+  /** buys a pleasure (LifestyleDef id of kind 'luxury') */
+  | { type: 'wealth/buyLuxury'; itemId: Id }
+  /** sells a pleasure owned, at its value minus the resale fees */
+  | { type: 'wealth/sellLuxury'; itemId: Id }
   /** takes a trip (LifestyleDef id) */
   | { type: 'wealth/trip'; tripId: Id }
   /** puts personal money in an asset class */

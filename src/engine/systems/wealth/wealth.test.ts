@@ -8,7 +8,8 @@ import { fortune, founderShare, valuation } from '../finance';
 import { goBankrupt } from '../finance/close';
 import { ambitionOf, completeSale } from '../ambition';
 import { stakeEvent } from './angels';
-import { assetPrice, assetTrend, eraPrice, lifestyleCost, personalAssets, readWealth, wealthOf, wealthSystem } from '.';
+import { assetPrice, assetTrend, eraPrice, LIFESTYLE, lifestyleCost, lifestyleMorale, lifestyleStatus, LUXURY_CAP, LUXURY_SELL_FEE, luxuryEffects, personalAssets, readWealth, wealthOf, wealthSystem } from '.';
+import { lifestyleMonth } from './lifestyle';
 
 const setup = {
   founderName: 'Toi',
@@ -96,6 +97,100 @@ describe('wealth: way of life', () => {
     expect(s.founder.reputation).toBeLessThan(rep);
     expect(s.news.some((n) => n.title.includes('train de vie'))).toBe(true);
     expect(s.people.find((p) => p.id === 'x1')!.morale).toBeLessThan(70);
+  });
+});
+
+describe('wealth: pleasures', () => {
+  it('buying a pleasure moves personal money into an object counted in the fortune; selling it back costs fees', () => {
+    const s = rich(1_000_000);
+    const f0 = fortune(s, DATA);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'watch' }).ok).toBe(true);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'art' }).ok).toBe(true);
+    const price = eraPrice(12000, s.clock.day) + eraPrice(180000, s.clock.day);
+    expect(s.founder.cash).toBe(1_000_000 - price);
+    expect(personalAssets(s, DATA)).toBe(price);
+    expect(fortune(s, DATA)).toBeCloseTo(f0, -1);
+    // one of each, enough money, the right era, the right kind
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'watch' }).ok).toBe(false);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'jet' }).ok).toBe(false);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'vr' }).ok).toBe(false);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'house' }).ok).toBe(false);
+    const cash = s.founder.cash;
+    expect(dispatch(s, { type: 'wealth/sellLuxury', itemId: 'art' }).ok).toBe(true);
+    expect(s.founder.cash).toBe(cash + Math.round(eraPrice(180000, s.clock.day) * (1 - LUXURY_SELL_FEE)));
+    expect(dispatch(s, { type: 'wealth/sellLuxury', itemId: 'art' }).ok).toBe(false);
+    expect(readWealth(s).luxuries.map((x) => x.id)).toEqual(['watch']);
+  });
+
+  it('some pleasures gain value, others lose it, and they cost every month', () => {
+    const s = rich(1_000_000);
+    dispatch(s, { type: 'wealth/buyLuxury', itemId: 'wine' });
+    dispatch(s, { type: 'wealth/buyLuxury', itemId: 'moto' });
+    const w = readWealth(s);
+    expect(lifestyleCost(w, s.clock.day)).toBe(eraPrice(120, s.clock.day) * 2);
+    const [wine, moto] = w.luxuries.map((x) => x.value);
+    const cash = s.founder.cash;
+    toNextMonth(s);
+    const after = readWealth(s).luxuries;
+    expect(after[0].value).toBeGreaterThan(wine);
+    expect(after[1].value).toBeLessThan(moto);
+    expect(s.founder.cash).toBeLessThan(cash);
+  });
+
+  it('pleasures add morale, status and energy with diminishing returns, capped', () => {
+    const s = rich(500_000_000);
+    s.clock.day = dateToDay(2026, 3, 2);
+    const base = lifestyleStatus(readWealth(s), s.clock.day);
+    const morale0 = lifestyleMorale(s);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'watch' }).ok).toBe(true);
+    expect(lifestyleStatus(readWealth(s), s.clock.day)).toBe(base + 2);
+    expect(lifestyleMorale(s)).toBeGreaterThan(morale0);
+    for (const d of LIFESTYLE.filter((x) => x.kind === 'luxury' && x.id !== 'watch')) dispatch(s, { type: 'wealth/buyLuxury', itemId: d.id });
+    const fx = luxuryEffects(readWealth(s));
+    expect(readWealth(s).luxuries.length).toBeGreaterThan(10);
+    expect(fx.status).toBeLessThanOrEqual(LUXURY_CAP.status);
+    expect(fx.morale).toBeLessThanOrEqual(LUXURY_CAP.morale);
+    expect(fx.energy).toBeLessThanOrEqual(LUXURY_CAP.energy);
+    // the whole way of life stays of the order of a villa, a collection car and a cruise
+    expect(lifestyleStatus(readWealth(s), s.clock.day)).toBeLessThanOrEqual(12);
+  });
+
+  it('a founder who cannot pay any more sells his pleasures before leaving his home', () => {
+    const s = rich(3_000_000);
+    dispatch(s, { type: 'wealth/setHome', homeId: 'bigflat' });
+    dispatch(s, { type: 'wealth/buyLuxury', itemId: 'helicopter' });
+    s.founder.cash = 5000;
+    const w = wealthOf(s);
+    lifestyleMonth(s, makeCtx(s, DATA), w);
+    expect(w.luxuries).toHaveLength(0);
+    expect(w.home).toBe('bigflat');
+    expect(s.founder.cash).toBeGreaterThan(1_000_000);
+  });
+
+  it('a painting held for 26 years brings less than stocks (not a money machine)', () => {
+    const s = rich(1_000_000);
+    dispatch(s, { type: 'wealth/buyLuxury', itemId: 'art' });
+    const w = wealthOf(s);
+    const ctx = makeCtx(s, DATA);
+    const put = w.luxuries[0].value;
+    s.founder.cash = 0;
+    let upkeep = 0;
+    for (let y = 2000; y < 2026; y++) for (let m = 1; m <= 12; m++) {
+      s.clock.day = dateToDay(y, m, 1);
+      upkeep += lifestyleCost(w, s.clock.day);
+      s.founder.cash = 1e9;
+      lifestyleMonth(s, ctx, w);
+    }
+    const net = (w.luxuries[0].value * (1 - LUXURY_SELL_FEE) - upkeep) / put;
+    expect(net).toBeGreaterThan(1);
+    expect(net).toBeLessThan(assetTrend(w, 'stocks', s.clock.day));
+  });
+
+  it('older saves without pleasures load', () => {
+    const s = rich(100_000);
+    delete (wealthOf(s) as { luxuries?: unknown }).luxuries;
+    expect(personalAssets(s, DATA)).toBe(0);
+    expect(dispatch(s, { type: 'wealth/buyLuxury', itemId: 'moto' }).ok).toBe(true);
   });
 });
 

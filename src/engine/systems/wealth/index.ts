@@ -1,4 +1,4 @@
-// The founder's personal wealth: way of life (home, car, trips), investments by era (savings account, stocks, real
+// The founder's personal wealth: way of life (home, car, pleasures, trips), investments by era (savings account, stocks, real
 // estate, crypto from 2009) with the crashes of history, business angel stakes in fictional start-ups, the current
 // account lent to the company, philanthropy. The personal money is GameState.founder.cash: it never goes through
 // ctx.book (only the company's side of a loan to the company does).
@@ -9,7 +9,7 @@ import type { GameData, GameState } from '../../core/types';
 import { formatMoney, yearOf } from '../../core/util';
 import { readWealth, wealthOf } from './state';
 import { loanValue, partsTotal, wealthParts } from './value';
-import { energyOf, lifestyleMonth, moraleOf, setCar, setHome, takeTrip } from './lifestyle';
+import { buyLuxury, energyOf, lifestyleMonth, moraleOf, sellLuxury, setCar, setHome, takeTrip } from './lifestyle';
 import { divest, drawCryptoCurve, invest, investMonth } from './invest';
 import { angelsDay, investPitch, passPitch, pitchesMonth } from './angels';
 import { foundationMonth, give, giveFoundation } from './giving';
@@ -17,7 +17,7 @@ import { foundationMonth, give, giveFoundation } from './giving';
 export * from './data';
 export * from './state';
 export * from './value';
-export { criticism, EXCESS_SHARE, HOME_BUY_FEE, HOME_SELL_FEE, homeMoveCost, lifestyleCost, lifestyleOpen, lifestyleStatus, tripStrength, TRIP_GLOW_DAYS } from './lifestyle';
+export { criticism, EXCESS_SHARE, HOME_BUY_FEE, HOME_SELL_FEE, homeMoveCost, lifestyleCost, lifestyleOpen, lifestyleStatus, LUXURY_CAP, LUXURY_SELL_FEE, luxuryEffects, tripStrength, TRIP_GLOW_DAYS } from './lifestyle';
 export { assetMin, drawCryptoCurve, savingsRate } from './invest';
 export { MAX_PITCHES, PITCH_FROM } from './angels';
 export { FOUNDATION_BONUS, giftReputation } from './giving';
@@ -65,6 +65,10 @@ export function handleWealthCommand(s: GameState, ctx: Ctx, cmd: WealthCommand):
       return result(setHome(s, ctx, w, cmd.homeId));
     case 'wealth/setCar':
       return result(setCar(s, ctx, w, cmd.carId));
+    case 'wealth/buyLuxury':
+      return result(buyLuxury(s, ctx, w, cmd.itemId));
+    case 'wealth/sellLuxury':
+      return result(sellLuxury(s, ctx, w, cmd.itemId));
     case 'wealth/trip':
       return result(takeTrip(s, ctx, w, cmd.tripId));
     case 'wealth/invest':
@@ -111,7 +115,8 @@ export function handleWealthCommand(s: GameState, ctx: Ctx, cmd: WealthCommand):
   return fail('Commande inconnue.');
 }
 
-/** what the founder owns besides his cash and his shares: investments, stakes, home and car, current account, € */
+/** what the founder owns besides his cash and his shares: investments, stakes, home, car and pleasures, current
+ *  account, € */
 export function personalAssets(s: GameState, _data: GameData): number {
   if (!s.wealth) return 0;
   return partsTotal(wealthParts(s, readWealth(s)));

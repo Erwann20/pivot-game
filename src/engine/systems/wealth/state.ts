@@ -10,6 +10,7 @@ export function freshWealth(s: GameState): WealthState {
     car: null,
     homeValue: 0,
     carValue: 0,
+    luxuries: [],
     trip: null,
     holdings: [],
     noise: {},
