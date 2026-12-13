@@ -4,6 +4,8 @@ import { formatMoney, formatNumber } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { valuation } from '../../../engine/systems/finance';
 import { store } from '../../../game/store';
+import { Btn } from '../../kit';
+import { canBuyOut } from './BuyoutHolder';
 import { Donut, Legend } from '../common/charts';
 import { TILE_COLORS } from '../common/derive';
 import { pct } from '../common/labels';
@@ -56,6 +58,7 @@ export function CapTableScreen({ g }: { g: GameState }) {
                 <b className="pn-num">{pct(Math.round((1000 * h.shares) / total) / 10, 1)}</b>
                 <span className="k-muted pn-num">{formatMoney((value * h.shares) / total)}</span>
               </div>
+              {canBuyOut(h) && <Btn onClick={() => store.open('finances', `holder:${h.id}`)}>Racheter</Btn>}
             </div>
           ))}
         </div>

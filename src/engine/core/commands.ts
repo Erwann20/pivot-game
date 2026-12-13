@@ -202,6 +202,8 @@ export type AmbitionCommand =
   | { type: 'finance/stopProject'; runId: Id }
   /** company money to the shareholders: a dividend, or a buyback of the other shareholders' shares (ambition/payouts.ts) */
   | { type: 'finance/payout'; kind: 'dividend' | 'buyback'; amount: number }
+  /** buys back part or all of one shareholder's shares (an angel, a fund) with the company's money (ambition/payouts.ts) */
+  | { type: 'finance/buyOutHolder'; holderId: Id; fraction: number }
   /** places company money at the era's rate, or asks it back (it comes back in 30 days) */
   | { type: 'finance/placeCash'; amount: number }
   | { type: 'finance/withdrawCash'; amount: number };

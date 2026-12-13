@@ -5,7 +5,7 @@
 import type { Ctx } from '../../core/ctx';
 import type { AmbitionState, PayoutRecord, TreasuryState } from '../../core/ambitionTypes';
 import type { Curve, GameData, GameState } from '../../core/types';
-import { clamp, curveAt, formatDay, formatMoney, FOUNDER_ID, yearOf } from '../../core/util';
+import { clamp, curveAt, formatDay, formatMoney, formatNumber, FOUNDER_ID, yearOf } from '../../core/util';
 import { founderShare, monthlyCosts, totalShares, valuation } from '../finance/selectors';
 
 /** tax on the founder's dividends */
@@ -179,4 +179,60 @@ export function treasuryMonth(s: GameState, ctx: Ctx, a: AmbitionState): void {
     ctx.book('placements', penalty);
     ctx.notify(`Trésorerie négative : ${formatMoney(need)} de placements récupérés en urgence (pénalité de ${formatMoney(penalty)}).`, 'money', { tab: 'finances', id: 'payout' });
   }
+}
+
+// ——— buying back one shareholder ———
+
+export interface HolderBuyout {
+  /** shares bought, price of one (with the premium), total cost, € */
+  shares: number;
+  price: number;
+  cost: number;
+  /** the founder's share before and after */
+  before: number;
+  after: number;
+  /** the money the company keeps (CUSHION_MONTHS of costs) and the cash after, € */
+  cushion: number;
+  cashAfter: number;
+  /** why it cannot be done (null: it can) */
+  refusal: string | null;
+}
+
+/** what buying back `fraction` (0..1) of one shareholder's shares would cost and give */
+export function holderBuyout(s: GameState, data: GameData, a: AmbitionState | undefined, holderId: string, fraction: number): HolderBuyout {
+  const h = s.company.capTable.find((x) => x.id === holderId);
+  const total = Math.max(1, totalShares(s));
+  const mine = s.company.capTable.find((x) => x.id === FOUNDER_ID)?.shares ?? 0;
+  const f = clamp(fraction, 0, 1);
+  const shares = h ? (f >= 1 ? h.shares : Math.floor(h.shares * f)) : 0;
+  const price = (valuation(s, data) / total) * (1 + BUYBACK_PREMIUM.private);
+  const cost = Math.round(shares * price);
+  const cushion = Math.round(monthlyCosts(s, data) * CUSHION_MONTHS);
+  const q: HolderBuyout = { shares, price, cost, before: mine / total, after: mine / Math.max(1, total - shares), cushion, cashAfter: s.company.cash - cost, refusal: null };
+  if (!h || h.id === FOUNDER_ID) q.refusal = 'Cet associé n’existe plus.';
+  else if (h.kind === 'public') q.refusal = 'Les actions en Bourse se rachètent sur le marché : utilise le rachat d’actions.';
+  else if (h.kind === 'employees') q.refusal = 'Les parts des salariés restent à eux.';
+  else if (a?.board?.saleDay) q.refusal = 'Ton conseil a décidé de vendre la société.';
+  else if (!(f > 0) || shares < 1) q.refusal = 'Choisis une part à racheter.';
+  else if (s.company.cash - cost < cushion) {
+    const missing = cost + cushion - s.company.cash;
+    q.refusal = `Il manque ${formatMoney(missing)} : la société doit garder ${formatMoney(cushion)} en caisse (${CUSHION_MONTHS} mois de dépenses) après avoir payé ${formatMoney(cost)}.`;
+  }
+  return q;
+}
+
+/** buys back part or all of one shareholder's shares and cancels them; a fund's preference shrinks alike */
+export function buyOutHolder(s: GameState, ctx: Ctx, a: AmbitionState, holderId: string, fraction: number): void {
+  const q = holderBuyout(s, ctx.data, a, holderId, fraction);
+  const h = s.company.capTable.find((x) => x.id === holderId);
+  if (!h || q.refusal) return;
+  for (const st of a.board?.stakes.filter((x) => x.holderId === h.id) ?? []) st.invested *= 1 - q.shares / h.shares;
+  const all = q.shares >= h.shares;
+  if (a.board && all) a.board.stakes = a.board.stakes.filter((x) => x.holderId !== h.id);
+  h.shares -= q.shares;
+  s.company.capTable = s.company.capTable.filter((x) => x.shares > 0 || x.id === FOUNDER_ID);
+  ctx.book('buyback', q.cost);
+  const after = founderShare(s);
+  record(a, { kind: 'buyback', day: s.clock.day, amount: q.cost, founder: after });
+  ctx.log(`${h.name} : ${all ? 'toutes ses parts rachetées' : `${formatNumber(q.shares)} parts rachetées`} pour ${formatMoney(q.cost)}, tu détiens désormais ${Math.round(after * 1000) / 10} % de ${s.company.name}`, 'money');
 }

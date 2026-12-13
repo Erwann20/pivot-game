@@ -12,6 +12,7 @@ import { founderPerson } from '../common/derive';
 import { LEDGER_LINES, pct } from '../common/labels';
 import { axisMonth, monthTitle } from '../common/time';
 import { Alert, Empty, Header, Icon, Item, Screen, Section, Stepper, useCommand } from '../common/ui';
+import { HolderRows } from './BuyoutHolder';
 import { holderColor } from './CapTableScreen';
 import { PayoutLink } from '../ambition/ProjectScreens';
 import { QuickFunding } from './Funding';
@@ -161,6 +162,7 @@ function CapitalCard({ g }: { g: GameState }) {
     <Section title="Capital" right={<b style={{ color: 'var(--ink)' }}>Toi {pct(Math.round(share * 1000) / 10, 1)}</b>}>
       <StackBar ariaLabel="Répartition du capital" slices={holders.map((h, i) => ({ id: h.id, label: h.name, value: h.shares, color: holderColor(h, i) }))} />
       {g.company.requests.length > 0 && <span className="k-muted">{g.company.requests.length} demande{g.company.requests.length > 1 ? 's' : ''} de financement en cours.</span>}
+      <HolderRows g={g} />
       <div className="pn-btns">
         <Btn onClick={() => store.open('finances', 'captable')}>Détail du capital</Btn>
       </div>

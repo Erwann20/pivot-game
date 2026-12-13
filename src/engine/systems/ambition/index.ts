@@ -16,7 +16,7 @@ import { ipoRefusal, saleRefusal, sellShares, startIpo, stockDay, stockMonth } f
 import { buyoutMonth, completeSale, endCareer, exitsDay, giantsMonth, rejectOffer, seekRefusal } from './exits';
 import { acquire, acquisitionRefusal, countryRefusal, groupMonth, openCountry, refreshCourse, strategyRefusal, subsidiariesDay, subsidiaryAction, STRATEGY_INFO } from './group';
 import { projectDef, projectRefusal, projectsDay, projectsMonth, startProject, stopProject } from './projects';
-import { buyBack, payDividend, payoutRefusal, placeCash, placeRefusal, treasuryDay, treasuryMonth, withdrawCash, withdrawRefusal } from './payouts';
+import { buyBack, buyOutHolder, holderBuyout, payDividend, payoutRefusal, placeCash, placeRefusal, treasuryDay, treasuryMonth, withdrawCash, withdrawRefusal } from './payouts';
 import { pressureDay, pressureMonth } from './pressure';
 
 export { ambitionOf, readAmbition } from './state';
@@ -112,6 +112,7 @@ const AMBITION_TYPES = new Set<string>([
   'finance/startProject',
   'finance/stopProject',
   'finance/payout',
+  'finance/buyOutHolder',
   'finance/placeCash',
   'finance/withdrawCash',
 ]);
@@ -231,6 +232,12 @@ export function handleAmbitionCommand(s: GameState, ctx: Ctx, cmd: AmbitionComma
       if (!run) return fail('Ce projet n’existe pas.');
       const why = stopProject(s, ctx, run);
       return why ? fail(why) : ok(run.id);
+    }
+    case 'finance/buyOutHolder': {
+      const q = holderBuyout(s, data, a, cmd.holderId, cmd.fraction);
+      if (q.refusal) return fail(q.refusal);
+      buyOutHolder(s, ctx, a, cmd.holderId, cmd.fraction);
+      return ok(cmd.holderId);
     }
     case 'finance/payout': {
       const amount = Math.round(cmd.amount);

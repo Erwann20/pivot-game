@@ -230,7 +230,7 @@ export function PayoutScreen({ g }: { g: GameState }) {
         {kind === 'dividend' ? (
           <span className="pn-text">Tu touches {formatMoney(div.net)} sur ton compte personnel après {pct(DIVIDEND_TAX * 100)} d’impôt{div.others > 1 ? ` ; ${formatMoney(div.others)} vont aux autres actionnaires` : ''}. Ta fortune ne grossit pas : l’argent change de poche, mais il est à l’abri des crises de la société.</span>
         ) : (
-          <span className="pn-text">La société rachète {formatNumber(bb.shares)} actions à {formatMoney(bb.price)} pièce (avec une prime) et les annule : ta part passe de {pct(Math.round(founderShare(g) * 1000) / 10, 1)} à {pct(Math.round(bb.after * 1000) / 10, 1)}. Moins d’investisseurs au capital, moins de pression.</span>
+          <span className="pn-text">La société rachète {formatNumber(bb.shares)} actions à {formatMoney(bb.price)} pièce (avec une prime) et les annule : ta part passe de {pct(Math.round(founderShare(g) * 1000) / 10, 1)} à {pct(Math.round(bb.after * 1000) / 10, 1)}. Moins d’investisseurs au capital, moins de pression. Pour racheter un associé précis (un business angel, un fonds), touche « Racheter » à côté de son nom dans la carte Capital.</span>
         )}
         {error && <Alert>{error}</Alert>}
         <Btn kind="primary" onClick={pay} disabled={amount <= 0}>{kind === 'dividend' ? 'Verser le dividende' : 'Racheter'}</Btn>
