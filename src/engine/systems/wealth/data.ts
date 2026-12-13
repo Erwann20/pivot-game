@@ -1,4 +1,4 @@
-// Content of the wealth system: homes, cars and trips of each era, investment classes and their price curves (with the
+// Content of the wealth system: homes, cars, pleasures (things owned, several at once) and trips of each era, investment classes and their price curves (with the
 // crashes of history), sectors and names of the fictional start-ups, good causes. Prices are in euros of 2000 and follow
 // the cost of living (eraPrice).
 import type { Curve } from '../../core/types';
@@ -17,7 +17,8 @@ export function eraPrice(amount: number, day: number): number {
 
 // ——— way of life ———
 
-export type LifestyleKind = 'home' | 'car' | 'trip';
+/** home and car: one at a time; luxury (« plaisirs »): owned, several at once; trip: a one-off */
+export type LifestyleKind = 'home' | 'car' | 'luxury' | 'trip';
 
 export interface LifestyleDef {
   id: string;
@@ -30,13 +31,13 @@ export interface LifestyleDef {
   price: number;
   /** monthly cost, € of 2000 (rent, upkeep, staff, insurance) */
   monthly: number;
-  /** homes: extra energy recovered each night; trips: energy given at once */
+  /** homes and luxuries: extra energy recovered each night; trips: energy given at once */
   energy: number;
   /** morale points of the founder (trips: at once, fading over 45 days) */
   morale: number;
   /** social status: raises the reputation slowly, but is flashy */
   status: number;
-  /** cars: share of the value lost each year (negative: gains value) */
+  /** cars and luxuries: share of the value lost each year (negative: gains value) */
   depreciation?: number;
   /** trips: days before the next one helps fully */
   cooldown?: number;
@@ -58,11 +59,29 @@ export const LIFESTYLE: LifestyleDef[] = [
   { id: 'coupe', kind: 'car', name: 'Coupé sportif', blurb: 'Rouge, bruyant, remarqué devant les bureaux.', fromYear: 2000, price: 110000, monthly: 1200, energy: 0, morale: 4, status: 6, depreciation: 0.12 },
   { id: 'electric', kind: 'car', name: 'Berline électrique haut de gamme', blurb: 'Silencieuse et dans l’air du temps : on te prend pour un visionnaire.', fromYear: 2013, price: 90000, monthly: 300, energy: 0, morale: 4, status: 6, depreciation: 0.18 },
   { id: 'classic', kind: 'car', name: 'Voiture de collection', blurb: 'Elle prend un peu de valeur chaque année, si on l’entretient.', fromYear: 2000, price: 400000, monthly: 3000, energy: 0, morale: 5, status: 10, depreciation: -0.02 },
+  // pleasures: owned, several at once, counted in the fortune at their resale value
+  { id: 'watch', kind: 'luxury', name: 'Montre de luxe', blurb: 'Une montre suisse à complications. Bien entretenue, elle prend de la valeur.', fromYear: 2000, price: 12000, monthly: 25, energy: 0, morale: 2, status: 2, depreciation: -0.03 },
+  { id: 'cinema', kind: 'luxury', name: 'Home cinéma à écran plasma', blurb: 'Un écran immense et le son qui fait trembler le canapé. Le rêve de l’époque.', fromYear: 2000, toYear: 2010, price: 12000, monthly: 20, energy: 0, morale: 2, status: 1, depreciation: 0.3 },
+  { id: 'wine', kind: 'luxury', name: 'Cave à vins rares', blurb: 'Des grands crus qui vieillissent bien, et leur prix avec.', fromYear: 2000, price: 40000, monthly: 120, energy: 0, morale: 2, status: 2, depreciation: -0.04 },
+  { id: 'moto', kind: 'luxury', name: 'Moto de route', blurb: 'Les petites routes du dimanche, casque sur la tête.', fromYear: 2000, price: 18000, monthly: 120, energy: 0, morale: 3, status: 2, depreciation: 0.12 },
+  { id: 'gym', kind: 'luxury', name: 'Salle de sport privée', blurb: 'Chez toi, avec un coach trois matins par semaine. Tu tiens mieux les longues journées.', fromYear: 2000, price: 35000, monthly: 250, energy: 0.4, morale: 3, status: 1, depreciation: 0.2 },
+  { id: 'art', kind: 'luxury', name: 'Tableau d’un peintre coté', blurb: 'Une grande toile au salon. Sa cote monte doucement, l’assurance coûte.', fromYear: 2000, price: 180000, monthly: 300, energy: 0, morale: 3, status: 4, depreciation: -0.03 },
+  { id: 'phone', kind: 'luxury', name: 'Le téléphone tactile dernier cri', blurb: 'Tout le monde le regarde en réunion. Dans deux ans, il sera dépassé.', fromYear: 2007, toYear: 2014, price: 700, monthly: 0, energy: 0, morale: 1, status: 1, depreciation: 0.4 },
+  { id: 'drone', kind: 'luxury', name: 'Drone avec caméra', blurb: 'Des vidéos vues du ciel pour tes vacances et tes salons.', fromYear: 2014, price: 1800, monthly: 0, energy: 0, morale: 2, status: 1, depreciation: 0.3 },
+  { id: 'vr', kind: 'luxury', name: 'Casque de réalité virtuelle', blurb: 'Un autre monde dans le salon. Tes amis font la queue pour l’essayer.', fromYear: 2016, price: 1200, monthly: 0, energy: 0, morale: 1, status: 1, depreciation: 0.3 },
+  { id: 'robot', kind: 'luxury', name: 'Robot de maison', blurb: 'Il range, il arrose, il te dit bonjour. Le premier de ta rue.', fromYear: 2025, price: 30000, monthly: 80, energy: 0.2, morale: 2, status: 3, depreciation: 0.2 },
+  { id: 'sailboat', kind: 'luxury', name: 'Voilier de douze mètres', blurb: 'Une place au port, des week-ends en mer.', fromYear: 2000, price: 250000, monthly: 2500, energy: 0, morale: 4, status: 4, depreciation: 0.06 },
+  { id: 'helicopter', kind: 'luxury', name: 'Hélicoptère', blurb: 'Pilote et hangar compris. Fini les bouchons : tu gagnes deux heures par jour.', fromYear: 2000, price: 2000000, monthly: 20000, energy: 0.2, morale: 3, status: 8, depreciation: 0.07 },
+  { id: 'motoryacht', kind: 'luxury', name: 'Yacht avec équipage', blurb: 'Quarante mètres, un équipage, et les photos dans les magazines.', fromYear: 2000, price: 9000000, monthly: 70000, energy: 0, morale: 6, status: 12, depreciation: 0.06 },
+  { id: 'island', kind: 'luxury', name: 'Île privée', blurb: 'Une plage rien qu’à toi, une maison sous les palmiers. Le prix des îles ne baisse pas.', fromYear: 2003, price: 10000000, monthly: 40000, energy: 0, morale: 7, status: 12, depreciation: -0.02 },
+  { id: 'jet', kind: 'luxury', name: 'Jet privé', blurb: 'Tes rendez-vous à l’autre bout du monde, sans attendre et en dormant.', fromYear: 2000, price: 18000000, monthly: 120000, energy: 0.3, morale: 5, status: 12, depreciation: 0.06 },
+  { id: 'club', kind: 'luxury', name: 'Club de foot de ta région', blurb: 'Un stade, des supporters, et un trou dans les comptes chaque mois.', fromYear: 2000, price: 40000000, monthly: 400000, energy: 0, morale: 6, status: 12, depreciation: 0 },
   // trips
   { id: 'weekend', kind: 'trip', name: 'Week-end au vert', blurb: 'Deux jours sans écran.', fromYear: 2000, price: 600, monthly: 0, energy: 25, morale: 4, status: 0, cooldown: 30 },
   { id: 'sun', kind: 'trip', name: 'Une semaine au soleil', blurb: 'De quoi revenir avec des idées.', fromYear: 2000, price: 3000, monthly: 0, energy: 60, morale: 8, status: 0, cooldown: 90 },
   { id: 'world', kind: 'trip', name: 'Tour du monde en trois semaines', blurb: 'Une vraie coupure, et des photos que tout le monde verra.', fromYear: 2000, price: 25000, monthly: 0, energy: 100, morale: 12, status: 2, cooldown: 365 },
   { id: 'yacht', kind: 'trip', name: 'Croisière privée en voilier', blurb: 'Équipage, criques désertes et paparazzis.', fromYear: 2004, price: 150000, monthly: 0, energy: 100, morale: 14, status: 5, cooldown: 365 },
+  { id: 'space', kind: 'trip', name: 'Vol dans l’espace', blurb: 'Quelques minutes en apesanteur et la Terre par le hublot. Tout le monde en parle.', fromYear: 2021, price: 300000, monthly: 0, energy: 100, morale: 16, status: 8, cooldown: 365 },
 ];
 
 export function lifestyleDef(id: string | null | undefined): LifestyleDef | undefined {

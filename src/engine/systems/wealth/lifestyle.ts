@@ -1,15 +1,17 @@
-// Way of life: home, car, trips. Rules:
+// Way of life: home, car, pleasures, trips. Rules:
 // - the default flat costs nothing more (the game's balance without spending is unchanged);
-// - a better home or a car costs every month (taken from the personal money on the 1st), a home bought or a car is
-//   counted in the fortune (the home follows real estate prices, the car loses value);
-// - effects on the founder: energy recovered each night (home), morale (home, car, a recent trip), status that slowly
-//   raises the reputation;
+// - a better home, a car or a pleasure costs every month (taken from the personal money on the 1st); what is bought is
+//   counted in the fortune (the home follows real estate prices, the car loses value, a pleasure gains or loses value
+//   each year and is sold back with fees);
+// - effects on the founder: energy recovered each night (home, some pleasures), morale (home, car, pleasures, a recent
+//   trip), status that slowly raises the reputation. Pleasures add up with diminishing returns and a cap, so owning
+//   everything is not much stronger than the best villa;
 // - overdoing it is criticised: a way of life above 8 % of the fortune a year, or a flashy one while the company is
 //   short of cash, costs reputation (and the team's morale in the second case), with a news item once a year;
-// - a founder who cannot pay sells his car, then leaves his home for the default flat.
+// - a founder who cannot pay sells his car, then his pleasures, then leaves his home for the default flat.
 import type { Ctx } from '../../core/ctx';
 import type { GameData, GameState, Person } from '../../core/types';
-import type { WealthState } from '../../core/wealthTypes';
+import type { OwnedLuxury, WealthState } from '../../core/wealthTypes';
 import { clamp, formatMoney, yearOf } from '../../core/util';
 import { fortune, runwayMonths } from '../finance/selectors';
 import { DEFAULT_HOME, eraPrice, lifestyleDef, type LifestyleDef } from './data';
@@ -22,6 +24,32 @@ export const HOME_SELL_FEE = 0.03;
 export const EXCESS_SHARE = 0.08;
 /** days a trip's morale lasts */
 export const TRIP_GLOW_DAYS = 45;
+/** share of a pleasure's value lost in fees when selling it back (dealers, auction houses) */
+export const LUXURY_SELL_FEE = 0.1;
+/** caps of what the pleasures add together: status, morale, energy each night */
+export const LUXURY_CAP = { status: 12, morale: 8, energy: 0.6 };
+
+/** the best value counts fully, the others for a share of theirs, the whole capped */
+function stacked(values: number[], rest: number, cap: number): number {
+  if (!values.length) return 0;
+  const v = [...values].sort((a, b) => b - a);
+  return Math.min(cap, v[0] + rest * v.slice(1).reduce((a, x) => a + x, 0));
+}
+
+/** the definitions of the pleasures owned */
+function ownedLuxuries(w: WealthState): LifestyleDef[] {
+  return (w.luxuries ?? []).map((x) => lifestyleDef(x.id)).filter((d): d is LifestyleDef => !!d);
+}
+
+/** what the pleasures owned add: status, morale and energy each night (diminishing returns, capped) */
+export function luxuryEffects(w: WealthState): { status: number; morale: number; energy: number } {
+  const defs = ownedLuxuries(w);
+  return {
+    status: stacked(defs.map((d) => d.status), 0.25, LUXURY_CAP.status),
+    morale: stacked(defs.map((d) => d.morale), 0.3, LUXURY_CAP.morale),
+    energy: Math.min(LUXURY_CAP.energy, defs.reduce((a, d) => a + d.energy, 0)),
+  };
+}
 
 export function founderOf(s: GameState): Person | undefined {
   return s.people.find((p) => p.founder);
@@ -33,9 +61,10 @@ export function lifestyleOpen(def: LifestyleDef, day: number): boolean {
   return y >= def.fromYear && (def.toYear === undefined || y < def.toYear);
 }
 
-/** monthly cost of the home and the car today, € */
+/** monthly cost of the home, the car and the pleasures today, € */
 export function lifestyleCost(w: WealthState, day: number): number {
-  return eraPrice(lifestyleDef(w.home)?.monthly ?? 0, day) + eraPrice(lifestyleDef(w.car)?.monthly ?? 0, day);
+  const luxury = ownedLuxuries(w).reduce((a, d) => a + eraPrice(d.monthly, day), 0);
+  return eraPrice(lifestyleDef(w.home)?.monthly ?? 0, day) + eraPrice(lifestyleDef(w.car)?.monthly ?? 0, day) + luxury;
 }
 
 /** how recent the last trip is: 1 the day it was taken, 0 after its glow */
@@ -46,17 +75,17 @@ function tripGlow(w: WealthState, day: number): { def: LifestyleDef; k: number }
   return k > 0 ? { def, k } : null;
 }
 
-/** social status of the founder: home, car and a recent trip */
+/** social status of the founder: home, car, pleasures and a recent trip */
 export function lifestyleStatus(w: WealthState, day: number): number {
   const trip = lifestyleDef(w.trip?.id);
   const recent = trip && w.trip && day - w.trip.day < 180 ? trip.status : 0;
-  return (lifestyleDef(w.home)?.status ?? 0) + (lifestyleDef(w.car)?.status ?? 0) + recent;
+  return (lifestyleDef(w.home)?.status ?? 0) + (lifestyleDef(w.car)?.status ?? 0) + luxuryEffects(w).status + recent;
 }
 
 /** morale points of the way of life (negative when the founder can no longer pay for it) */
 export function moraleOf(s: GameState, w: WealthState): number {
   const day = s.clock.day;
-  let v = (lifestyleDef(w.home)?.morale ?? 0) + (lifestyleDef(w.car)?.morale ?? 0);
+  let v = (lifestyleDef(w.home)?.morale ?? 0) + (lifestyleDef(w.car)?.morale ?? 0) + luxuryEffects(w).morale;
   const glow = tripGlow(w, day);
   if (glow) v += glow.def.morale * glow.k;
   const cost = lifestyleCost(w, day);
@@ -65,7 +94,7 @@ export function moraleOf(s: GameState, w: WealthState): number {
 }
 
 export function energyOf(w: WealthState): number {
-  return lifestyleDef(w.home)?.energy ?? 0;
+  return (lifestyleDef(w.home)?.energy ?? 0) + luxuryEffects(w).energy;
 }
 
 /** why the way of life is criticised today, or null */
@@ -91,6 +120,12 @@ function sellCar(w: WealthState): number {
   w.carValue = 0;
   w.car = null;
   return got;
+}
+
+/** sells a pleasure owned; returns the € received */
+function sellOne(w: WealthState, item: OwnedLuxury): number {
+  w.luxuries = w.luxuries.filter((x) => x !== item);
+  return Math.round(item.value * (1 - LUXURY_SELL_FEE));
 }
 
 /** cash needed to move to this home (price and fees, minus the sale of the current home) */
@@ -139,6 +174,29 @@ export function setCar(s: GameState, ctx: Ctx, w: WealthState, id: string | null
   return null;
 }
 
+export function buyLuxury(s: GameState, ctx: Ctx, w: WealthState, id: string): string | null {
+  const def = lifestyleDef(id);
+  const day = s.clock.day;
+  if (!def || def.kind !== 'luxury') return 'Cet objet n’existe pas.';
+  if (!lifestyleOpen(def, day)) return def.toYear !== undefined && yearOf(day) >= def.toYear ? `${def.name} : plus en vente.` : `${def.name} : pas avant ${def.fromYear}.`;
+  if (w.luxuries.some((x) => x.id === id)) return 'Tu l’as déjà.';
+  const price = eraPrice(def.price, day);
+  if (price > s.founder.cash) return `Il te faut ${formatMoney(price)} d’argent perso (tu as ${formatMoney(s.founder.cash)}).`;
+  s.founder.cash -= price;
+  w.luxuries.push({ id, value: price, day });
+  ctx.log(`Tu t’offres : ${def.name.toLowerCase()} (${formatMoney(price)})`, 'money');
+  return null;
+}
+
+export function sellLuxury(s: GameState, ctx: Ctx, w: WealthState, id: string): string | null {
+  const item = w.luxuries.find((x) => x.id === id);
+  if (!item) return 'Tu ne l’as pas.';
+  const got = sellOne(w, item);
+  s.founder.cash += got;
+  ctx.log(`${lifestyleDef(id)?.name ?? 'Objet'} revendu ${formatMoney(got)}`, 'money');
+  return null;
+}
+
 /** share of a trip's effect: full once its cooldown has passed since the last trip */
 export function tripStrength(w: WealthState, def: LifestyleDef, day: number): number {
   if (!w.trip) return 1;
@@ -172,6 +230,7 @@ export function lifestyleMonth(s: GameState, ctx: Ctx, w: WealthState): void {
   // values: the car depreciates, the home follows real estate prices
   const car = lifestyleDef(w.car);
   if (car && w.carValue > 0) w.carValue = Math.max(0, w.carValue * (1 - (car.depreciation ?? 0.15) / 12));
+  for (const x of w.luxuries) x.value = Math.max(0, x.value * (1 - (lifestyleDef(x.id)?.depreciation ?? 0) / 12));
   if (w.homeValue > 0) {
     const before = assetTrend(w, 'realestate', day - 30);
     if (before > 0) w.homeValue *= assetTrend(w, 'realestate', day) / before;
@@ -183,6 +242,13 @@ export function lifestyleMonth(s: GameState, ctx: Ctx, w: WealthState): void {
     if (w.car && s.founder.cash < cost) {
       lost.push(`ta voiture (${formatMoney(w.carValue)})`);
       s.founder.cash += sellCar(w);
+    }
+    // then the pleasures, the dearest to keep first
+    const dear = [...w.luxuries].sort((a, b) => (lifestyleDef(b.id)?.monthly ?? 0) - (lifestyleDef(a.id)?.monthly ?? 0));
+    for (const x of dear) {
+      if (s.founder.cash >= lifestyleCost(w, day)) break;
+      lost.push(`${lifestyleDef(x.id)?.name.toLowerCase() ?? 'un objet'} (${formatMoney(x.value * (1 - LUXURY_SELL_FEE))})`);
+      s.founder.cash += sellOne(w, x);
     }
     cost = lifestyleCost(w, day);
     if (w.home !== DEFAULT_HOME && s.founder.cash < cost) {

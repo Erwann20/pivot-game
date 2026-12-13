@@ -46,18 +46,25 @@ export function loanValue(s: GameState, w: WealthState): number {
   return s.status === 'playing' && w.loanCompany === s.company.foundedDay ? w.loan : 0;
 }
 
+/** pleasures owned (watch, painting, yacht...), at their value before resale fees, € */
+export function luxuriesValue(w: WealthState): number {
+  return (w.luxuries ?? []).reduce((a, x) => a + x.value, 0);
+}
+
 export interface WealthParts {
   investments: number;
   stakes: number;
   /** home bought and car */
   property: number;
+  /** pleasures owned */
+  luxury: number;
   loan: number;
 }
 
 export function wealthParts(s: GameState, w: WealthState): WealthParts {
-  return { investments: investmentsValue(w, s.clock.day), stakes: stakesValue(w), property: w.homeValue + w.carValue, loan: loanValue(s, w) };
+  return { investments: investmentsValue(w, s.clock.day), stakes: stakesValue(w), property: w.homeValue + w.carValue, luxury: luxuriesValue(w), loan: loanValue(s, w) };
 }
 
 export function partsTotal(p: WealthParts): number {
-  return p.investments + p.stakes + p.property + p.loan;
+  return p.investments + p.stakes + p.property + p.luxury + p.loan;
 }
