@@ -1,5 +1,6 @@
 // The navigation of the game: five sections (Accueil, Produits, Équipe, Argent, Monde) plus « Partie » (saves, settings),
-// each with a few pages shown as a row of tabs at the top of the panel. A route (tab, sub) belongs to one section.
+// each with two pages at most, shown as tabs at the top of the panel. A route (tab, sub) belongs to one section and to
+// one of its pages; choices are made in place (menus, bottom sheets), not on new screens.
 // Contract with the engine and the other screens: docs/v1.md section 6.
 import type { UiTab } from '../../game/routes';
 import type { IconName } from '../kit';
@@ -34,7 +35,6 @@ export const SECTIONS: Section[] = [
     pages: [
       { id: 'dashboard', label: 'Tableau de bord', tab: 'accueil', sub: null },
       { id: 'ambitions', label: 'Ambitions', tab: 'ambitions', sub: null },
-      { id: 'ranking', label: 'Classement', tab: 'ambitions', sub: 'ranking' },
     ],
   },
   {
@@ -45,8 +45,6 @@ export const SECTIONS: Section[] = [
     sub: null,
     pages: [
       { id: 'list', label: 'Produits', tab: 'produits', sub: null },
-      { id: 'portfolio', label: 'Portefeuille', tab: 'produits', sub: 'portfolio' },
-      { id: 'services', label: 'Services maison', tab: 'produits', sub: 'ecosystem' },
       { id: 'infra', label: 'Infrastructure', tab: 'produits', sub: 'infra' },
     ],
   },
@@ -59,7 +57,6 @@ export const SECTIONS: Section[] = [
     pages: [
       { id: 'people', label: 'Personnes', tab: 'equipe', sub: null },
       { id: 'org', label: 'Organigramme', tab: 'equipe', sub: 'org' },
-      { id: 'recruit', label: 'Recrutement', tab: 'equipe', sub: 'recrutement' },
     ],
   },
   {
@@ -70,7 +67,6 @@ export const SECTIONS: Section[] = [
     sub: null,
     pages: [
       { id: 'company', label: 'Société', tab: 'finances', sub: null },
-      { id: 'funding', label: 'Se financer', tab: 'finances', sub: 'funding' },
       { id: 'me', label: 'Ta fortune', tab: 'moi', sub: null },
     ],
   },
@@ -83,7 +79,6 @@ export const SECTIONS: Section[] = [
     pages: [
       { id: 'market', label: 'Marché', tab: 'marche', sub: null },
       { id: 'news', label: 'Actualités', tab: 'actus', sub: null },
-      { id: 'crises', label: 'Crises', tab: 'actus', sub: 'crises' },
     ],
   },
   {
@@ -126,24 +121,15 @@ export function pageOf(tab: UiTab, sub: string | null): Page | null {
   return sec.pages.find((p) => p.tab === tab && p.sub === sub) ?? null;
 }
 
-/** the page a route belongs to, for the tabs at the top (a sheet of a person belongs to « Personnes ») */
+/** the page a route belongs to, for the tabs at the top (a sheet of a person belongs to « Personnes »). Two pages per
+ *  section at most: every other screen belongs to one of them. */
 export function ownerPage(tab: UiTab, sub: string | null): Page | null {
   const exact = pageOf(tab, sub);
   if (exact) return exact;
   const sec = sectionOf(tab);
   if (!sec) return null;
-  if (tab === 'equipe') {
-    if (sub?.startsWith('org:')) return sec.pages[1];
-    if (sub === 'hire' || sub?.startsWith('hire:') || sub?.startsWith('candidate:') || sub === 'office') return sec.pages[2];
-    return sec.pages[0];
-  }
-  if (tab === 'produits') {
-    if (sub?.startsWith('infra')) return sec.pages.find((x) => x.id === 'infra') ?? sec.pages[0];
-    return sec.pages[0];
-  }
-  if (tab === 'actus' && sub?.startsWith('crise')) return sec.pages[2];
-  if (tab === 'ambitions') return sub === 'ranking' ? sec.pages[2] : sec.pages[1];
-  if (tab === 'finances') return ['funding', 'loan', 'angels', 'captable', 'rounds'].includes(sub ?? '') || sub?.startsWith('offer:') ? sec.pages[1] : sec.pages[0];
+  if (tab === 'equipe') return sub?.startsWith('org:') ? sec.pages[1] : sec.pages[0];
+  if (tab === 'produits') return sub?.startsWith('infra') ? sec.pages[1] : sec.pages[0];
   return sec.pages.find((p) => p.tab === tab) ?? null;
 }
 

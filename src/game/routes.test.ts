@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Tab } from '../engine/core/types';
 import { PANELS } from '../ui/panels/registry';
-import { ownerPage, sectionOf } from '../ui/shell/sections';
+import { ownerPage, SECTIONS, sectionOf } from '../ui/shell/sections';
 import { resolveRoute } from './routes';
 
 /** the shapes of the targets the engine notifies (grep « tab: » in src/engine) */
@@ -20,11 +20,14 @@ describe('routes', () => {
   it('redirects the old routes', () => {
     expect(resolveRoute('produits', 'ecosystem:p2')).toEqual({ tab: 'produits', sub: 'p2' });
     expect(resolveRoute('produits', 'ecosystem:')).toEqual({ tab: 'produits', sub: 'ecosystem' });
-    expect(resolveRoute('equipe', 'candidates')).toEqual({ tab: 'equipe', sub: 'recrutement' });
+    expect(resolveRoute('equipe', 'candidates')).toEqual({ tab: 'equipe', sub: null });
+    expect(resolveRoute('equipe', 'recrutement')).toEqual({ tab: 'equipe', sub: null });
+    expect(resolveRoute('equipe', 'jobs')).toEqual({ tab: 'equipe', sub: null });
     expect(resolveRoute('finances', 'moi')).toEqual({ tab: 'moi', sub: null });
     expect(resolveRoute('actus', 'crise')).toEqual({ tab: 'actus', sub: 'crises' });
     expect(resolveRoute('plus', null)).toEqual({ tab: 'plus', sub: 'saves' });
     expect(resolveRoute('bureau', 'x')).toEqual({ tab: 'bureau', sub: null });
+    expect(resolveRoute('bureau', 'decor')).toEqual({ tab: 'bureau', sub: 'decor' });
     expect(resolveRoute('equipe', '')).toEqual({ tab: 'equipe', sub: null });
   });
 
@@ -38,12 +41,19 @@ describe('routes', () => {
     }
   });
 
-  it('lights the right tab', () => {
+  it('lights the right tab: two pages per section at most, every other screen belongs to one of them', () => {
     expect(ownerPage('equipe', 'person:x')?.label).toBe('Personnes');
     expect(ownerPage('equipe', 'org:x')?.label).toBe('Organigramme');
-    expect(ownerPage('equipe', 'hire:team:t1')?.label).toBe('Recrutement');
+    expect(ownerPage('equipe', 'hire:team:t1')?.label).toBe('Personnes');
+    expect(ownerPage('equipe', 'candidate:c1')?.label).toBe('Personnes');
     expect(ownerPage('produits', 'infra:machine:m1')?.label).toBe('Infrastructure');
-    expect(ownerPage('actus', 'crise:k1')?.label).toBe('Crises');
-    expect(ownerPage('finances', 'offer:o1')?.label).toBe('Se financer');
+    expect(ownerPage('produits', 'portfolio')?.label).toBe('Produits');
+    expect(ownerPage('produits', 'ecosystem')?.label).toBe('Produits');
+    expect(ownerPage('actus', 'crise:k1')?.label).toBe('Actualités');
+    expect(ownerPage('actus', 'crises')?.label).toBe('Actualités');
+    expect(ownerPage('finances', 'offer:o1')?.label).toBe('Société');
+    expect(ownerPage('finances', 'funding')?.label).toBe('Société');
+    expect(ownerPage('ambitions', 'ranking')?.label).toBe('Ambitions');
+    for (const sec of SECTIONS) if (sec.id !== 'partie') expect(sec.pages.length, sec.id).toBeLessThanOrEqual(2);
   });
 });

@@ -6,6 +6,7 @@ import { dateToDay } from '../../engine/core/util';
 import { DATA } from '../../engine/data';
 import { dispatch } from '../../engine/game';
 import { featureProgress, fitScore, lifeStage, taskLabel, typeGroups, typeState } from './common/derive';
+import { suggestedType, TypeStep } from './products/CreateProduct';
 import { thinLabels } from './common/charts';
 import { demoGame, emptyGame } from './demo/demoState';
 import { ledgerResult } from './finances/FinanceOverview';
@@ -51,12 +52,12 @@ describe('panels render', () => {
     const g = demoGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Troczone');
     expect(renderToStaticMarkup(<ProductsView g={g} sub="p1" />)).toContain('Comptes membres');
-    // the team is one dense list: who does what, on which product; candidates wait in the recruitment tab
+    // the team is one dense list: who does what, on which product; the candidates wait on top of it, hired in one touch
     const team = renderToStaticMarkup(<TeamView g={g} sub={null} />);
     expect(team).toContain('Léa');
     expect(team).toContain('Recherche par catégorie');
-    expect(team).toContain('3 candidats attendent');
-    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Inès Morel');
+    expect(team).toContain('Inès Morel');
+    expect(team).toContain('Embaucher');
     expect(renderToStaticMarkup(<FinancesView g={g} sub="offer:o1" />)).toContain('23,1');
     expect(renderToStaticMarkup(<MarketView g={g} sub={null} />)).toContain('Bazardo');
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain('Effet : ');
@@ -109,7 +110,7 @@ describe('panels render', () => {
   it('gives useful empty states', () => {
     const g = emptyGame();
     expect(renderToStaticMarkup(<ProductsView g={g} sub={null} />)).toContain('Ton premier produit');
-    expect(renderToStaticMarkup(<TeamView g={g} sub="recrutement" />)).toContain('Publie une annonce');
+    expect(renderToStaticMarkup(<TeamView g={g} sub={null} />)).toContain('Publie une annonce');
     // a new game opens with the news of its first day; the empty state is for a game without any
     expect(g.news.length).toBeGreaterThan(0);
     expect(renderToStaticMarkup(<NewsView g={g} />)).toContain(g.news[0].title);
@@ -154,18 +155,23 @@ describe('the catalogue by category', () => {
     // every type is either open or for later in 2000, none is gone yet
     expect(groups.reduce((a, x) => a + x.types.length, 0)).toBe(DATA.productTypes.filter((t) => t.toYear === undefined || t.toYear > 2000).length);
     const html = renderToStaticMarkup(<ProductsView g={g} sub="new" />);
-    // the categories are a row of pills, the first category with something to start is shown
+    // the categories are a row of pills; the category of the type suggested (already chosen) is shown
     for (const x of groups) expect(html, x.name).toContain(x.name);
-    const first = groups.find((x) => x.open > 0)!;
+    const suggested = suggestedType(g);
+    const first = groups.find((x) => x.types.some((t) => t.id === suggested))!;
+    expect(html).toContain('Conseillé');
     expect(count(html, /role="radio" aria-checked="(true|false)" aria-label="[^"]*" class="pn-pill/g)).toBe(groups.length);
     expect(count(html, /class="pn-option /g)).toBe(first.open);
     expect(html).toContain('Marché : ');
-    // the types that do not exist yet are greyed with « Plus tard », without any date
-    const later = first.types.filter((t) => typeState(g, t) === 'later');
+    // the types that do not exist yet are greyed with « Plus tard », without any date (the first category with
+    // something to start, as shown when nothing is chosen)
+    const open = groups.find((x) => x.open > 0)!;
+    const list = renderToStaticMarkup(<TypeStep g={g} typeId={null} suggested={null} onPick={() => {}} />);
+    const later = open.types.filter((t) => typeState(g, t) === 'later');
     expect(later.length).toBeGreaterThan(0);
-    expect(count(html, /class="pn-later"/g)).toBe(later.length);
-    for (const t of later) expect(html).toContain(t.name);
-    const laterHtml = html.slice(html.indexOf('class="pn-later"'));
+    expect(count(list, /class="pn-later"/g)).toBe(later.length);
+    for (const t of later) expect(list).toContain(t.name);
+    const laterHtml = list.slice(list.indexOf('class="pn-later"'));
     expect(laterHtml).toContain('Plus tard');
     expect(laterHtml).not.toMatch(/20[0-9]{2}/);
     // the AI wave is announced as a category, with nothing to start in 2000
