@@ -1,26 +1,25 @@
 // The founder's personal money in the « moi » tab: overview cards on the main screen, and the screens
-// lifestyle · invest · angels · angel:<id> · company · giving (docs/v1.md section 6).
-import { useState, type ReactNode } from 'react';
+// lifestyle (the showroom, LifestyleScreen.tsx) · invest · angels · angel:<id> · company · giving (docs/v1.md section 6).
+import { Suspense, useState, type ReactNode } from 'react';
 import type { GameState } from '../../../engine/core/types';
 import type { AngelPitch, AngelStake, AssetId, CauseId, WealthState } from '../../../engine/core/wealthTypes';
 import { formatDate, formatMoney, yearOf } from '../../../engine/core/util';
 import { DATA } from '../../../engine/data';
 import { founderShare, valuation } from '../../../engine/systems/finance';
 import {
-  assetDef, assetMin, assetOpen, assetPrice, assetTrend, ASSETS, CAUSES, criticism, eraPrice, FOUNDATION_MIN, giftReputation, GIFT_MIN,
-  holdingOf, holdingValue, homeMoveCost, LIFESTYLE, lifestyleCost, lifestyleDef, lifestyleOpen, lifestyleStatus, PITCH_FROM, readWealth,
-  savingsRate, tripStrength, wealthParts, type LifestyleDef,
+  assetDef, assetMin, assetOpen, assetPrice, assetTrend, ASSETS, CAUSES, eraPrice, FOUNDATION_MIN, giftReputation, GIFT_MIN,
+  holdingOf, holdingValue, lifestyleCost, lifestyleDef, PITCH_FROM, readWealth, savingsRate, wealthParts,
 } from '../../../engine/systems/wealth';
-import { lifestyleEnergy, lifestyleMorale } from '../../../engine/systems/wealth';
 import { store } from '../../../game/store';
-import { act as quickAct, Btn, Chip, Dots } from '../../kit';
+import { act as quickAct, Bar, Btn, Chip, Dots } from '../../kit';
 import { LineChart, thinLabels } from '../common/charts';
 import { pct } from '../common/labels';
 import { Alert, Empty, Header, Item, Option, Screen, Section, Stepper, useCommand } from '../common/ui';
+import { LifestyleScreen, Thumb } from './LifestyleScreen';
+import { nextDream } from './showroom';
 
 const back = () => store.open('moi', null);
 const num = (v: number, digits = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: digits });
-const signed = (v: number, digits = 1) => `${v >= 0 ? '+' : '−'}${num(Math.abs(v), digits)}`;
 const sharePct = (v: number) => pct(Math.round(v * 1000) / 10, 1);
 
 function Line({ label, value, sub }: { label: ReactNode; value: ReactNode; sub?: boolean }) {
@@ -62,14 +61,17 @@ export function WealthOverview({ g }: { g: GameState }) {
   const alive = w.angels.filter((a) => a.status === 'alive').length;
   const home = lifestyleDef(w.home);
   const car = lifestyleDef(w.car);
+  const toys = w.luxuries.length;
   return (
     <>
-      <Section title="Ton patrimoine" right={formatMoney(g.founder.cash + shares + parts.investments + parts.stakes + parts.property + parts.loan)}>
+      <DreamCard g={g} />
+      <Section title="Ton patrimoine" right={formatMoney(g.founder.cash + shares + parts.investments + parts.stakes + parts.property + parts.luxury + parts.loan)}>
         <Line label="Argent perso" value={formatMoney(g.founder.cash)} />
         <Line label={`Parts de ${g.company.name}`} value={formatMoney(shares)} />
         <Line label="Placements" value={formatMoney(parts.investments)} />
         <Line label="Participations dans des start-ups" value={formatMoney(parts.stakes)} />
         <Line label="Logement et voiture" value={formatMoney(parts.property)} />
+        {parts.luxury > 0 && <Line label="Tes plaisirs" value={formatMoney(parts.luxury)} />}
         <Line label="Compte courant dans ta société" value={formatMoney(parts.loan)} />
         <span className="k-muted">
           {cost > 0 ? `Ton train de vie te coûte ${formatMoney(cost)} par mois, pris sur ton argent perso.` : 'Ton train de vie ne te coûte rien de plus que ton appartement.'}
@@ -82,7 +84,7 @@ export function WealthOverview({ g }: { g: GameState }) {
           <Item onClick={() => store.open('moi', 'lifestyle')} label="Train de vie">
             <div className="pn-grow pn-col" style={{ gap: 1 }}>
               <b className="pn-name">Train de vie</b>
-              <span className="k-muted">{home?.name ?? 'Ton appartement'}{car ? ` · ${car.name.toLowerCase()}` : ''} · {cost > 0 ? `${formatMoney(cost)} par mois` : 'sans frais en plus'}</span>
+              <span className="k-muted">{home?.name ?? 'Ton appartement'}{car ? ` · ${car.name.toLowerCase()}` : ''}{toys ? ` · ${toys} plaisir${toys > 1 ? 's' : ''}` : ''} · {cost > 0 ? `${formatMoney(cost)} par mois` : 'sans frais en plus'}</span>
             </div>
           </Item>
           <Item onClick={() => store.open('moi', 'invest')} label="Placements">
@@ -113,6 +115,28 @@ export function WealthOverview({ g }: { g: GameState }) {
         </div>
       </Section>
     </>
+  );
+}
+
+/** « Ton prochain rêve »: the closest thing the founder cannot afford yet, and how far along the way he is */
+function DreamCard({ g }: { g: GameState }) {
+  const dream = nextDream(g);
+  if (!dream) return null;
+  const pctDone = Math.floor(dream.progress * 100);
+  return (
+    <button className="sh-dream" onClick={() => store.open('moi', `lifestyle:${dream.def.id}`)} aria-label={`Ton prochain rêve : ${dream.def.name}, ${pctDone} % du chemin`}>
+      <span className="sh-dream-pic">
+        <Suspense fallback={<span className="sh-thumb loading" />}>
+          <Thumb id={dream.def.id} alt="" className="sh-thumb" />
+        </Suspense>
+      </span>
+      <span className="sh-dream-text">
+        <span className="k-kicker">Ton prochain rêve</span>
+        <b>{dream.def.name}</b>
+        <Bar pct={pctDone} height={8} />
+        <small><span className="sh-dream-pct">{pctDone} %</span> du chemin · il te manque <span className="sh-nowrap">{formatMoney(dream.missing)}</span></small>
+      </span>
+    </button>
   );
 }
 
@@ -155,119 +179,13 @@ function QuickInvest({ g, w }: { g: GameState; w: WealthState }) {
 
 /** the secondary screen of the « moi » tab for this sub, or null */
 export function wealthScreen(g: GameState, sub: string | null): ReactNode | null {
-  if (sub === 'lifestyle') return <LifestyleScreen g={g} />;
+  if (sub === 'lifestyle' || sub?.startsWith('lifestyle:')) return <LifestyleScreen g={g} focus={sub.slice(10) || undefined} />;
   if (sub === 'invest') return <InvestScreen g={g} />;
   if (sub === 'angels') return <AngelsScreen g={g} />;
   if (sub?.startsWith('angel:')) return <AngelScreen g={g} id={sub.slice(6)} />;
   if (sub === 'company') return <CompanyScreen g={g} />;
   if (sub === 'giving') return <GivingScreen g={g} />;
   return null;
-}
-
-// ——— way of life ———
-
-function effects(d: LifestyleDef): string {
-  const out: string[] = [];
-  if (d.kind === 'home' && d.energy) out.push(`énergie la nuit +${num(d.energy)}`);
-  if (d.kind === 'trip') out.push(`énergie +${d.energy}`);
-  if (d.morale) out.push(`moral +${d.morale}`);
-  if (d.status) out.push(`statut +${d.status}`);
-  return out.length ? out.join(', ') : 'aucun effet';
-}
-
-function LifestyleScreen({ g }: { g: GameState }) {
-  const w = readWealth(g);
-  const day = g.clock.day;
-  const cost = lifestyleCost(w, day);
-  const why = criticism(g, DATA, w);
-  const [home, setHome] = useState(w.home);
-  const [car, setCar] = useState<string | null>(w.car);
-  const { act, feedback } = useAction();
-  const homes = LIFESTYLE.filter((d) => d.kind === 'home');
-  const cars = LIFESTYLE.filter((d) => d.kind === 'car');
-  const trips = LIFESTYLE.filter((d) => d.kind === 'trip');
-  const homeDef = lifestyleDef(home);
-  const carDef = lifestyleDef(car);
-  return (
-    <Screen>
-      <Header title="Train de vie" sub={`Argent perso ${formatMoney(g.founder.cash)}`} onBack={back} />
-      <Section title="Aujourd’hui" right={cost > 0 ? `${formatMoney(cost)} par mois` : 'Sans frais en plus'}>
-        <Line label="Logement" value={lifestyleDef(w.home)?.name ?? '—'} />
-        <Line label="Voiture" value={lifestyleDef(w.car)?.name ?? 'Aucune'} />
-        <Line label="Ton moral" value={signed(lifestyleMorale(g), 0)} sub />
-        <Line label="Énergie récupérée la nuit" value={signed(lifestyleEnergy(g))} sub />
-        <Line label="Statut" value={num(lifestyleStatus(w, day), 0)} sub />
-        <span className="k-muted">Le statut fait monter ta réputation petit à petit. Mais un train de vie au-dessus de tes moyens, ou affiché pendant que ta société manque d’argent, fait jaser : la réputation baisse, et l’équipe le prend mal.</span>
-        {why === 'excess' && <Alert>Ton train de vie dépasse 8 % de ta fortune par an : on en parle, ta réputation baisse chaque mois.</Alert>}
-        {why === 'flashy' && <Alert>Ta société manque d’argent et ton train de vie se voit : ta réputation et le moral de l’équipe en souffrent.</Alert>}
-      </Section>
-      <Section title="Logement">
-        {homes.map((d) => {
-          const open = lifestyleOpen(d, day);
-          return (
-            <Option key={d.id} round on={home === d.id} disabled={!open} onClick={() => setHome(d.id)} label={d.name}>
-              <b className="pn-name">{d.name}{w.home === d.id ? ' (actuel)' : ''}</b>
-              <span className="k-muted">{d.blurb}</span>
-              <span className="k-muted">
-                {open ? `${d.price ? `Achat ${formatMoney(eraPrice(d.price, day))} · ` : ''}${d.monthly ? `${formatMoney(eraPrice(d.monthly, day))} par mois` : 'Pas de frais en plus'} · ${effects(d)}` : `À partir de ${d.fromYear}`}
-              </span>
-            </Option>
-          );
-        })}
-        {homeDef && home !== w.home && (
-          <>
-            <span className="pn-text">
-              {(() => {
-                const need = homeMoveCost(w, homeDef, day);
-                return need > 0 ? `Il te faut ${formatMoney(need)} (frais de notaire de 7 % compris${w.homeValue > 0 ? ', revente de ton logement déduite' : ''}).` : `Tu récupères ${formatMoney(-need)} en revendant ton logement.`;
-              })()}
-            </span>
-            <Btn kind="primary" onClick={() => act({ type: 'wealth/setHome', homeId: home }, `Bienvenue dans ton nouveau logement : ${homeDef.name.toLowerCase()}.`)}>Emménager</Btn>
-          </>
-        )}
-      </Section>
-      <Section title="Voiture">
-        <Option round on={car === null} onClick={() => setCar(null)} label="Pas de voiture">
-          <b className="pn-name">Pas de voiture{w.car === null ? ' (actuel)' : ''}</b>
-          <span className="k-muted">{w.car ? `Tu revends la tienne ${formatMoney(w.carValue)}.` : 'Les transports en commun suffisent.'}</span>
-        </Option>
-        {cars.map((d) => {
-          const open = lifestyleOpen(d, day);
-          return (
-            <Option key={d.id} round on={car === d.id} disabled={!open} onClick={() => setCar(d.id)} label={d.name}>
-              <b className="pn-name">{d.name}{w.car === d.id ? ` (actuelle, vaut ${formatMoney(w.carValue)})` : ''}</b>
-              <span className="k-muted">{d.blurb}</span>
-              <span className="k-muted">{open ? `${formatMoney(eraPrice(d.price, day))} · ${formatMoney(eraPrice(d.monthly, day))} par mois · ${effects(d)} · ${(d.depreciation ?? 0) < 0 ? 'prend de la valeur' : `perd ${Math.round((d.depreciation ?? 0) * 100)} % par an`}` : `À partir de ${d.fromYear}`}</span>
-            </Option>
-          );
-        })}
-        {car !== w.car && (
-          <Btn kind="primary" onClick={() => act({ type: 'wealth/setCar', carId: car }, car ? `Nouvelle voiture : ${carDef?.name.toLowerCase()}.` : 'Voiture revendue.')}>
-            {car ? `Acheter ${formatMoney(eraPrice(carDef?.price ?? 0, day))}${w.car ? ` (revente de l’autre : ${formatMoney(w.carValue)})` : ''}` : 'Revendre ta voiture'}
-          </Btn>
-        )}
-      </Section>
-      <Section title="Vacances" right={w.trip ? `Dernières le ${formatDate(w.trip.day)}` : undefined}>
-        <span className="k-muted">Partir recharge ton énergie et ton moral tout de suite. Des vacances trop rapprochées font moins d’effet.</span>
-        <div className="pn-list">
-          {trips.map((d) => {
-            const open = lifestyleOpen(d, day);
-            const k = tripStrength(w, d, day);
-            return (
-              <div key={d.id} className="pn-item">
-                <div className="pn-grow pn-col" style={{ gap: 1 }}>
-                  <b className="pn-name">{d.name}</b>
-                  <span className="k-muted">{open ? `${formatMoney(eraPrice(d.price, day))} · ${effects(d)}${k < 1 ? ` · effet réduit à ${Math.round(k * 100)} %` : ''}` : `À partir de ${d.fromYear}`}</span>
-                </div>
-                <Btn disabled={!open} onClick={() => act({ type: 'wealth/trip', tripId: d.id }, `${d.name} : tu reviens reposé.`)}>Partir</Btn>
-              </div>
-            );
-          })}
-        </div>
-      </Section>
-      {feedback}
-    </Screen>
-  );
 }
 
 // ——— investments ———
